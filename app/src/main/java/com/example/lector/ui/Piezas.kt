@@ -172,6 +172,7 @@ fun BotonLeer(texto: String, onClick: () -> Unit, modifier: Modifier = Modifier,
         modifier.height(50.dp).respuestaFlexible(fuente, 0.95f)
             .then(if (Aspecto.luminoso && habilitado) Modifier.shadow(14.dp, CircleShape, clip = false, ambientColor = halo.copy(alpha = 0.5f), spotColor = halo.copy(alpha = 0.6f)) else Modifier)
             .esfera(CircleShape, if (habilitado) color else color.copy(alpha = 0.3f), sombra = false)
+            .then(if (habilitado) Modifier.destello(if (textoSobreSil(color) == Color.Black) Color.Black.copy(alpha = 0.28f) else Color.White) else Modifier)
             .clickable(fuente, null, enabled = habilitado, onClickLabel = texto) { Tacto.tic(); onClick() }.padding(horizontal = 22.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
@@ -233,7 +234,7 @@ fun CabeceraGrupo(text: String, modifier: Modifier = Modifier, count: String? = 
 
 /** Cuenta de resultados a la derecha de una cabecera. */
 @Composable
-fun Cuenta(n: Int) = LText(n.toString(), EstiloDatos, color = LectorColors.Muted)
+fun Cuenta(n: Int) = NumeroRodante(n.toString(), EstiloDatos, color = LectorColors.Muted)
 
 /** «N capítulos · FIN · N leídos»: pie de una lista, monoespaciado. */
 @Composable
@@ -557,8 +558,8 @@ class VistosAparicion { val vistos = mutableStateMapOf<String, Boolean>() }
 fun Modifier.aparecer(key: String, seenState: VistosAparicion, enabled: Boolean = true, delayMillis: Int = 0, cascade: Boolean = false): Modifier =
     if (!enabled || seenState.vistos[key] == true) this else this.composed {
         val a = remember { Animatable(0f) }
-        LaunchedEffect(key) { a.animateTo(1f, tween(320, delayMillis, EnfasisEasing)); seenState.vistos[key] = true }
-        Modifier.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 14.dp.toPx() }
+        LaunchedEffect(key) { a.animateTo(1f, tween(620, delayMillis, EnfasisEasing)); seenState.vistos[key] = true }
+        Modifier.entradaDesenfocada { a.value }
     }
 
 @Composable

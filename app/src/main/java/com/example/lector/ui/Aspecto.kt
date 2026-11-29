@@ -42,6 +42,8 @@ object Aspecto {
     var vidrio by mutableFloatStateOf(0.5f); private set
     /** Brillo de borde y halos (efecto luminoso de ColorOS 17). */
     var luminoso by mutableStateOf(false); private set
+    /** Ahorro de batería: apaga los efectos que se repiten sin parar (haz de luz, brillos, cinta de etiquetas). */
+    var ahorroFx by mutableStateOf(false); private set
     var ladoDescargas by mutableStateOf(LadoDescargas.IZQUIERDA); private set
 
     fun iniciar(ctx: Context) {
@@ -59,6 +61,7 @@ object Aspecto {
         verDescargas = p.getBoolean("estilo_descargas", true)
         vidrio = p.getFloat("vidrio", 0.5f)
         luminoso = p.getBoolean("luminoso2", false)
+        ahorroFx = p.getBoolean("ahorro_fx", false)
         ladoDescargas = runCatching { LadoDescargas.valueOf(p.getString("estilo_descargas_lado", null)!!) }.getOrDefault(LadoDescargas.IZQUIERDA)
     }
 
@@ -70,6 +73,7 @@ object Aspecto {
     fun elegirPanoramica(v: Boolean) { panoramica = v; b("estilo_panoramica", v) }
     fun elegirVidrio(v: Float) { vidrio = v.coerceIn(0f, 1f); prefs?.edit()?.putFloat("vidrio", vidrio)?.apply() }
     fun elegirLuminoso(v: Boolean) { luminoso = v; b("luminoso2", v) }
+    fun elegirAhorroFx(v: Boolean) { ahorroFx = v; b("ahorro_fx", v) }
     fun elegirVerDescargas(v: Boolean) { verDescargas = v; b("estilo_descargas", v) }
     fun elegir(v: LadoDescargas) { ladoDescargas = v; prefs?.edit()?.putString("estilo_descargas_lado", v.name)?.apply() }
 

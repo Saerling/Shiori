@@ -134,6 +134,7 @@ private val AJUSTES_BUSCABLES: List<Triple<String, String, Ruta>> = listOf(
     Triple("Animaciones", "velocidad quitar animaciones movimiento", Ruta.Apariencia),
     Triple("Intensidad del vidrio", "vidrio transparencia cristal claro tintado", Ruta.Apariencia),
     Triple("Efecto luminoso", "luz brillo halo bordes", Ruta.Apariencia),
+    Triple("Ahorro de batería", "animaciones batería haz brillo", Ruta.Apariencia),
     Triple("Vista de la biblioteca", "cuadrícula lista columnas portadas", Ruta.AjBiblioteca),
     Triple("Categorías", "categoría ordenar ocultas", Ruta.AjBiblioteca),
     Triple("Actualizar biblioteca", "actualizaciones automáticas novedades capítulos nuevos", Ruta.AjBiblioteca),
@@ -220,6 +221,7 @@ fun AparienciaScreen(almacen: Almacen, onBack: () -> Unit) {
         }
         LText("Cuánto deja ver la barra, el mini lector y las barras de arriba lo que hay detrás.", LectorType.Label, Modifier.padding(MargenLateral, 6.dp), color = LectorColors.Muted)
         FilaSwitch("Efecto luminoso", "Bordes de luz en esferas y cápsulas, halo en el progreso y en la pestaña activa.", Aspecto.luminoso) { Aspecto.elegirLuminoso(it) }
+        FilaSwitch("Ahorro de batería", "Apaga lo que se repite sin parar: el haz de luz, los brillos y la cinta de etiquetas.", Aspecto.ahorroFx) { Aspecto.elegirAhorroFx(it) }
         TituloSeccion("Portadas")
         FilaSilencio(null, "Redondeo", "${Aspecto.radioPortada.toInt()} dp", null, final = {
             Row(verticalAlignment = Alignment.CenterVertically) {

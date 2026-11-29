@@ -168,7 +168,7 @@ fun HomeScreen(
                     BotonCabecera(Icons.Rounded.Add, "Añadir") { onAdd() }
                 }
             }
-            item(key = "seguir_t", contentType = "title") { TituloSilencio("Seguir leyendo") }
+            item(key = "seguir_t", contentType = "title") { TituloSilencio("Seguir leyendo", brillo = true) }
             item(key = "seguir", contentType = "seguir") {
                 LazyRow(contentPadding = PaddingValues(horizontal = MargenLateral), horizontalArrangement = Arrangement.spacedBy(HuecoTarjetas)) {
                     items(heroe, key = { "s_" + it.comic.id }) { h ->

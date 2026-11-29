@@ -3,6 +3,7 @@ package com.example.lector.ui
 // Piezas de lectura de Silencio: propiedades y #etiquetas (idea de Obsidian) y mapa de lectura por días
 // (idea de Anx Reader y Readest). Redibujadas desde cero con las piezas de Shiori.
 
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -74,9 +75,14 @@ fun EtiquetaObsidian(texto: String, onClick: () -> Unit) {
     )
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun FilaEtiquetas(generos: List<String>, modifier: Modifier = Modifier, alTocar: (String) -> Unit) {
-    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(
+        if (Fx.bucles && generos.size > 3) modifier.then(Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1200, velocity = 28.dp))
+        else modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         generos.forEach { g -> EtiquetaObsidian(g) { alTocar(g) } }
     }
 }
@@ -97,7 +103,7 @@ fun MapaLectura(almacen: Almacen, comics: List<Comic>, modifier: Modifier = Modi
     val vacio = LectorColors.CardHigh
     var entro by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entro = true }
-    val t by animateFloatAsState(if (entro || Mov.reducido) 1f else 0f, tween(700), label = "mapa")
+    val t by animateFloatAsState(if (entro || Mov.reducido) 1f else 0f, tween(1400), label = "mapa")
     // Hoy cae en la fila de su día de la semana (lunes = 0); la última columna puede quedar a medias.
     val hoyFila = remember { (java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7 }
     Column(modifier.fillMaxWidth().padding(horizontal = MargenLateral, vertical = 8.dp).clip(SuaveShape(16.dp)).background(LectorColors.Card).borde(16.dp).padding(16.dp)) {
@@ -117,7 +123,10 @@ fun MapaLectura(almacen: Almacen, comics: List<Comic>, modifier: Modifier = Modi
                 val n = dias[atras]
                 val aparicion = ((t * (semanas + 4) - col) / 4f).coerceIn(0f, 1f)
                 val c = if (n == 0) vacio else acento.copy(alpha = 0.28f + 0.72f * (n.toFloat() / maximo))
-                drawRoundRect(c.copy(alpha = c.alpha * aparicion), Offset(col * paso, fila * paso), Size(lado, lado), r)
+                // Pop con rebote (cada celda crece un poco más de la cuenta y vuelve), columna por columna.
+                val e = if (aparicion >= 1f) 1f else (1f + 2.2f * (aparicion - 1f) * (aparicion - 1f) * (aparicion - 1f) + 1.2f * (aparicion - 1f) * (aparicion - 1f)).coerceIn(0f, 1.15f)
+                val l2 = lado * e; val m = (lado - l2) / 2f
+                drawRoundRect(c.copy(alpha = c.alpha * aparicion.coerceAtMost(1f)), Offset(col * paso + m, fila * paso + m), Size(l2, l2), r)
             }
         }
         Spacer(Modifier.height(8.dp))

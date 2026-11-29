@@ -114,7 +114,8 @@ private fun PestanaSilencio(t: LectorTab, activa: Boolean, modifier: Modifier, o
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(if (t == LectorTab.More) Icons.Rounded.Settings else if (activa) t.icon else t.iconoApagado, null, tint = tinta, modifier = Modifier.size(22.dp))
+        val salto = rememberSalto(activa)
+        Icon(if (t == LectorTab.More) Icons.Rounded.Settings else if (activa) t.icon else t.iconoApagado, null, tint = tinta, modifier = Modifier.size(22.dp).graphicsLayer { scaleX = salto; scaleY = salto })
         LText(when (t) { LectorTab.Updates -> "Novedades"; LectorTab.Library -> "Biblioteca"; else -> t.label }, LectorType.Label.copy(fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp), color = tinta, maxLines = 1)
     }
 }
@@ -263,8 +264,8 @@ fun TarjetaSeguir(
 ) {
     val forma = SuaveShape(24.dp)
     Box(
-        Modifier.width(260.dp).height(360.dp).shadow(12.dp, forma, clip = false).clip(forma)
-            .combinedClickableSilencio(onOpen, onLong),
+        Modifier.width(260.dp).height(360.dp).shadow(12.dp, forma, clip = false).inclinarAlTocar(6f, 0.98f).clip(forma)
+            .hazDeBorde(forma).combinedClickableSilencio(onOpen, onLong),
     ) {
         ComicCover(comic, almacen, Modifier.fillMaxSize(), RoundedCornerShape(0.dp))
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))))
@@ -295,12 +296,13 @@ private fun Modifier.combinedClickableSilencio(onClick: () -> Unit, onLong: () -
 
 /** Título de sección con «›», como en Apple Music. */
 @Composable
-fun TituloSilencio(texto: String, cuenta: String? = null, onClick: (() -> Unit)? = null) {
+fun TituloSilencio(texto: String, cuenta: String? = null, onClick: (() -> Unit)? = null, brillo: Boolean = false) {
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LText(texto, LectorType.Display.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+        if (brillo) TextoBrillante(texto, LectorType.Display.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold), LectorColors.Text.copy(alpha = 0.62f))
+        else LText(texto, LectorType.Display.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold), maxLines = 1)
         if (onClick != null) LText(" ›", LectorType.Display.copy(fontSize = 22.sp), color = LectorColors.Muted)
         Spacer(Modifier.weight(1f))
         if (cuenta != null) LText(cuenta, LectorType.Label.copy(fontSize = 14.sp), color = LectorColors.Muted)

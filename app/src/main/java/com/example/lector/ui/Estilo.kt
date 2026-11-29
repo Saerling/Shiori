@@ -192,7 +192,7 @@ fun Modifier.resaltable(radio: Dp = 0.dp, margenX: Dp = 0.dp, onLongClick: (() -
 }
 
 /** Portadas: se encogen un poco al pulsar (no consume el toque). */
-fun Modifier.press3D(inclinacionMax: Float = 0f, escalaPulsada: Float = 0.97f): Modifier = this
+fun Modifier.press3D(inclinacionMax: Float = 9f, escalaPulsada: Float = 0.97f): Modifier = this.inclinarAlTocar(if (inclinacionMax <= 0f) 9f else inclinacionMax, escalaPulsada)
 
 // ───────────────────────── Esqueletos de carga ─────────────────────────
 
