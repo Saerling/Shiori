@@ -119,9 +119,11 @@ fun BotonDescarga(
         tween(250), label = "fraccionDescarga",
     )
     // Mientras todavía no hay progreso (preparando), el arco gira.
-    val giro by rememberInfiniteTransition(label = "giroDescarga").animateFloat(
+    // Solo gira mientras se prepara (antes CADA fila de capítulo tenía su animación infinita, aunque no descargara).
+    val preparando = estado is EstadoDescarga.Descargando && estado.fraccion <= 0f
+    val giro: androidx.compose.runtime.State<Float> = if (preparando) rememberInfiniteTransition(label = "giroDescarga").animateFloat(
         0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "giro",
-    )
+    ) else remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
 
     Box(modifier.size(44.dp).pressable(onClick), Alignment.Center) {
         when (estado) {
@@ -139,7 +141,7 @@ fun BotonDescarga(
                     drawCircle(acento.copy(alpha = 0.25f), style = Stroke(width = trazo))
                     if (estado.fraccion <= 0f) {
                         drawArc(
-                            acento, startAngle = giro - 90f, sweepAngle = 90f, useCenter = false,
+                            acento, startAngle = giro.value - 90f, sweepAngle = 90f, useCenter = false,
                             topLeft = Offset(margen, margen), size = tam,
                             style = Stroke(width = trazo, cap = StrokeCap.Round),
                         )

@@ -128,7 +128,7 @@ object RevisorBiblioteca {
         // cargar una sola web con peticiones seguidas (menos «429» y bloqueos).
         val limite = Semaphore(5)
         val porFuente = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.sync.Mutex>()
-        val fuentes = ext.fuentes
+        val fuentes = ext.fuentes.associateBy { it.id }
         coroutineScope {
             lista.map { c ->
                 async {
@@ -136,7 +136,7 @@ object RevisorBiblioteca {
                     try { limite.withPermit {
                         if (Actualizador.cancelado) throw CancellationException("Cancelada")
                         val url = c.urlManga.orEmpty()
-                        val f = fuentes.firstOrNull { it.id == c.fuenteId }
+                        val f = fuentes[c.fuenteId]
                         try {
                             if (f == null) error("La fuente no está disponible (¿extensión desinstalada o sin confianza?)")
                             Actualizador.actual = c.titulo
@@ -146,18 +146,14 @@ object RevisorBiblioteca {
                             if (Actualizador.cancelado) throw CancellationException("Cancelada")
                             val portada = ficha.detalle.portadaUrl ?: c.portadaUrl
                             val n = alm.registrarCapitulos(c.fuenteId, url, c.titulo, portada, ficha.capitulos)
-                            alm.actualizarProgresoEnLinea(
-                                c.fuenteId, url, ficha.capitulos.count { ext.esLeido(c.fuenteId, url, it.url) }, ficha.capitulos.size,
-                            )
-                            alm.actualizarInfoEnLinea(
-                                c.fuenteId, url, ficha.detalle.autor, ficha.detalle.estado, ficha.detalle.generos,
-                                ficha.detalle.descripcion, ficha.detalle.portadaUrl, ficha.capitulos.maxOfOrNull { it.fecha } ?: 0L,
-                            )
                             val detectados = alm.actualizaciones.filter { it.fuenteId == c.fuenteId && it.urlManga == url }.map { it.detectado }
                             val proxima = com.example.lector.ui.actualizaciones.proximaRevision(ficha.capitulos.map { it.fecha }, detectados, zona)
-                            alm.actualizarComic(c.id) {
-                                it.copy(ultimaRevision = System.currentTimeMillis(), soloUnaVez = ficha.detalle.soloUnaVez, proximaRevision = proxima)
-                            }
+                            val d = ficha.detalle
+                            alm.aplicarRevision(
+                                c.id, ficha.capitulos.count { ext.esLeido(c.fuenteId, url, it.url) }, ficha.capitulos.size,
+                                d.autor, d.estado, d.generos, d.descripcion, d.portadaUrl,
+                                ficha.capitulos.maxOfOrNull { it.fecha } ?: 0L, d.soloUnaVez, proxima,
+                            )
                             if (n.isNotEmpty()) {
                                 nuevos[c.titulo] = n.size
                                 if (alm.descargarNuevos && asign[c.id].orEmpty().none { it in descExcl }) withContext(Dispatchers.Main) {
@@ -180,6 +176,7 @@ object RevisorBiblioteca {
         }
         alm.guardarErrores(errores.toList())
         alm.marcarActualizado()
+        alm.guardarBibliotecaYa()
         ResultadoRevision(nuevos.toMap(), errores.size, lista.size)
     }
 
@@ -263,6 +260,7 @@ class TrabajoActualizar(ctx: Context, params: WorkerParameters) : CoroutineWorke
         } finally {
             Actualizador.corriendo = false
             Actualizador.actual = null
+            Almacen.obtener(ctx).guardarBibliotecaYa()
             Notificaciones.quitar(ctx, Notificaciones.ID_ACTUALIZANDO)
         }
     }

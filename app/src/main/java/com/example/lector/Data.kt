@@ -729,18 +729,44 @@ class Almacen private constructor(private val contexto: Context) {
     /** Escribe la biblioteca en segundo plano, agrupando los cambios seguidos en una sola escritura. */
     private fun programarGuardado() {
         if (!guardadoProgramado.compareAndSet(false, true)) return
+        // Durante una revisión de la biblioteca llegan miles de cambios seguidos: se agrupan en una escritura cada 20 s
+        // (y una final con [guardarBibliotecaYa]) en vez de reescribir el archivo entero cada 300 ms.
+        val espera = if (Actualizador.corriendo) 20_000L else 300L
         Persistencia.hilo.schedule({
             guardadoProgramado.set(false)
             runCatching { escribirBiblioteca() }
-        }, 300, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }, espera, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+
+    /** Escribe ya la biblioteca (al terminar una revisión larga). */
+    fun guardarBibliotecaYa() { Persistencia.hilo.execute { runCatching { escribirBiblioteca() } } }
+
+    // Índices de búsqueda (id → posición, «fuente|url» → posición), rehechos solo cuando cambia la lista.
+    private var indicePara: List<Comic>? = null
+    private var porId: HashMap<String, Int> = HashMap()
+    private var porLinea: HashMap<String, Int> = HashMap()
+    private var clavesLinea: Set<String> = emptySet()
+
+    private fun indices(l: List<Comic>) {
+        if (indicePara === l) return
+        val ids = HashMap<String, Int>(l.size * 2)
+        val linea = HashMap<String, Int>(l.size * 2)
+        l.forEachIndexed { i, c ->
+            ids[c.id] = i
+            if (c.enLinea) linea.putIfAbsent("${c.fuenteId}|${c.urlManga}", i)
+        }
+        porId = ids; porLinea = linea; clavesLinea = linea.keys.toHashSet(); indicePara = l
     }
 
     private fun escribirBiblioteca() {
         val lista = synchronized(this) { cacheComics } ?: return
-        val json = JSONArray()
-        lista.forEach { json.put(it.aJson()) }
+        // Se escribe por partes: no se monta un texto gigante en memoria con toda la biblioteca.
         val tmp = File(archivoBiblioteca.path + ".tmp")
-        tmp.writeText(json.toString())
+        tmp.bufferedWriter(Charsets.UTF_8, 64 * 1024).use { w ->
+            w.write("[")
+            lista.forEachIndexed { i, c -> if (i > 0) w.write(","); w.write(c.aJson().toString()) }
+            w.write("]")
+        }
         if (!tmp.renameTo(archivoBiblioteca)) { archivoBiblioteca.delete(); tmp.renameTo(archivoBiblioteca) }
         if (prefs.contains("comics")) prefs.edit().remove("comics").apply() // ya migrada
     }
@@ -796,7 +822,7 @@ class Almacen private constructor(private val contexto: Context) {
 
     private fun guardar(lista: List<Comic>) {
         synchronized(this) {
-            if (lista == cacheComics) return // nada cambió: no reescribe el JSON
+            if (lista === cacheComics || lista == cacheComics) return // nada cambió: no reescribe el JSON
             cacheComics = lista.toList()
             programarGuardado()
             version++
@@ -808,11 +834,20 @@ class Almacen private constructor(private val contexto: Context) {
         synchronized(this) { guardar(f(cargar())) }
     }
 
-    fun comic(id: String): Comic? = cargar().firstOrNull { it.id == id }
+    fun comic(id: String): Comic? = synchronized(this) {
+        val l = cargar(); indices(l); porId[id]?.let { l.getOrNull(it) }
+    }
 
-    /** Cambia un cómic de la biblioteca (por id). */
+    /** Cambia un cómic de la biblioteca (por id). Si no cambia nada, no toca la lista ni el archivo. */
     fun actualizarComic(id: String, cambio: (Comic) -> Comic) {
-        modificar { l -> l.map { if (it.id == id) cambio(it) else it } }
+        synchronized(this) {
+            val l = cargar(); indices(l)
+            val i = porId[id] ?: return
+            val viejo = l[i]
+            val nuevo = cambio(viejo)
+            if (nuevo == viejo) return
+            guardar(l.toMutableList().also { it[i] = nuevo })
+        }
     }
 
     // Devuelve el cómic añadido, o null si el archivo no sirve.
@@ -1391,11 +1426,34 @@ class Almacen private constructor(private val contexto: Context) {
     }
 
     // ---- Mangas de fuentes dentro de la biblioteca ("En biblioteca" de la ficha) ----
-    fun comicEnLinea(fuenteId: Long, urlManga: String): Comic? =
-        cargar().firstOrNull { it.enLinea && it.fuenteId == fuenteId && it.urlManga == urlManga }
+    fun comicEnLinea(fuenteId: Long, urlManga: String): Comic? = synchronized(this) {
+        val l = cargar(); indices(l); porLinea["$fuenteId|$urlManga"]?.let { l.getOrNull(it) }
+    }
 
     /** Claves "fuente|url" de todos los mangas en línea de la biblioteca (para marcar "en biblioteca" rápido). */
-    fun clavesEnLinea(): Set<String> = cargar().filter { it.enLinea }.map { "${it.fuenteId}|${it.urlManga}" }.toSet()
+    fun clavesEnLinea(): Set<String> = synchronized(this) { indices(cargar()); clavesLinea }
+
+    /**
+     * Lo que deja una revisión de la biblioteca en UN manga (progreso, información de la fuente y fechas de revisión),
+     * en un solo cambio: antes eran tres reescrituras de la lista entera por cada manga revisado.
+     */
+    fun aplicarRevision(
+        id: String, leidos: Int, total: Int, autor: String?, estado: Int, generos: List<String>, descripcion: String?,
+        portadaUrl: String?, ultimoCapitulo: Long, soloUnaVez: Boolean, proximaRevision: Long,
+    ) {
+        actualizarComic(id) {
+            var c = it.copy(
+                paginas = total, ultimaPagina = leidos, ultimoCapitulo = maxOf(it.ultimoCapitulo, ultimoCapitulo),
+                ultimaRevision = System.currentTimeMillis(), soloUnaVez = soloUnaVez, proximaRevision = proximaRevision,
+            )
+            if (!it.editado) c = c.copy(
+                autor = autor ?: it.autor, estado = if (estado != 0) estado else it.estado,
+                generos = generos.ifEmpty { it.generos }, descripcion = descripcion ?: it.descripcion,
+                portadaUrl = portadaUrl ?: it.portadaUrl,
+            )
+            c
+        }
+    }
 
     // Añade el manga a la biblioteca (o devuelve el que ya estaba). La portada se guarda en disco.
     @Synchronized

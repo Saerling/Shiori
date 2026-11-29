@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
     // Detalle del último cierre inesperado (se enseña al abrir).
     private var fallo by mutableStateOf<String?>(null)
     private var salioEn = 0L
+    private var ultimoEscaneo = 0L
 
     private val desbloqueo = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == RESULT_OK) bloqueada = false
@@ -90,8 +91,13 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         com.example.lector.ui.MovimientoReducido.actualizar()
-        // Cada vez que se abre o se vuelve a la app: se vuelven a escanear las extensiones instaladas.
-        com.example.lector.ext.ExtManager.obtener(applicationContext).refrescarInstaladas()
+        // Al volver a la app se reescanean las extensiones, como mucho cada 3 min (instalar/quitar ya lo avisa el
+        // sistema con su propio aviso; esto es solo para las privadas). Antes era en cada vuelta: mucha CPU.
+        val ahora = android.os.SystemClock.elapsedRealtime()
+        if (ahora - ultimoEscaneo > 180_000L || ultimoEscaneo == 0L) {
+            ultimoEscaneo = ahora
+            com.example.lector.ext.ExtManager.obtener(applicationContext).refrescarInstaladas()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

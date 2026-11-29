@@ -54,13 +54,13 @@ fun rememberPlegadoFicha(lista: LazyListState, alto: Dp): State<Float> {
 /** Fondo de la ficha: la portada desenfocada a sangre que se funde con el color de fondo. */
 @Composable
 fun FondoFicha(portadaSuave: @Composable (Modifier) -> Unit, alto: Dp, progreso: () -> Float, fondo: State<Color>, modifier: Modifier = Modifier) {
-    // El fondo «respira» despacio (escala y luz), como en la maqueta.
-    val resp = if (Fx.bucles) androidx.compose.animation.core.rememberInfiniteTransition(label = "resp").animateFloat(
-        0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(8000, easing = EnfasisEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "r",
-    ) as androidx.compose.runtime.State<Float> else null
+    // Antes «respiraba» sin parar: redesenfocar 48 dp una imagen grande en cada fotograma es lo más caro de la app.
+    // Ahora entra con un acercamiento suave una sola vez y se queda quieta (la GPU deja de trabajar).
+    val resp = remember { androidx.compose.animation.core.Animatable(if (Fx.activas) 1f else 0f) }
+    LaunchedEffect(Unit) { resp.animateTo(0f, androidx.compose.animation.core.tween(1400, easing = EnfasisEasing)) }
     Box(modifier.fillMaxWidth().height(alto + 120.dp).clipToBounds().graphicsLayer { alpha = 1f - progreso() * 0.8f; translationY = -progreso() * alto.toPx() * 0.3f }) {
         portadaSuave(
-            Modifier.matchParentSize().graphicsLayer { val r = resp?.value ?: 0f; alpha = 0.5f + 0.15f * r; scaleX = 1.2f + 0.1f * r; scaleY = scaleX }
+            Modifier.matchParentSize().graphicsLayer { val r = resp.value; alpha = 0.5f + 0.15f * r; scaleX = 1.2f + 0.1f * r; scaleY = scaleX }
                 .then(if (Build.VERSION.SDK_INT >= 31) Modifier.blur(48.dp) else Modifier),
         )
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to fondo.value.copy(alpha = 0.2f), 0.55f to fondo.value.copy(alpha = 0.8f), 0.85f to fondo.value, 1f to fondo.value)))

@@ -126,53 +126,80 @@ fun Modifier.inclinarAlTocar(maxGrados: Float = 9f, escala: Float = 0.97f): Modi
     }
 }
 
-/** Animated shiny text (Magic UI): un reflejo de luz recorre el texto. */
+/**
+ * Un barrido de 0 a 1 que se reproduce UNA vez al aparecer (o cuando cambia [clave]) y luego se para.
+ * Antes estos efectos se repetían sin fin y obligaban a redibujar 60–120 veces por segundo mientras la pantalla
+ * estaba abierta (CPU y batería). Se lee en la fase de dibujo: no recompone.
+ */
+@Composable
+private fun barridoUnaVez(clave: Any?, ms: Int, retrasoMs: Int = 0): Animatable<Float, *> {
+    val a = remember(clave) { Animatable(0f) }
+    LaunchedEffect(clave) {
+        kotlinx.coroutines.delay(retrasoMs.toLong())
+        a.animateTo(1f, tween(ms, easing = LinearEasing))
+    }
+    return a
+}
+
+/** Animated shiny text (Magic UI): un reflejo de luz recorre el texto una vez al aparecer. */
 @Composable
 fun TextoBrillante(texto: String, estilo: TextStyle, base: Color, modifier: Modifier = Modifier) {
     if (!Fx.bucles) { LText(texto, estilo, modifier, color = base, maxLines = 1); return }
-    val t = rememberInfiniteTransition(label = "brillo")
-    val x by t.animateFloat(-1f, 2f, infiniteRepeatable(tween(2800, easing = LinearEasing)), label = "x")
-    var ancho by remember { mutableStateOf(1f) }
-    val pincel = Brush.linearGradient(
-        0f to base, 0.4f to base, 0.5f to Color.White, 0.6f to base, 1f to base,
-        start = Offset(ancho * (x - 0.5f), 0f), end = Offset(ancho * (x + 0.5f), 0f),
-    )
-    androidx.compose.material3.Text(
-        texto, modifier.onSizeChanged { ancho = it.width.toFloat().coerceAtLeast(1f) }, style = estilo.copy(brush = pincel), maxLines = 1,
+    val a = barridoUnaVez(texto, 1400, 250)
+    LText(
+        texto, estilo,
+        modifier
+            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                val v = a.value
+                if (v <= 0f || v >= 1f) return@drawWithContent
+                val x = -0.5f + v * 2f
+                drawRect(
+                    Brush.linearGradient(
+                        listOf(Color.Transparent, Color.White.copy(alpha = 0.85f), Color.Transparent),
+                        Offset(size.width * (x - 0.25f), 0f), Offset(size.width * (x + 0.25f), 0f),
+                    ),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop,
+                )
+            },
+        color = base, maxLines = 1,
     )
 }
 
-/** Border beam (Magic UI): un haz de luz da vueltas por el borde. */
+/** Border beam (Magic UI): un haz de luz da UNA vuelta por el borde al aparecer y se apaga. */
 fun Modifier.hazDeBorde(forma: Shape, ancho: androidx.compose.ui.unit.Dp = 1.5.dp, color: Color = Color.White): Modifier = composed {
     if (!Fx.bucles) return@composed this
-    val t = rememberInfiniteTransition(label = "haz")
-    val h by t.animateFloat(0f, 1f, infiniteRepeatable(tween(4200, easing = LinearEasing)), label = "h")
+    val a = barridoUnaVez(Unit, 1800, 300)
     this.drawWithContent {
         drawContent()
-        val n = 48
+        val h = a.value
+        if (h <= 0f || h >= 1f) return@drawWithContent
+        val apagado = if (h > 0.8f) (1f - h) / 0.2f else 1f
+        val n = 24
         val cols = List(n + 1) { i ->
             val p = i / n.toFloat()
             var d = h - p; if (d < 0f) d += 1f
-            val a = if (d < 0.16f) (1f - d / 0.16f) else 0f
-            color.copy(alpha = 0.95f * a * a)
+            val al = if (d < 0.18f) (1f - d / 0.18f) else 0f
+            color.copy(alpha = 0.95f * al * al * apagado)
         }
         val o = forma.createOutline(size, layoutDirection, this)
         drawOutline(o, Brush.sweepGradient(cols, center), style = Stroke(ancho.toPx() * 2))
     }
 }
 
-/** Shine (Magic UI): un destello cruza el botón cada pocos segundos. Va dentro de la forma ya recortada. */
+/** Shine (Magic UI): un destello cruza el botón una vez al aparecer. Va dentro de la forma ya recortada. */
 fun Modifier.destello(color: Color = Color.White): Modifier = composed {
     if (!Fx.bucles) return@composed this
-    val t = rememberInfiniteTransition(label = "destello")
-    val x by t.animateFloat(-0.5f, 2.6f, infiniteRepeatable(tween(3200, delayMillis = 600), RepeatMode.Restart), label = "x")
+    val a = barridoUnaVez(Unit, 900, 500)
     this.clipToBounds().drawWithContent {
         drawContent()
-        if (x in -0.4f..1.4f) {
-            val w = size.width * 0.35f
-            val cx = x * size.width
-            drawRect(Brush.linearGradient(listOf(Color.Transparent, color.copy(alpha = color.alpha * 0.55f), Color.Transparent), Offset(cx - w, 0f), Offset(cx + w, size.height)))
-        }
+        val v = a.value
+        if (v <= 0f || v >= 1f) return@drawWithContent
+        val x = -0.4f + v * 1.8f
+        val w = size.width * 0.35f
+        val cx = x * size.width
+        drawRect(Brush.linearGradient(listOf(Color.Transparent, color.copy(alpha = color.alpha * 0.55f), Color.Transparent), Offset(cx - w, 0f), Offset(cx + w, size.height)))
     }
 }
 

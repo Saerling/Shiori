@@ -131,12 +131,12 @@ fun BarraSegmentada(partes: List<Pair<Float, Color>>, modifier: Modifier = Modif
 /** Icono de Shiori con puntos en órbita (Acerca de, Más). */
 @Composable
 fun IconoOrbitas(modifier: Modifier = Modifier, tam: Dp = 120.dp, anillos: Boolean = true, nucleo: Boolean = true) {
-    val t = rememberInfiniteTransition(label = "orbitas")
-    val g1 by t.animateFloat(0f, 360f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "g1")
-    val g2 by t.animateFloat(360f, 0f, infiniteRepeatable(tween(5200, easing = LinearEasing)), label = "g2")
+    // Una vuelta con frenada al aparecer y se queda quieto: un icono que gira sin parar gasta CPU sin aportar nada.
+    val giro = remember { androidx.compose.animation.core.Animatable(0f) }
+    val mover = Fx.activas
+    LaunchedEffect(mover) { if (mover) giro.animateTo(1f, tween(2200, easing = EnfasisEasing)) else giro.snapTo(1f) }
     val tinta = LectorColors.Text
     val linea = LectorColors.Linea
-    val mover = Fx.bucles
     Canvas(modifier.size(tam)) {
         val c = center
         val r1 = size.minDimension / 2f - 6.dp.toPx()
@@ -149,8 +149,10 @@ fun IconoOrbitas(modifier: Modifier = Modifier, tam: Dp = 120.dp, anillos: Boole
             drawCircle(Brush.radialGradient(listOf(tinta.copy(alpha = 0.25f), Color.Transparent), c, r2), r2, c)
             drawCircle(tinta, r1 * 0.22f, c)
         }
+        val g1 = 300f + 360f * giro.value
+        val g2 = 300f - 540f * giro.value
         fun punto(r: Float, g: Float, rad: Float, col: Color) {
-            val a = Math.toRadians((if (mover) g else 300f).toDouble())
+            val a = Math.toRadians(g.toDouble())
             drawCircle(col, rad, Offset(c.x + r * kotlin.math.cos(a).toFloat(), c.y + r * kotlin.math.sin(a).toFloat()))
         }
         punto(r1, g1, 5.dp.toPx(), tinta)
@@ -218,11 +220,11 @@ fun VistaTema(nombre: String, fondo: Color, texto: Color, tarjeta: Color, elegid
 
 /** Borde punteado que avanza (zona para soltar archivos). */
 fun Modifier.bordeMarchando(color: Color, radio: Dp = 26.dp): Modifier = composed {
-    val t = rememberInfiniteTransition(label = "marcha")
-    val fase by t.animateFloat(0f, 24f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "f")
-    val f = if (Fx.bucles) fase else 0f
+    val fase = if (Fx.bucles) rememberInfiniteTransition(label = "marcha")
+        .animateFloat(0f, 24f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "f") else null
     this.drawWithContent {
         drawContent()
+        val f = fase?.value ?: 0f
         drawRoundRect(
             color, cornerRadius = CornerRadius(radio.toPx()),
             style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(16f, 8f), -f)),

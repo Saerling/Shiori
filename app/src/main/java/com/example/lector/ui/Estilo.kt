@@ -201,11 +201,10 @@ private val ColorHueso: Color get() = LectorColors.CardHigh
 /** Contenedor de esqueletos: late despacio (quieto con «quitar animaciones»). */
 @Composable
 fun BonesHost(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val a = if (MovimientoReducido.activo) 0.7f else {
-        val t = rememberInfiniteTransition(label = "huesos")
-        t.animateFloat(0.45f, 0.9f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "a").value
-    }
-    Column(modifier.graphicsLayer { alpha = a }, content = content)
+    // El latido se lee al dibujar (antes recomponía todo el esqueleto en cada fotograma).
+    val a = if (MovimientoReducido.activo) null else
+        rememberInfiniteTransition(label = "huesos").animateFloat(0.45f, 0.9f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "a")
+    Column(modifier.graphicsLayer { alpha = a?.value ?: 0.7f }, content = content)
 }
 
 @Composable
