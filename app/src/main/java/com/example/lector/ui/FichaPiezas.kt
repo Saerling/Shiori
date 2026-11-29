@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -53,9 +54,13 @@ fun rememberPlegadoFicha(lista: LazyListState, alto: Dp): State<Float> {
 /** Fondo de la ficha: la portada desenfocada a sangre que se funde con el color de fondo. */
 @Composable
 fun FondoFicha(portadaSuave: @Composable (Modifier) -> Unit, alto: Dp, progreso: () -> Float, fondo: State<Color>, modifier: Modifier = Modifier) {
+    // El fondo «respira» despacio (escala y luz), como en la maqueta.
+    val resp = if (Fx.bucles) androidx.compose.animation.core.rememberInfiniteTransition(label = "resp").animateFloat(
+        0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(8000, easing = EnfasisEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "r",
+    ) as androidx.compose.runtime.State<Float> else null
     Box(modifier.fillMaxWidth().height(alto + 120.dp).clipToBounds().graphicsLayer { alpha = 1f - progreso() * 0.8f; translationY = -progreso() * alto.toPx() * 0.3f }) {
         portadaSuave(
-            Modifier.matchParentSize().graphicsLayer { alpha = 0.55f; scaleX = 1.2f; scaleY = 1.2f }
+            Modifier.matchParentSize().graphicsLayer { val r = resp?.value ?: 0f; alpha = 0.5f + 0.15f * r; scaleX = 1.2f + 0.1f * r; scaleY = scaleX }
                 .then(if (Build.VERSION.SDK_INT >= 31) Modifier.blur(48.dp) else Modifier),
         )
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to fondo.value.copy(alpha = 0.2f), 0.55f to fondo.value.copy(alpha = 0.8f), 0.85f to fondo.value, 1f to fondo.value)))
@@ -74,28 +79,30 @@ fun CabeceraFichaS(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val alto = altoPortadaFicha()
+    val cas = rememberCascada(title)
     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val forma = SuaveShape(12.dp)
         portada(
-            Modifier.height(alto - 40.dp).aspectRatio(2f / 3f)
+            Modifier.entradaDesenfocada { cas(0) }.graphicsLayer { val v = cas(0); translationY = (1f - v) * 30.dp.toPx(); scaleX = 0.88f + 0.12f * v; scaleY = scaleX }
+                .height(alto - 40.dp).aspectRatio(2f / 3f)
                 .shadow(24.dp, forma, clip = false, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.6f))
                 .clip(forma).border(0.6.dp, Color.White.copy(alpha = 0.1f), forma).clickable(onClick = onCoverClick),
         )
         Spacer(Modifier.height(18.dp))
-        Box(Modifier.padding(horizontal = MargenFicha).tocar(onTitleLongClick, onTitleClick)) {
+        Box(Modifier.entradaDesenfocada { cas(1) }.padding(horizontal = MargenFicha).tocar(onTitleLongClick, onTitleClick)) {
             LText(title, LectorType.Hero.copy(textAlign = TextAlign.Center), maxLines = 3)
         }
-        if (creators.isNotEmpty()) LText(creators.joinToString(", "), LectorType.Body.copy(fontSize = 16.sp, textAlign = TextAlign.Center), Modifier.padding(horizontal = MargenFicha, vertical = 2.dp), color = acento, maxLines = 1)
-        if (stats.isNotEmpty()) LText(stats.uppercase(), EstiloDatos.copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = MargenFicha), color = LectorColors.Muted, maxLines = 1)
+        if (creators.isNotEmpty()) LText(creators.joinToString(", "), LectorType.Body.copy(fontSize = 16.sp, textAlign = TextAlign.Center), Modifier.entradaDesenfocada { cas(2) }.padding(horizontal = MargenFicha, vertical = 2.dp), color = acento, maxLines = 1)
+        if (stats.isNotEmpty()) LText(stats.uppercase(), EstiloDatos.copy(textAlign = TextAlign.Center), Modifier.entradaDesenfocada { cas(3) }.padding(horizontal = MargenFicha), color = LectorColors.Muted, maxLines = 1)
         Spacer(Modifier.height(16.dp))
-        Row(Modifier.padding(horizontal = MargenFicha).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.entradaDesenfocada { cas(4) }.padding(horizontal = MargenFicha).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             BotonLeer(playLabel, onPlayClick, Modifier.weight(1f), habilitado = playEnabled)
             Spacer(Modifier.width(6.dp))
             actions()
         }
         if (!description.isNullOrBlank()) {
             Spacer(Modifier.height(16.dp))
-            Box(Modifier.fillMaxWidth().padding(horizontal = MargenFicha).clickable(onClick = onDescriptionLongClick)) {
+            Box(Modifier.entradaDesenfocada { cas(5) }.fillMaxWidth().padding(horizontal = MargenFicha).clickable(onClick = onDescriptionLongClick)) {
                 LText(description, EstiloCuerpo, color = LectorColors.Text.copy(alpha = 0.78f), maxLines = 4)
             }
         }

@@ -163,7 +163,7 @@ fun HomeScreen(
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = MargenLateral, end = 16.dp, top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         LText(hoy, EstiloDatos, color = LectorColors.Muted)
-                        LText("Inicio", LectorType.Display)
+                        TituloLetras("Inicio", LectorType.Display)
                     }
                     BotonCabecera(Icons.Rounded.Add, "Añadir") { onAdd() }
                 }

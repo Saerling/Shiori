@@ -151,6 +151,7 @@ fun HistorialScreen(
         } else {
             LazyColumn(contentPadding = PaddingValues(bottom = 190.dp)) {
                 // Mapa de lectura: las últimas semanas, cada día según los capítulos leídos.
+                if (consulta.isBlank()) item(key = "datos") { TarjetasLectura(almacen, comics, Modifier.entrada(0)) }
                 if (consulta.isBlank()) item(key = "mapa") { MapaLectura(almacen, comics, semanas = 18) }
                 var base = 0
                 grupos.forEach { (dia, lista) ->

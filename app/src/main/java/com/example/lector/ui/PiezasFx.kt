@@ -1,0 +1,234 @@
+package com.example.lector.ui
+
+// Piezas visuales de Silencio que acompañan a la capa de animaciones (MovimientoFx.kt):
+// tarjetas de datos con números que ruedan, barras que crecen, barra de espacio por partes,
+// icono con órbitas, esqueletos con brillo, píldora que se desliza entre categorías y vista previa de temas.
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** Esqueleto con un brillo que lo recorre (Magic UI, skeleton shimmer). */
+fun Modifier.brilloEsqueleto(base: Color): Modifier = composed {
+    if (!Fx.bucles) return@composed this.background(base)
+    val t = rememberInfiniteTransition(label = "esqueleto")
+    val x by t.animateFloat(-1f, 2f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "x")
+    this.drawBehind {
+        drawRect(base)
+        val w = size.width
+        drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.07f), Color.Transparent), Offset(w * (x - 0.5f), 0f), Offset(w * (x + 0.5f), size.height)))
+    }
+}
+
+/** Tarjeta de un dato: etiqueta monoespaciada y el valor grande que rueda (NumberFlow). */
+@Composable
+fun TarjetaDato(etiqueta: String, valor: String, modifier: Modifier = Modifier, unidad: String? = null) {
+    Column(
+        modifier.clip(SuaveShape(20.dp)).background(LectorColors.Card).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        LText(etiqueta.uppercase(), EstiloDatos.copy(fontSize = 9.sp), color = LectorColors.Muted, maxLines = 1)
+        Row(verticalAlignment = Alignment.Bottom) {
+            NumeroRodante(valor, LectorType.Display.copy(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold))
+            if (unidad != null) LText(" $unidad", LectorType.Body.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = LectorColors.Muted, maxLines = 1)
+        }
+    }
+}
+
+/** Barras verticales que crecen con rebote, una tras otra; la de [resaltada] va en el color del texto. */
+@Composable
+fun BarrasCrecientes(valores: List<Float>, etiquetas: List<String>, modifier: Modifier = Modifier, resaltada: Int = valores.lastIndex) {
+    val maximo = (valores.maxOrNull() ?: 1f).coerceAtLeast(1f)
+    Row(modifier.fillMaxWidth().height(140.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+        valores.forEachIndexed { i, v ->
+            val a = remember { Animatable(if (Fx.activas) 0f else 1f) }
+            LaunchedEffect(Unit) { kotlinx.coroutines.delay(120L + i * 70L); a.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 260f)) }
+            Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                Box(
+                    Modifier.fillMaxWidth().fillMaxHeight((v / maximo).coerceIn(0.03f, 1f) * 0.85f)
+                        .graphicsLayer { scaleY = a.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
+                        .clip(RoundedCornerShape(10.dp)).background(if (i == resaltada) LectorColors.Text else LectorColors.CardHigh),
+                )
+                Spacer(Modifier.height(6.dp))
+                LText(etiquetas.getOrElse(i) { "" }, EstiloDatos.copy(fontSize = 9.sp), color = LectorColors.Muted, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Barra de espacio por partes: cada tramo se llena por turno. */
+@Composable
+fun BarraSegmentada(partes: List<Pair<Float, Color>>, modifier: Modifier = Modifier, alto: Dp = 12.dp) {
+    val total = partes.sumOf { it.first.toDouble() }.toFloat().coerceAtLeast(0.0001f)
+    val a = remember { Animatable(if (Fx.activas) 0f else 1f) }
+    LaunchedEffect(Unit) { a.animateTo(1f, tween(1200, 200, EnfasisEasing)) }
+    Canvas(modifier.fillMaxWidth().height(alto).clip(CircleShape).background(LectorColors.CardHigh)) {
+        var x = 0f
+        val hueco = 2.dp.toPx()
+        partes.forEach { (v, c) ->
+            val w = size.width * (v / total)
+            val visible = ((a.value * size.width - x) / w.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            if (visible > 0f) drawRect(c, Offset(x, 0f), Size((w - hueco).coerceAtLeast(0f) * visible, size.height))
+            x += w
+        }
+    }
+}
+
+/** Icono de Shiori con puntos en órbita (Acerca de, Más). */
+@Composable
+fun IconoOrbitas(modifier: Modifier = Modifier, tam: Dp = 120.dp, anillos: Boolean = true, nucleo: Boolean = true) {
+    val t = rememberInfiniteTransition(label = "orbitas")
+    val g1 by t.animateFloat(0f, 360f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "g1")
+    val g2 by t.animateFloat(360f, 0f, infiniteRepeatable(tween(5200, easing = LinearEasing)), label = "g2")
+    val tinta = LectorColors.Text
+    val linea = LectorColors.Linea
+    val mover = Fx.bucles
+    Canvas(modifier.size(tam)) {
+        val c = center
+        val r1 = size.minDimension / 2f - 6.dp.toPx()
+        val r2 = r1 * 0.68f
+        if (anillos) {
+            drawCircle(linea, r1, c, style = Stroke(1.dp.toPx()))
+            drawCircle(linea, r2, c, style = Stroke(1.dp.toPx()))
+        }
+        if (nucleo) {
+            drawCircle(Brush.radialGradient(listOf(tinta.copy(alpha = 0.25f), Color.Transparent), c, r2), r2, c)
+            drawCircle(tinta, r1 * 0.22f, c)
+        }
+        fun punto(r: Float, g: Float, rad: Float, col: Color) {
+            val a = Math.toRadians((if (mover) g else 300f).toDouble())
+            drawCircle(col, rad, Offset(c.x + r * kotlin.math.cos(a).toFloat(), c.y + r * kotlin.math.sin(a).toFloat()))
+        }
+        punto(r1, g1, 5.dp.toPx(), tinta)
+        punto(r2, g2, 4.dp.toPx(), tinta.copy(alpha = 0.6f))
+        punto(r1, g1 + 150f, 3.dp.toPx(), tinta.copy(alpha = 0.4f))
+    }
+}
+
+/**
+ * Categorías con una píldora que se desliza (Motion Primitives, animated-background): la píldora clara viaja con
+ * rebote hasta la elegida y el texto cambia de color.
+ */
+@Composable
+fun FilaPildoras(opciones: List<String>, elegida: Int, onElegir: (Int) -> Unit, modifier: Modifier = Modifier, margen: Dp = MargenLateral) {
+    val pos = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    val objetivo = pos[elegida]
+    val x by animateFloatAsState(objetivo?.first ?: 0f, if (Fx.activas) spring(dampingRatio = 0.68f, stiffness = 380f) else tween(0), label = "px")
+    val w by animateFloatAsState(objetivo?.second ?: 0f, if (Fx.activas) spring(dampingRatio = 0.68f, stiffness = 380f) else tween(0), label = "pw")
+    val pildora = LectorColors.Text
+    val scroll = rememberScrollState()
+    LaunchedEffect(elegida, objetivo) { objetivo?.let { scroll.animateScrollTo((it.first - 80f).toInt().coerceAtLeast(0)) } }
+    Row(
+        modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = margen)
+            .drawBehind { if (w > 0f) drawRoundRect(pildora, Offset(x, 0f), Size(w, size.height), CornerRadius(size.height / 2)) },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        opciones.forEachIndexed { i, o ->
+            val sel = i == elegida
+            val tinta by animateColorAsState(if (sel) LectorColors.Bg else LectorColors.Text, spring(stiffness = 500f), label = "t")
+            val fuente = remember { MutableInteractionSource() }
+            Box(
+                Modifier.height(36.dp).onGloballyPositioned { pos[i] = it.positionInParent().x to it.size.width.toFloat() }
+                    .clip(CircleShape).background(if (sel || w > 0f) Color.Transparent else LectorColors.Card)
+                    .then(if (!sel && w > 0f) Modifier.background(LectorColors.Card.copy(alpha = 0.55f)) else Modifier)
+                    .respuestaFlexible(fuente, 0.92f)
+                    .selectable(sel, interactionSource = fuente, indication = null, role = Role.Tab) { Tacto.tic(); onElegir(i) }
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) { LText(o, LectorType.Body.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), color = tinta, maxLines = 1) }
+        }
+    }
+}
+
+/** Vista previa en miniatura de un tema (Aspecto): barra, dos portadas y la barra de abajo en sus colores. */
+@Composable
+fun VistaTema(nombre: String, fondo: Color, texto: Color, tarjeta: Color, elegido: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val borde by animateColorAsState(if (elegido) LectorColors.Text else LectorColors.Linea, label = "borde")
+    val escala by animateFloatAsState(if (elegido) 1f else 0.95f, spring(dampingRatio = 0.5f, stiffness = 500f), label = "esc")
+    Column(modifier.graphicsLayer { scaleX = escala; scaleY = escala }.pressable(onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.fillMaxWidth().height(150.dp).clip(SuaveShape(20.dp)).background(fondo).border(2.dp, borde, SuaveShape(20.dp)).padding(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.fillMaxWidth(0.6f).height(10.dp).clip(CircleShape).background(texto.copy(alpha = 0.8f)))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(2) { Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(8.dp)).background(tarjeta)) }
+                }
+            }
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(16.dp).clip(CircleShape).background(tarjeta))
+        }
+        Spacer(Modifier.height(8.dp))
+        LText(nombre, LectorType.Body.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
+    }
+}
+
+/** Borde punteado que avanza (zona para soltar archivos). */
+fun Modifier.bordeMarchando(color: Color, radio: Dp = 26.dp): Modifier = composed {
+    val t = rememberInfiniteTransition(label = "marcha")
+    val fase by t.animateFloat(0f, 24f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "f")
+    val f = if (Fx.bucles) fase else 0f
+    this.drawWithContent {
+        drawContent()
+        drawRoundRect(
+            color, cornerRadius = CornerRadius(radio.toPx()),
+            style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(16f, 8f), -f)),
+        )
+    }
+}
+
+@Suppress("unused") private val _pv = PaddingValues(0.dp)
+@Suppress("unused") private fun _fs(m: Modifier) = m.fillMaxSize().width(1.dp)

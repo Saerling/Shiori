@@ -363,6 +363,7 @@ private fun TarjetaReciente(f: FuenteUI, fijada: Boolean, onFijar: () -> Unit, o
         actionDescription = "Abrir",
         extra = { BotonEstrella(fijada, onFijar) },
         modifier = Modifier.padding(bottom = 22.dp),
+        haz = true,
     )
 }
 
@@ -1033,7 +1034,7 @@ private fun DialogoListados(d: ExtDisponible, ext: ExtManager, onWeb: (String, S
 private fun PildoraAccion(texto: String, icono: ImageVector?, relleno: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier.height(34.dp).pressable(onClick).clip(RoundedCornerShape(50))
-            .background(if (relleno) Tonos.Primario else Tonos.FilaAlta).padding(horizontal = 14.dp),
+            .background(if (relleno) Tonos.Primario else Tonos.FilaAlta).then(if (relleno) Modifier.destello(Color.Black.copy(alpha = 0.25f)) else Modifier).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val tinta = if (relleno) LectorColors.Bg else Tonos.Primario

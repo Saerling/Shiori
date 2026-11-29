@@ -736,11 +736,11 @@ fun Visor(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val tot = n ?: 0
-                        Text(
-                            "${if (tot > 0) paginaReal + 1 else 0} / $tot", style = EstiloContador, color = TintaBarra,
-                            modifier = girar.widthIn(min = 56.dp).padding(horizontal = 4.dp),
-                            textAlign = TextAlign.Center, maxLines = 1,
-                        )
+                        Row(girar.widthIn(min = 56.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            // NumberFlow: el número de página rueda al pasar de página.
+                            NumeroRodante("${if (tot > 0) paginaReal + 1 else 0}", EstiloContador, color = TintaBarra)
+                            Text(" / $tot", style = EstiloContador, color = TintaBarra, maxLines = 1)
+                        }
                         if (tot > 1) {
                             var arrastre by remember { mutableStateOf<Float?>(null) }
                             var ultimaP by remember { mutableIntStateOf(-1) }

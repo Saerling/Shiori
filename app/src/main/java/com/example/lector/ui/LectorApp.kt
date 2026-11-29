@@ -294,6 +294,8 @@ fun Inicio(
         if (destino != null) alConsumirDestino()
     }
     val hayCapa = ruta != null || detalleId != null
+    // Tablet en horizontal (≥ 840 dp): la barra pasa a un riel vertical a la izquierda.
+    val riel = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
 
     // Al cerrar cualquier página que estaba encima, relee la biblioteca (progreso, "último leído", etc.).
     LaunchedEffect(hayCapa) { if (!hayCapa) alRecargar() }
@@ -399,7 +401,7 @@ fun Inicio(
       Box(Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = tab, label = "tabs",
-            modifier = Modifier.graphicsLayer {
+            modifier = Modifier.padding(start = if (riel) AnchoRiel else 0.dp).graphicsLayer {
                 val r = retroceso.value
                 if (r > 0f) {
                     val e = 1f - 0.08f * r
@@ -705,9 +707,14 @@ fun Inicio(
                 // Indicador de descargas  (ui/bitchord/DownloadManagerSheet.kt): píldora a la izquierda, encima de
                 // la barra; solo mientras hay capítulos bajando o en cola. Se esconde con la barra (lector, fichas, pantallas encima).
                 com.example.lector.ui.herramientas.NavBarDownloadPill({ hojaDescargas = true })
-                FloatingNavBar(tab, onSelect = onTab)
+                if (!riel) FloatingNavBar(tab, onSelect = onTab)
             }
         }
+        if (riel) AnimatedVisibility(
+            visible = !hayCapa, modifier = Modifier.align(Alignment.CenterStart),
+            enter = slideInHorizontally(tween(260)) { -it } + fadeIn(tween(240)),
+            exit = slideOutHorizontally(tween(200)) { -it } + fadeOut(tween(160)),
+        ) { RielSilencio(tab, onTab) }
 
         // Avance de una copia de seguridad (píldora pequeña arriba) y su informe al terminar.
         // «Ya lo tienes»: al añadir un manga que ya está en la biblioteca desde otra fuente.

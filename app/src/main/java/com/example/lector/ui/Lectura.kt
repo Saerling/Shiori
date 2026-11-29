@@ -87,6 +87,20 @@ fun FilaEtiquetas(generos: List<String>, modifier: Modifier = Modifier, alTocar:
     }
 }
 
+/** Tres tarjetas sobre el mapa: capítulos de esta semana, racha de días seguidos y días con lectura. */
+@Composable
+fun TarjetasLectura(almacen: Almacen, comics: List<Comic>, modifier: Modifier = Modifier) {
+    val dias = remember(almacen.historialLinea, comics) { lecturasPorDia(almacen, comics, 126) }
+    val semana = remember(dias) { (0 until 7).sumOf { dias[it] } }
+    val racha = remember(dias) { var i = if (dias[0] > 0) 0 else 1; var n = 0; while (i < dias.size && dias[i] > 0) { n++; i++ }; n }
+    val activos = remember(dias) { dias.count { it > 0 } }
+    Row(modifier.fillMaxWidth().padding(horizontal = MargenLateral, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TarjetaDato("Semana", semana.toString(), Modifier.weight(1f), "caps.")
+        TarjetaDato("Racha", racha.toString(), Modifier.weight(1f), if (racha == 1) "día" else "días")
+        TarjetaDato("Activos", activos.toString(), Modifier.weight(1f), "días")
+    }
+}
+
 // ───────────── Mapa de lectura (Anx Reader / Readest) ─────────────
 
 /**

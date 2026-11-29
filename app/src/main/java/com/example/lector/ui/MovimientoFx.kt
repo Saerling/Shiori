@@ -202,6 +202,45 @@ fun NumeroRodante(valor: String, estilo: TextStyle, modifier: Modifier = Modifie
     }
 }
 
+/**
+ * Text effect (Motion Primitives): el título entra letra por letra, desenfocado y subiendo. Solo la primera vez
+ * que se ve cada título en la sesión.
+ */
+@Composable
+fun TituloLetras(texto: String, estilo: TextStyle, modifier: Modifier = Modifier, color: Color = LectorColors.Text) {
+    if (!Fx.activas || texto.length > 28 || texto in TitulosVistos.vistos) { LText(texto, estilo, modifier, color = color, maxLines = 1); return }
+    val a = remember(texto) { Animatable(0f) }
+    LaunchedEffect(texto) { a.animateTo(1f, tween(380 + texto.length * 40, easing = LinearEasing)); TitulosVistos.vistos += texto }
+    Row(modifier) {
+        val n = texto.length
+        texto.forEachIndexed { i, c ->
+            LText(c.toString(), estilo, Modifier.entradaDesenfocada {
+                val inicio = i / (n + 6f); val fin = (i + 7f) / (n + 6f)
+                ((a.value - inicio) / (fin - inicio)).coerceIn(0f, 1f)
+            }, color = color, maxLines = 1)
+        }
+    }
+}
+
+/**
+ * Cascada: devuelve una función que da el progreso (0..1) de la pieza i; cada pieza entra 90 ms después de la anterior.
+ * Solo la primera vez que se ve [clave] en la sesión.
+ */
+@Composable
+fun rememberCascada(clave: String, piezas: Int = 6): (Int) -> Float {
+    val ya = !Fx.activas || clave in TitulosVistos.cascadas
+    val a = remember(clave) { Animatable(if (ya) 1f else 0f) }
+    LaunchedEffect(clave) { if (!ya) { a.animateTo(1f, tween(500 + piezas * 90, easing = LinearEasing)); TitulosVistos.cascadas += clave } }
+    return { i ->
+        val total = 500f + piezas * 90f
+        val ini = i * 90f / total; val fin = (i * 90f + 500f) / total
+        val x = ((a.value - ini) / (fin - ini)).coerceIn(0f, 1f)
+        1f - (1f - x) * (1f - x) * (1f - x)
+    }
+}
+
+object TitulosVistos { val vistos = mutableSetOf<String>(); val cascadas = mutableSetOf<String>() }
+
 /** Pop de la pestaña: al activarse, el icono salta con rebote. */
 @Composable
 fun rememberSalto(activo: Boolean): Float {

@@ -210,7 +210,7 @@ fun BonesHost(modifier: Modifier = Modifier, content: @Composable ColumnScope.()
 
 @Composable
 fun Bone(ancho: Dp, alto: Dp, modifier: Modifier = Modifier, forma: Shape = SuaveShape(8.dp)) {
-    Box(modifier.size(ancho, alto).clip(forma).background(ColorHueso))
+    Box(modifier.size(ancho, alto).clip(forma).brilloEsqueleto(ColorHueso))
 }
 
 /** Esqueleto de la lista de capítulos (mismas medidas que las filas reales). */
@@ -255,7 +255,7 @@ fun BonesRejilla(filas: Int = 3, columnas: Int = 3) {
             Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
                 repeat(columnas) {
                     Column(Modifier.weight(1f)) {
-                        Box(Modifier.fillMaxWidth().then(Modifier.aspectRatio(2f / 3f)).background(ColorHueso, SuaveShape(14.dp)))
+                        Box(Modifier.fillMaxWidth().then(Modifier.aspectRatio(2f / 3f)).clip(SuaveShape(14.dp)).brilloEsqueleto(ColorHueso))
                         Spacer(Modifier.height(8.dp))
                         Bone(80.dp, 12.dp, forma = SuaveShape(6.dp))
                     }

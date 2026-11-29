@@ -59,7 +59,7 @@ fun MasScreen(almacen: Almacen, onRuta: (Ruta) -> Unit, onAdd: () -> Unit, onAdd
     ) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = MargenLateral, end = 16.dp, top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             LText("Más", LectorType.Display, modifier = Modifier.weight(1f))
-            LogoApp(Modifier.size(40.dp))
+            IconoOrbitas(Modifier.size(52.dp), 52.dp, anillos = false)
         }
         Column(Modifier.anchoLectura()) {
         var i = 2
@@ -166,6 +166,14 @@ fun EstadisticasScreen(comics: List<Comic>, almacen: Almacen, ext: ExtManager, o
 
     PaginaAjustes("Estadísticas", onBack) {
         com.example.lector.ui.herramientas.ReplayTarjeta(almacen) { verReplay = true }
+        // Esta semana: capítulos por día en barras que crecen con rebote (hoy resaltado).
+        val semanaDias = remember(almacen.historialLinea, comics) { lecturasPorDia(almacen, comics, 7) }
+        val letras = remember {
+            val n = listOf("D", "L", "M", "X", "J", "V", "S")
+            (6 downTo 0).map { atras -> java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, -atras) }.get(java.util.Calendar.DAY_OF_WEEK).let { n[it - 1] } }
+        }
+        TituloSeccion("Esta semana")
+        BarrasCrecientes((6 downTo 0).map { semanaDias[it].toFloat() }, letras, Modifier.padding(horizontal = 24.dp, vertical = 6.dp).entrada(0))
         // Biblioteca de animaciones: Daily Activity Calendar / Github Contribution con tu historial real.
         MapaLectura(almacen, comics, semanas = 26)
         // Anillo de la biblioteca (terminados / en curso / sin empezar) que se dibuja al entrar.

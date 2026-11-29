@@ -525,6 +525,47 @@ fun AjExplorarScreen(almacen: Almacen, ext: ExtManager, onBack: () -> Unit, onRu
 
 // ───────────────────── Datos y almacenamiento ─────────────────────
 
+/** Cuánto ocupa Shiori, con la barra por partes que se llena por turno (descargas, caché, base de datos). */
+@Composable
+private fun TarjetaEspacio(almacen: com.example.lector.Almacen) {
+    val ctx = LocalContext.current
+    var partes by remember { mutableStateOf<List<Triple<String, Long, Color>>?>(null) }
+    LaunchedEffect(almacen.version) {
+        partes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            fun tam(f: java.io.File?): Long = f?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+            listOf(
+                Triple("Descargas", almacen.bytesDescargas(), Color(0xFFF2F2F2)),
+                Triple("Caché", tam(ctx.cacheDir), Color(0xFF9A9A9A)),
+                Triple("Base de datos", tam(ctx.getDatabasePath("x").parentFile) + tam(java.io.File(ctx.filesDir.parentFile, "shared_prefs")), Color(0xFF5A5A5A)),
+                Triple("Otros", tam(ctx.filesDir), Color(0xFF3A3A3A)),
+            )
+        }
+    }
+    val p = partes ?: return
+    val total = p.sumOf { it.second }
+    Column(Modifier.padding(horizontal = MargenLateral, vertical = 8.dp).fillMaxWidth().clip(SuaveShape(22.dp)).background(LectorColors.Card).padding(16.dp).entrada(0)) {
+        val (num, uni) = Formatter.formatShortFileSize(ctx, total).split(' ', '\u00A0').let { it.first() to it.drop(1).joinToString(" ") }
+        Row(verticalAlignment = Alignment.Bottom) {
+            NumeroRodante(num, LectorType.Display.copy(fontSize = 32.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold))
+            LText(" $uni", LectorType.Body, color = LectorColors.Muted, maxLines = 1)
+        }
+        Spacer(Modifier.height(12.dp))
+        BarraSegmentada(p.map { it.second.toFloat() to it.third })
+        Spacer(Modifier.height(12.dp))
+        p.chunked(2).forEach { fila ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                fila.forEach { (n, b, c) ->
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(c))
+                        Spacer(Modifier.width(8.dp))
+                        LText("$n · ${Formatter.formatShortFileSize(ctx, b)}", LectorType.Label, color = LectorColors.Muted, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onBack: () -> Unit) {
     val contexto = LocalContext.current
@@ -609,6 +650,7 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onBack: () -> Unit) {
 
     val tamImagenes = remember(version) { Formatter.formatShortFileSize(contexto, Imagenes.tamanoDisco()) }
     PaginaAjustes("Datos y almacenamiento", onBack) {
+        TarjetaEspacio(almacen)
         TituloSeccion("Carpeta de la app")
         val permiso = com.example.lector.CarpetaApp.hayPermiso(contexto)
         FilaAjuste(
@@ -880,12 +922,20 @@ fun AcercaDeScreen(onBack: () -> Unit) {
                 drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(
                     listOf(acento.copy(alpha = 0.35f), androidx.compose.ui.graphics.Color.Transparent),
                     radius = size.minDimension / 2f * radio), radius = size.minDimension / 2f * radio)
-            }, Alignment.Center) { LogoApp(Modifier.size(120.dp).graphicsLayer { scaleX = 0.96f + (radio - 0.85f) * 0.16f; scaleY = scaleX }) }
+            }, Alignment.Center) {
+                IconoOrbitas(Modifier.matchParentSize(), 200.dp, anillos = true, nucleo = false)
+                LogoApp(Modifier.size(120.dp).graphicsLayer { scaleX = 0.96f + (radio - 0.85f) * 0.16f; scaleY = scaleX }) }
             LText("Shiori", LectorType.Display.copy(fontSize = 34.sp))
             Spacer(Modifier.height(8.dp))
             Box(Modifier.clip(SuaveShape(14.dp)).background(LectorColors.PillFill).padding(horizontal = 14.dp, vertical = 6.dp)) {
                 LText("Versión $version", LectorType.Label, color = LectorColors.Muted)
             }
+            Spacer(Modifier.height(16.dp))
+            BotonLeer(
+                if (com.example.lector.NuevaVersion.comprobando) "Buscando…" else "Buscar actualizaciones",
+                { com.example.lector.NuevaVersion.disponible?.let { com.example.lector.NuevaVersion.verDialogo = true } ?: com.example.lector.NuevaVersion.buscarAhora(ctx) },
+                icono = Icons.Rounded.Refresh,
+            )
         }
         val hay = com.example.lector.NuevaVersion.disponible
         FilaAjuste(

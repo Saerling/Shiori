@@ -172,6 +172,14 @@ fun ActualizacionesScreen(
                             if (Actualizador.total > 0) "Revisando ${Actualizador.hechas} de ${Actualizador.total}…" else "Preparando la revisión…"
                         } else "Última revisión: ${hace(almacen.ultimaActualizacion)}",
                         Modifier.weight(1f),
+                        subtitleContent = if (!Actualizador.corriendo) null else ({
+                            Column {
+                                LText(if (Actualizador.total > 0) "Revisando ${Actualizador.hechas} de ${Actualizador.total}…" else "Preparando la revisión…", EstiloDatos, color = LectorColors.Muted, maxLines = 1)
+                                Spacer(Modifier.height(6.dp))
+                                val p by androidx.compose.animation.core.animateFloatAsState(if (Actualizador.total > 0) Actualizador.hechas / Actualizador.total.toFloat() else 0.02f, androidx.compose.animation.core.spring(stiffness = 120f), label = "rev")
+                                BarraLuminosa(p, Modifier.fillMaxWidth(0.9f), LectorColors.Text, 3.dp)
+                            }
+                        }),
                     )
                     Box(
                         Modifier.size(42.dp).clip(CircleShape).background(acento.copy(alpha = 0.22f))

@@ -24,6 +24,8 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +63,8 @@ fun BarraSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit, modifier: 
     val indice = pestanas.indexOf(selected)
     val pos by animateFloatAsState(if (indice >= 0) indice.toFloat() else -1f, spring(dampingRatio = 0.72f, stiffness = 420f), label = "indicador")
     val visible by animateFloatAsState(if (indice >= 0) 1f else 0f, spring(stiffness = 600f), label = "indicadorVis")
+    // Dock (Motion Primitives): la pestaña bajo el dedo crece y empuja un poco a sus vecinas.
+    var pulsada by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         val forma = CircleShape
         Box(Modifier.weight(1f).height(62.dp).vidrioFlotante(forma)) {
@@ -83,7 +87,11 @@ fun BarraSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit, modifier: 
                 },
             )
             Row(Modifier.fillMaxSize().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                pestanas.forEach { t -> PestanaSilencio(t, t == selected, Modifier.weight(1f)) { onSelect(t) } }
+                pestanas.forEachIndexed { i, t ->
+                    val d = if (pulsada < 0) 9 else kotlin.math.abs(i - pulsada)
+                    val lupa by animateFloatAsState(if (!Fx.activas) 1f else when (d) { 0 -> 1.28f; 1 -> 1.1f; else -> 1f }, spring(dampingRatio = 0.5f, stiffness = 600f), label = "lupa")
+                    PestanaSilencio(t, t == selected, Modifier.weight(1f), lupa, { p -> pulsada = if (p) i else if (pulsada == i) -1 else pulsada }) { onSelect(t) }
+                }
             }
         }
         Spacer(Modifier.width(10.dp))
@@ -101,21 +109,51 @@ fun BarraSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit, modifier: 
     }
 }
 
+/** Ancho del riel de tablet. */
+val AnchoRiel = 96.dp
+
+/** Riel vertical de tablet: las mismas pestañas en una cápsula de vidrio y la esfera de Explorar debajo. */
 @Composable
-private fun PestanaSilencio(t: LectorTab, activa: Boolean, modifier: Modifier, onClick: () -> Unit) {
+fun RielSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit) {
+    val pestanas = remember { listOf(LectorTab.Home, LectorTab.Library, LectorTab.Updates, LectorTab.History, LectorTab.More) }
+    var pulsada by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
+    Column(Modifier.statusBarsPadding().navigationBarsPadding().padding(start = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.width(68.dp).vidrioFlotante(CircleShape).padding(vertical = 8.dp)) {
+            pestanas.forEachIndexed { i, t ->
+                val d = if (pulsada < 0) 9 else kotlin.math.abs(i - pulsada)
+                val lupa by animateFloatAsState(if (!Fx.activas) 1f else when (d) { 0 -> 1.28f; 1 -> 1.1f; else -> 1f }, spring(dampingRatio = 0.5f, stiffness = 600f), label = "lupaR")
+                Box(Modifier.fillMaxWidth().height(64.dp).padding(4.dp).clip(CircleShape).background(if (t == selected) LectorColors.Text.copy(alpha = 0.10f) else Color.Transparent)) {
+                    PestanaSilencio(t, t == selected, Modifier.fillMaxWidth(), lupa, { p -> pulsada = if (p) i else if (pulsada == i) -1 else pulsada }) { onSelect(t) }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        val activa = selected == LectorTab.Search
+        Box(
+            Modifier.size(62.dp).vidrioFlotante(CircleShape).clip(CircleShape)
+                .selectable(selected = activa, role = Role.Tab) { Tacto.tic(); onSelect(LectorTab.Search) },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.Search, "Explorar", tint = LectorColors.Text, modifier = Modifier.size(25.dp)) }
+    }
+}
+
+@Composable
+private fun PestanaSilencio(t: LectorTab, activa: Boolean, modifier: Modifier, lupa: Float = 1f, alPulsar: (Boolean) -> Unit = {}, onClick: () -> Unit) {
     val tinta by animateColorAsState(
         if (activa) LectorColors.Text else LectorColors.Text.copy(alpha = 0.55f),
         spring(stiffness = Spring.StiffnessMediumLow), label = "tinta",
     )
     val fuente = remember { MutableInteractionSource() }
+    val pulsadaAhora by fuente.collectIsPressedAsState()
+    androidx.compose.runtime.LaunchedEffect(pulsadaAhora) { alPulsar(pulsadaAhora) }
     Column(
-        modifier.fillMaxHeight().clip(CircleShape).respuestaFlexible(fuente, 0.9f)
+        modifier.fillMaxHeight().clip(CircleShape)
             .selectable(selected = activa, interactionSource = fuente, indication = null, role = Role.Tab, onClick = { Tacto.tic(); onClick() }),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         val salto = rememberSalto(activa)
-        Icon(if (t == LectorTab.More) Icons.Rounded.Settings else if (activa) t.icon else t.iconoApagado, null, tint = tinta, modifier = Modifier.size(22.dp).graphicsLayer { scaleX = salto; scaleY = salto })
+        Icon(if (t == LectorTab.More) Icons.Rounded.Settings else if (activa) t.icon else t.iconoApagado, null, tint = tinta, modifier = Modifier.size(22.dp).graphicsLayer { scaleX = salto * lupa; scaleY = salto * lupa; translationY = -(lupa - 1f) * 14.dp.toPx() })
         LText(when (t) { LectorTab.Updates -> "Novedades"; LectorTab.Library -> "Biblioteca"; else -> t.label }, LectorType.Label.copy(fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp), color = tinta, maxLines = 1)
     }
 }
@@ -320,17 +358,8 @@ fun TituloSilencioSec(title: String, label: String? = null, expanded: Boolean = 
 /** Categorías: FilterChip nativos de Material 3 en una fila; la elegida en blanco. Se desplaza para dejarla a la vista. */
 @Composable
 fun LibraryTabChips(labels: List<String>, counts: List<Int>?, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val estado = androidx.compose.foundation.lazy.rememberLazyListState()
-    androidx.compose.runtime.LaunchedEffect(selected) { if (selected in labels.indices) estado.animateScrollToItem((selected - 1).coerceAtLeast(0)) }
-    androidx.compose.foundation.lazy.LazyRow(
-        modifier.fillMaxWidth(), state = estado,
-        contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        items(labels.size) { i ->
-            val c = counts?.getOrNull(i)
-            ChipNativo(if (c != null) "${labels[i]}  $c" else labels[i], i == selected) { onSelect(i) }
-        }
-    }
+    val textos = remember(labels, counts) { labels.mapIndexed { i, l -> counts?.getOrNull(i)?.let { "$l  $it" } ?: l } }
+    FilaPildoras(textos, selected, onSelect, modifier, margen = 16.dp)
 }
 
 /** Chip nativo (FilterChip de Material 3) con el aspecto Silencio: píldora gris; elegido, blanco con texto negro. */

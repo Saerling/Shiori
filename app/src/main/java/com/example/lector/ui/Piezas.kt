@@ -195,7 +195,7 @@ fun AccionFila(icon: ImageVector, contentDescription: String, onClick: () -> Uni
 @Composable
 fun BloqueTitulo(title: String, subtitle: String?, modifier: Modifier = Modifier, subtitleContent: (@Composable () -> Unit)? = null) {
     Column(modifier, verticalArrangement = Arrangement.Center) {
-        LText(title, LectorType.Display, maxLines = 1)
+        TituloLetras(title, LectorType.Display)
         if (subtitleContent != null) subtitleContent()
         else if (subtitle != null) LText(subtitle, EstiloDatos, color = LectorColors.Muted, maxLines = 1)
     }
@@ -381,9 +381,7 @@ fun ChipCategoria(label: String, selected: Boolean, onClick: () -> Unit) = ChipN
 
 @Composable
 fun FilaCategorias(categories: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    LazyRow(modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = MargenLateral), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(categories.size) { i -> ChipCategoria(categories[i], i == selectedIndex) { onSelect(i) } }
-    }
+    FilaPildoras(categories, selectedIndex, onSelect, modifier)
 }
 
 /** Tres puntos que laten mientras se busca. */
@@ -452,10 +450,11 @@ fun FilaResultado(
 fun TarjetaResultado(
     artwork: @Composable () -> Unit, title: String, detail: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null, actionIcon: ImageVector? = null, actionDescription: String? = null,
-    extra: (@Composable () -> Unit)? = null,
+    extra: (@Composable () -> Unit)? = null, haz: Boolean = false,
 ) {
     Row(
         modifier.padding(horizontal = MargenLateral).fillMaxWidth().clip(SuaveShape(22.dp)).background(LectorColors.Card).bordeSuave(SuaveShape(22.dp))
+            .then(if (haz) Modifier.hazDeBorde(SuaveShape(22.dp)) else Modifier)
             .tocar(onLongClick, onClick).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
