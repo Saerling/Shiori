@@ -82,7 +82,9 @@ object Actualizador {
     const val ETIQUETA = "revision_biblioteca"
 }
 
-data class ResultadoRevision(val nuevos: Map<String, Int>, val fallos: Int, val revisados: Int)
+data class ResultadoRevision(
+    val nuevos: Map<String, Int>, val fallos: Int, val revisados: Int, val porManga: List<NuevosDeManga> = emptyList(),
+)
 
 /**
  * Revisa los mangas en línea de la biblioteca buscando capítulos nuevos (como LibraryUpdateJob de Komikku):
@@ -123,6 +125,7 @@ object RevisorBiblioteca {
         Actualizador.hechas = 0
         val hechas = AtomicInteger(0)
         val nuevos = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        val porManga = java.util.Collections.synchronizedList(ArrayList<NuevosDeManga>())
         val errores = java.util.Collections.synchronizedList(ArrayList<ErrorActualizacion>())
         // Como LibraryUpdateJob de Komikku: varias fuentes a la vez (5), pero cada fuente de una en una, para no
         // cargar una sola web con peticiones seguidas (menos «429» y bloqueos).
@@ -156,6 +159,7 @@ object RevisorBiblioteca {
                             )
                             if (n.isNotEmpty()) {
                                 nuevos[c.titulo] = n.size
+                                porManga += NuevosDeManga(c.id, c.titulo, c.fuenteId, url, n)
                                 if (alm.descargarNuevos && asign[c.id].orEmpty().none { it in descExcl }) withContext(Dispatchers.Main) {
                                     Descargas.encolar(ctx, f, url, c.titulo, n.asReversed(), avisar = false)
                                 }
@@ -177,42 +181,38 @@ object RevisorBiblioteca {
         alm.guardarErrores(errores.toList())
         alm.marcarActualizado()
         alm.guardarBibliotecaYa()
-        ResultadoRevision(nuevos.toMap(), errores.size, lista.size)
+        ResultadoRevision(nuevos.toMap(), errores.size, lista.size, porManga.toList())
     }
 
-    /** Notificación de «capítulos nuevos» con la lista de mangas (como la de Komikku). */
+    /** Notificaciones de «capítulos nuevos» y de errores (como LibraryUpdateNotifier de Komikku). */
     fun notificarNuevos(ctx: Context, r: ResultadoRevision) {
-        val total = r.nuevos.values.sum()
-        if (total == 0) return
-        val estilo = NotificationCompat.InboxStyle()
-        r.nuevos.entries.sortedByDescending { it.value }.take(6).forEach { (t, n) -> estilo.addLine("$t · $n nuevo(s)") }
-        if (r.nuevos.size > 6) estilo.setSummaryText("y ${r.nuevos.size - 6} más")
-        Notificaciones.mostrar(
-            ctx, Notificaciones.ID_CAPITULOS,
-            Notificaciones.base(ctx, Notificaciones.CANAL_CAPITULOS)
-                .setContentTitle(if (total == 1) "1 capítulo nuevo" else "$total capítulos nuevos")
-                .setContentText(r.nuevos.keys.take(3).joinToString(", "))
-                .setStyle(estilo)
-                .setNumber(total)
-                .setContentIntent(Notificaciones.abrirApp(ctx, Notificaciones.DESTINO_ACTUALIZACIONES, Notificaciones.ID_CAPITULOS))
-                .setAutoCancel(true)
-                .build(),
-        )
+        Notificaciones.capitulosNuevos(ctx, r.porManga.sortedByDescending { it.capitulos.size })
+        Notificaciones.erroresRevision(ctx, r.fallos)
     }
 }
 
-/** Trabajo de fondo: revisión de la biblioteca (manual o periódica). */
 class TrabajoActualizar(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
 
-    private fun info(hechas: Int, total: Int, titulo: String?): ForegroundInfo =
-        Notificaciones.primerPlano(
+    // Como Komikku: «Actualizando biblioteca · 37 %», los títulos que se están pidiendo y un botón «Cancelar».
+    private val recientes = ArrayDeque<String>()
+
+    private fun info(hechas: Int, total: Int, titulo: String?): ForegroundInfo {
+        if (titulo != null) synchronized(recientes) {
+            recientes.remove(titulo); recientes.addFirst(titulo); while (recientes.size > 4) recientes.removeLast()
+        }
+        val pct = if (total > 0) " · ${hechas * 100 / total} %" else ""
+        return Notificaciones.primerPlano(
             Notificaciones.ID_ACTUALIZANDO,
             Notificaciones.progreso(
                 applicationContext, Notificaciones.CANAL_PROGRESO,
-                if (total > 0) "Buscando capítulos nuevos ($hechas/$total)" else "Buscando capítulos nuevos",
-                titulo ?: "", hechas, total, Notificaciones.DESTINO_ACTUALIZACIONES, Notificaciones.ID_ACTUALIZANDO,
+                "Actualizando biblioteca$pct",
+                if (total > 0) "$hechas de $total" else "Preparando…",
+                hechas, total, Notificaciones.DESTINO_ACTUALIZACIONES, Notificaciones.ID_ACTUALIZANDO,
+                acciones = listOf(Notificaciones.cancelarRevision(applicationContext)),
+                detalle = synchronized(recientes) { recientes.joinToString("\n") { it.take(40) } }.ifBlank { null },
             ),
         )
+    }
 
     override suspend fun getForegroundInfo(): ForegroundInfo = info(0, 0, null)
 

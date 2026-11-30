@@ -76,6 +76,8 @@
                 android:resource="@xml/archivos" />
         </provider>
 
+        <receiver android:name=".ReceptorNotificaciones" android:exported="false" />
+
         <!-- Los trabajos largos (descargas, actualizar biblioteca) corren en primer plano como "sincronización de datos". -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

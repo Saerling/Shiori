@@ -175,12 +175,15 @@ fun Inicio(
         if (abrir != null) abrir() else fuente?.let { fuenteId = it.id; desdeNovedades = false; ruta = Ruta.FuenteDetalle }
     }
 
+    // Manga pedido por una notificación de capítulos nuevos (se abre su ficha más abajo, cuando ya existe abrirDetalle).
+    var mangaPedido by remember { mutableStateOf<String?>(null) }
     // Abrir desde una notificación.
     LaunchedEffect(destino) {
         when (destino) {
             Notificaciones.DESTINO_ACTUALIZACIONES -> { ruta = null; detalleId = null; onTab(LectorTab.Updates) }
             Notificaciones.DESTINO_DESCARGAS -> { detalleId = null; ruta = Ruta.Descargas }
             Notificaciones.DESTINO_EXTENSIONES -> { ruta = null; detalleId = null; onTab(LectorTab.Search) }
+            Notificaciones.DESTINO_ERRORES -> { ruta = null; detalleId = null; onTab(LectorTab.Updates) }
             com.example.lector.NuevaVersion.DESTINO -> com.example.lector.NuevaVersion.abrirDesdeNotificacion(contexto)
             com.example.lector.TareaCopia.DESTINO -> {
                 com.example.lector.TareaCopia.informeVisto = true
@@ -188,6 +191,7 @@ fun Inicio(
             }
             else -> {
                 val depurable = (contexto.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                if (destino?.startsWith(Notificaciones.DESTINO_MANGA) == true) mangaPedido = destino.removePrefix(Notificaciones.DESTINO_MANGA)
                 // Prueba del emulador: «probar-ruta:AjBiblioteca» abre esa pantalla de ajustes directamente.
                 if (destino?.startsWith("probar-ruta:") == true && depurable) {
                     runCatching { Ruta.valueOf(destino.removePrefix("probar-ruta:")) }.getOrNull()?.let { ruta = it }
@@ -356,6 +360,11 @@ fun Inicio(
         else detalleId = it.id
     }
     val leerComic: (Comic) -> Unit = { if (it.enLinea) abrirDetalle(it) else alAbrir(it) }
+    LaunchedEffect(mangaPedido) {
+        val id = mangaPedido ?: return@LaunchedEffect
+        mangaPedido = null
+        almacen.comic(id)?.let { abrirDetalle(it) }
+    }
     // Fuente → ficha → lector online forman una pila: las de abajo se quedan en composición (tapadas) mientras
     // hay otra encima, así al volver no se recarga la lista de la extensión ni la ficha ni se pierde el scroll.
     val pila: List<Ruta> = when (ruta) {

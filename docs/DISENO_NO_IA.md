@@ -1,0 +1,18 @@
+# Silencio — cómo dejar de "verse hecho por IA" (investigación, nov 2026)
+
+Fuentes leídas: world.hey.com/kostac (Spot the slop), uxdesign.cc (How to de-slopify), github.com/Laith0003/ux-skill (Anti-AI-slop ban list),
+mattqdev.github.io (dark mode), chrisbanes.github.io/haze (materiales), kyant.gitbook.io/backdrop (liquid glass).
+
+Prioridades para el próximo paso de diseño:
+1. Un solo vidrio por pantalla: barra flotante y controles del lector. Lo demás, sólido.
+2. Capas por luminancia: #1E1E1E → #252525 → #2C2C2C → #333333. Sin sombras genéricas ni glow.
+3. Texto en 3 alfas (0.87 / 0.60 / 0.38); separadores blancos al 0.12, 1 dp (o sin separador).
+4. Radios según el papel (píldora 50 %, portada 8–12, campo 6, hoja 20–24) y concéntricos (interno = externo − padding).
+5. Jerarquía por peso: 32/700 título, 20/600 sección, 15/500 subtítulo, 14–15/400 cuerpo, 11–12/500 etiqueta.
+6. Ritmo 4/8 variable; el elemento principal más grande, lo secundario recede.
+7. Un acento con significado (acción, progreso, no leído). Nada de texto degradado.
+8. Efectos (brillo, haz, destello) UNA vez, nunca en bucle — ya aplicado.
+9. Muelles: mover (0.9, 700), color/alfa (1.0, 1600), rebote solo en la píldora elegida (0.6, 800); pulsar = escala 0.96.
+10. Ficha: un único botón principal en píldora; descripción a 3 líneas con «más»; géneros en píldoras sin borde.
+11. Capítulos: filas de 56–64 dp sin tarjetas; leídos al 0.38.
+12. Filtros de fuente: géneros como fichas incluir/excluir — ya aplicado.

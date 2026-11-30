@@ -29,6 +29,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,7 +104,10 @@ private fun FilaFiltro(filtro: Filter<*>, tick: Int, alCambiar: () -> Unit) {
             )
         }
         is Filter.Select<*> -> FilaSeleccion(filtro, alCambiar)
-        is Filter.Sort -> Plegable(filtro.name) {
+        is Filter.Sort -> Plegable(
+            filtro.name,
+            filtro.state?.let { st -> filtro.values.getOrNull(st.index)?.let { "$it · " + if (st.ascending) "ascendente" else "descendente" } },
+        ) {
             filtro.values.forEachIndexed { i, nombre ->
                 val actual = filtro.state?.takeIf { it.index == i }
                 Row(
@@ -115,13 +122,25 @@ private fun FilaFiltro(filtro: Filter<*>, tick: Int, alCambiar: () -> Unit) {
                         nombre, LectorType.Body, Modifier.weight(1f),
                         color = if (actual != null) MaterialTheme.colorScheme.primary else LectorColors.Text,
                     )
-                    if (actual != null) Text(if (actual.ascending) "↑" else "↓", color = MaterialTheme.colorScheme.primary)
+                    if (actual != null) androidx.compose.material3.Icon(
+                        if (actual.ascending) androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp
+                        else androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown,
+                        if (actual.ascending) "Ascendente" else "Descendente", tint = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
         }
-        is Filter.Group<*> -> Plegable(filtro.name) {
-            Column {
-                filtro.state.filterIsInstance<Filter<*>>().forEach { hijo -> FilaFiltro(hijo, tick, alCambiar) }
+        is Filter.Group<*> -> {
+            val hijos = filtro.state.filterIsInstance<Filter<*>>()
+            val incl = hijos.count { (it is Filter.CheckBox && it.state) || (it is Filter.TriState && it.state == Filter.TriState.STATE_INCLUDE) }
+            val excl = hijos.count { it is Filter.TriState && it.state == Filter.TriState.STATE_EXCLUDE }
+            val resumen = listOfNotNull(incl.takeIf { it > 0 }?.let { "$it incluido(s)" }, excl.takeIf { it > 0 }?.let { "$it excluido(s)" })
+                .joinToString(" · ").ifBlank { null }
+            Plegable(filtro.name, resumen) {
+                // Géneros y etiquetas como fichas (tocar: incluir → excluir → nada), mucho más fácil de recorrer
+                // que una lista larga de casillas. Si el grupo mezcla otros tipos, se pinta como lista.
+                if (hijos.isNotEmpty() && hijos.all { it is Filter.CheckBox || it is Filter.TriState }) FichasFiltro(hijos, tick, alCambiar)
+                else Column { hijos.forEach { hijo -> FilaFiltro(hijo, tick, alCambiar) } }
             }
         }
         // Etiquetas con autocompletado (solo extensiones de TachiyomiSY): se escriben separadas por comas.
@@ -173,19 +192,91 @@ private fun FilaSeleccion(filtro: Filter.Select<*>, alCambiar: () -> Unit) {
     }
 }
 
-/** Grupo que se abre y se cierra pulsando su título (como CollapsibleBox de Komikku, cerrado al empezar). */
+/**
+ * Grupo que se abre y se cierra pulsando su título (como CollapsibleBox de Komikku, cerrado al empezar).
+ * Debajo del título, lo elegido dentro ([resumen]), para no tener que abrirlo para saberlo.
+ */
 @Composable
-private fun Plegable(titulo: String, contenido: @Composable () -> Unit) {
+private fun Plegable(titulo: String, resumen: String? = null, contenido: @Composable () -> Unit) {
     var abierto by remember { mutableStateOf(false) }
+    val giro by androidx.compose.animation.core.animateFloatAsState(if (abierto) 180f else 0f, label = "chevron")
     Row(
-        Modifier.fillMaxWidth().clickable { abierto = !abierto }.padding(horizontal = 24.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().clickable { abierto = !abierto }.padding(start = 24.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LText(titulo, LectorType.Section.copy(fontSize = 17.sp), Modifier.weight(1f))
-        Text(if (abierto) "▲" else "▼")
+        Column(Modifier.weight(1f)) {
+            LText(titulo, LectorType.Body.copy(fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
+            if (resumen != null) LText(resumen, LectorType.Label, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+        }
+        androidx.compose.material3.Icon(
+            androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, if (abierto) "Cerrar" else "Abrir",
+            Modifier.graphicsLayer { rotationZ = giro }, tint = LectorColors.Muted,
+        )
     }
-    if (abierto) contenido()
+    androidx.compose.animation.AnimatedVisibility(abierto) { Column { contenido() } }
 }
+
+/** Casillas y triestados de un grupo como fichas que se reparten en varias filas. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun FichasFiltro(hijos: List<Filter<*>>, tick: Int, alCambiar: () -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+    ) {
+        hijos.forEach { h ->
+            // tick: obliga a repintar tras «Restablecer» (los filtros no son estado de Compose).
+            var v by remember(h, tick) {
+                mutableIntStateOf(
+                    when (h) {
+                        is Filter.CheckBox -> if (h.state) 1 else 0
+                        is Filter.TriState -> when (h.state) { Filter.TriState.STATE_INCLUDE -> 1; Filter.TriState.STATE_EXCLUDE -> 2; else -> 0 }
+                        else -> 0
+                    },
+                )
+            }
+            val acento = MaterialTheme.colorScheme.primary
+            val forma = SuaveShape(12.dp)
+            val fondo = when (v) { 1 -> acento; 2 -> LectorColors.CardHigh; else -> androidx.compose.ui.graphics.Color.Transparent }
+            val tinta = when (v) { 1 -> textoSobre(acento); 2 -> LectorColors.Muted; else -> LectorColors.Text }
+            Row(
+                Modifier.clip(forma).background(fondo)
+                    .then(if (v == 0) Modifier.border(1.dp, LectorColors.Linea, forma) else Modifier)
+                    .clickable {
+                        when (h) {
+                            is Filter.CheckBox -> { h.state = !h.state; v = if (h.state) 1 else 0 }
+                            is Filter.TriState -> {
+                                h.state = when (h.state) {
+                                    Filter.TriState.STATE_IGNORE -> Filter.TriState.STATE_INCLUDE
+                                    Filter.TriState.STATE_INCLUDE -> Filter.TriState.STATE_EXCLUDE
+                                    else -> Filter.TriState.STATE_IGNORE
+                                }
+                                v = when (h.state) { Filter.TriState.STATE_INCLUDE -> 1; Filter.TriState.STATE_EXCLUDE -> 2; else -> 0 }
+                            }
+                            else -> {}
+                        }
+                        alCambiar()
+                    }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (v == 2) LText("–", LectorType.Label, color = tinta)
+                if (v == 2) Spacer(Modifier.width(4.dp))
+                LText(
+                    h.name, LectorType.Label.copy(
+                        fontSize = 13.sp,
+                        textDecoration = if (v == 2) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                    ),
+                    color = tinta, maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+private fun textoSobre(c: androidx.compose.ui.graphics.Color): androidx.compose.ui.graphics.Color =
+    if (c.luminance() > 0.55f) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
 
 /**
  * Filtros de una fuente ↔ texto (para las búsquedas guardadas, como Komikku): se guarda el estado de cada filtro por

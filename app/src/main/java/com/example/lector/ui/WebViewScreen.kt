@@ -69,6 +69,21 @@ fun WebViewScreen(url: String, tituloInicial: String, cabeceras: Map<String, Str
     BackHandler { if (web?.canGoBack() == true) web?.goBack() else alVolver() }
     // Al cerrar se guardan las cookies en disco, para que las use en seguida la siguiente petición de la fuente.
     DisposableEffect(Unit) { onDispose { CookieManager.getInstance().flush(); web?.apply { stopLoading(); destroy() } } }
+    // Con la app en segundo plano la página se congela (JS, temporizadores, vídeos): antes seguía gastando CPU.
+    @Suppress("DEPRECATION") val ciclo = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(ciclo, web) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            when (e) {
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> web?.onPause()
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> web?.onResume()
+                else -> {}
+            }
+        }
+        ciclo.lifecycle.addObserver(obs)
+        onDispose { ciclo.lifecycle.removeObserver(obs) }
+    }
+    // Como Komikku: si la web pedía la verificación de Cloudflare y ya dio la cookie, se avisa para volver.
+    var habiaReto by remember { mutableStateOf(false) }
     val agente = remember(cabeceras) {
         cabeceras.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value ?: NetworkHelper.DEFAULT_USER_AGENT
     }
@@ -152,6 +167,12 @@ fun WebViewScreen(url: String, tituloInicial: String, cabeceras: Map<String, Str
                             }
                             override fun onPageFinished(v: WebView, u: String) {
                                 actual = u; cargandoPagina = false; refrescarNav(v); CookieManager.getInstance().flush()
+                                val t = v.title.orEmpty()
+                                if (t.contains("Just a moment", true) || t.contains("Un momento", true) || t.contains("Attention Required", true)) habiaReto = true
+                                else if (habiaReto && CookieManager.getInstance().getCookie(u).orEmpty().contains("cf_clearance")) {
+                                    habiaReto = false
+                                    Avisos.mostrar("Verificación superada: ya puedes volver")
+                                }
                             }
                             override fun doUpdateVisitedHistory(v: WebView, u: String, recarga: Boolean) { actual = u; refrescarNav(v) }
                             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {

@@ -259,6 +259,7 @@ object Descargas {
                 ctx, Notificaciones.ID_DESCARGAS_FIN,
                 Notificaciones.base(ctx, Notificaciones.CANAL_DESCARGAS)
                     .setContentTitle("Descargas terminadas")
+                    .setLargeIcon(Notificaciones.iconoApp(ctx))
                     .setContentText("$hechas capítulo(s) descargado(s)" + if (fallidas > 0) " · $fallidas con error" else "")
                     .setContentIntent(Notificaciones.abrirApp(ctx, Notificaciones.DESTINO_DESCARGAS, Notificaciones.ID_DESCARGAS_FIN))
                     .setAutoCancel(true)
@@ -277,6 +278,10 @@ class TrabajoDescargas(ctx: Context, params: WorkerParameters) : CoroutineWorker
             Notificaciones.progreso(
                 applicationContext, Notificaciones.CANAL_DESCARGAS, titulo, texto, hechas, total,
                 Notificaciones.DESTINO_DESCARGAS, Notificaciones.ID_DESCARGAS,
+                acciones = listOf(
+                    Notificaciones.accion(applicationContext, android.R.drawable.ic_media_pause, "Pausar", Notificaciones.ACCION_PAUSAR_DESCARGAS, 9101),
+                    Notificaciones.accion(applicationContext, android.R.drawable.ic_menu_close_clear_cancel, "Cancelar todo", Notificaciones.ACCION_CANCELAR_DESCARGAS, 9102),
+                ),
             ),
         )
 
