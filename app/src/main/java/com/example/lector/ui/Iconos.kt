@@ -55,6 +55,8 @@ object Iconos {
 
     /** Cuadrado (detener / cancelar). */
     val Detener: ImageVector by lazy { vector("Detener", "M7 7h10v10H7z") }
+    val Abajo: ImageVector by lazy { vector("Abajo", "M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z") }
+    val Arriba: ImageVector by lazy { vector("Arriba", "M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z") }
 
     /** Ojo abierto (categoría visible). */
     val Ojo: ImageVector by lazy {
@@ -123,7 +125,7 @@ fun BotonDescarga(
     val preparando = estado is EstadoDescarga.Descargando && estado.fraccion <= 0f
     val giro: androidx.compose.runtime.State<Float> = if (preparando) rememberInfiniteTransition(label = "giroDescarga").animateFloat(
         0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "giro",
-    ) else remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    ) else androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
 
     Box(modifier.size(44.dp).pressable(onClick), Alignment.Center) {
         when (estado) {

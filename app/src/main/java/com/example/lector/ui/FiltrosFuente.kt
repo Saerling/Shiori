@@ -123,8 +123,8 @@ private fun FilaFiltro(filtro: Filter<*>, tick: Int, alCambiar: () -> Unit) {
                         color = if (actual != null) MaterialTheme.colorScheme.primary else LectorColors.Text,
                     )
                     if (actual != null) androidx.compose.material3.Icon(
-                        if (actual.ascending) androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp
-                        else androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown,
+                        if (actual.ascending) Iconos.Arriba
+                        else Iconos.Abajo,
                         if (actual.ascending) "Ascendente" else "Descendente", tint = MaterialTheme.colorScheme.primary,
                     )
                 }
@@ -209,7 +209,7 @@ private fun Plegable(titulo: String, resumen: String? = null, contenido: @Compos
             if (resumen != null) LText(resumen, LectorType.Label, color = MaterialTheme.colorScheme.primary, maxLines = 1)
         }
         androidx.compose.material3.Icon(
-            androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, if (abierto) "Cerrar" else "Abrir",
+            Iconos.Abajo, if (abierto) "Cerrar" else "Abrir",
             Modifier.graphicsLayer { rotationZ = giro }, tint = LectorColors.Muted,
         )
     }
