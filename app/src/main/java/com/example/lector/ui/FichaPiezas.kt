@@ -95,11 +95,15 @@ fun CabeceraFichaS(
         if (creators.isNotEmpty()) LText(creators.joinToString(", "), LectorType.Body.copy(fontSize = 16.sp, textAlign = TextAlign.Center), Modifier.entradaDesenfocada { cas(2) }.padding(horizontal = MargenFicha, vertical = 2.dp), color = acento, maxLines = 1)
         if (stats.isNotEmpty()) LText(stats, EstiloDatos.copy(textAlign = TextAlign.Center), Modifier.entradaDesenfocada { cas(3) }.padding(horizontal = MargenFicha), color = LectorColors.Muted, maxLines = 1)
         Spacer(Modifier.height(16.dp))
-        Row(Modifier.entradaDesenfocada { cas(4) }.padding(horizontal = MargenFicha).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            BotonLeer(playLabel, onPlayClick, Modifier.weight(1f), habilitado = playEnabled)
-            Spacer(Modifier.width(6.dp))
-            actions()
-        }
+        // Una sola acción principal, a lo ancho y sin cortar su texto («Continuar · Cap. 260»); las secundarias,
+        // en una fila tranquila debajo (antes compartían fila y el botón quedaba en «Continu…»).
+        BotonLeer(playLabel, onPlayClick, Modifier.entradaDesenfocada { cas(4) }.padding(horizontal = MargenFicha).fillMaxWidth(), habilitado = playEnabled)
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.entradaDesenfocada { cas(4) }.padding(horizontal = MargenFicha).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { actions() }
         if (!description.isNullOrBlank()) {
             Spacer(Modifier.height(16.dp))
             Box(Modifier.entradaDesenfocada { cas(5) }.fillMaxWidth().padding(horizontal = MargenFicha).clickable(onClick = onDescriptionLongClick)) {

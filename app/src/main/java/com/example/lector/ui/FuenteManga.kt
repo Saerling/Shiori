@@ -512,11 +512,12 @@ fun FichaMangaScreen(
                 // La línea del artista  = el autor (o la fuente si no hay autor); los datos, debajo.
                 val autores = autor?.split(',', ';')?.map { it.trim() }?.filter { it.isNotBlank() }.orEmpty()
                 val creadores = autores.ifEmpty { listOf(f.nombre) }
-                val stats = listOfNotNull(
-                    estadoPub?.let { estadoTexto(it) },
-                    f.nombre.takeIf { autores.isNotEmpty() },
-                    fi?.let { "${it.capitulos.size} capítulos" },
-                ).joinToString(" · ")
+                // Una frase en vez de tres datos unidos con «·» («En emisión en Olympus · 264 capítulos»).
+                val stats = buildString {
+                    estadoPub?.let { append(estadoTexto(it)) }
+                    if (autores.isNotEmpty()) { if (isNotEmpty()) append(" en ") else append("En "); append(f.nombre) }
+                    fi?.let { if (isNotEmpty()) append(" · "); append("${it.capitulos.size} capítulos") }
+                }
                 CabeceraFichaS(
                     portada = portadaNitida, acento = acento,
                     title = tituloFicha, creators = creadores, stats = stats,
@@ -588,38 +589,7 @@ fun FichaMangaScreen(
                         FilaEtiquetas(generos, Modifier.padding(horizontal = MargenFicha, vertical = 6.dp)) { alGenero(it) }
                     }
                 }
-                // Último capítulo: tarjeta ancha con portada pequeña y botón de acento.
-                val ultimo = fi.capitulos.firstOrNull()
-                if (ultimo != null) item(key = "ultimo", contentType = "ultimo") {
-                    val leerUltimo = { leerCap(fi.capitulos[0], ext.paginaDe(f.id, manga.url, fi.capitulos[0].url)) }
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)
-                            .aparecer("ultimo", revelados, enabled = !Mov.reducido)
-                            .press3D(4f, 0.98f).pressable(leerUltimo)
-                            .clip(SuaveShape(22.dp)).background(LectorColors.Card).padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ImagenRemota(
-                            fi.detalle.portadaUrl ?: manga.portadaUrl,
-                            Modifier.width(39.dp).aspectRatio(2f / 3f).clip(formaPortada(0.6f)), motor.cabeceras(f), fuenteId = f.id,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("ÚLTIMO CAPÍTULO", style = EstiloMono.copy(fontWeight = FontWeight.Bold, fontSize = 9.5.sp), color = acento, maxLines = 1)
-                            Spacer(Modifier.height(3.dp))
-                            Text(nombreCapitulo(ultimo), style = EstiloFilaTitulo, color = LectorColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                listOfNotNull(fechaTexto(ultimo.fecha).takeIf { it.isNotEmpty() }, ultimo.scanlator?.takeIf { it.isNotBlank() })
-                                    .joinToString(" · ").ifEmpty { "${fi.capitulos.size} capítulos" },
-                                style = EstiloFilaSub, color = LectorColors.Text.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Box(Modifier.size(36.dp).clip(CircleShape).background(acento), Alignment.Center) {
-                            Icon(Icons.Rounded.PlayArrow, "Leer último capítulo", tint = tintaSobre(acento), modifier = Modifier.size(20.dp))
-                        }
-                    }
-                }
+                // (La tarjeta «Último capítulo» se quitó: repetía el botón principal y la primera fila de la lista.)
                 // Acciones: seguimiento, editar, migrar, compartir y buscar en otras fuentes.
                 item {
                     Row(
@@ -629,7 +599,7 @@ fun FichaMangaScreen(
                         ConAcento(acento) {
                             if (comic != null) {
                                 val vinculado = remember(almacen.version) { almacen.seguimientoDe(comic.id) != null }
-                                ChipSel(if (vinculado) "AniList ✓" else "Seguimiento", vinculado) { seguimiento = true }
+                                ChipSel(if (vinculado) "AniList" else "Seguimiento", vinculado) { seguimiento = true }
                                 ChipSel("MAL · Kitsu · MU", false) { otrosSeguimientos = true }
                                 ChipSel("Editar información", editado) { editarInfo = true }
                                 ChipSel("Migrar", false) { migrando = true }

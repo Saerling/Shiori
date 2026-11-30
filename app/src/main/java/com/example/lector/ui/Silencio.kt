@@ -154,7 +154,10 @@ private fun PestanaSilencio(t: LectorTab, activa: Boolean, modifier: Modifier, l
     ) {
         val salto = rememberSalto(activa)
         Icon(if (t == LectorTab.More) Icons.Rounded.Settings else if (activa) t.icon else t.iconoApagado, null, tint = tinta, modifier = Modifier.size(22.dp).graphicsLayer { scaleX = salto * lupa; scaleY = salto * lupa; translationY = -(lupa - 1f) * 14.dp.toPx() })
-        LText(when (t) { LectorTab.Updates -> "Novedades"; LectorTab.Library -> "Biblioteca"; else -> t.label }, LectorType.Label.copy(fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp), color = tinta, maxLines = 1)
+        // Solo la pestaña elegida lleva su nombre, a un tamaño legible (antes 9 sp en las cinco: apretado y con ruido).
+        androidx.compose.animation.AnimatedVisibility(activa, enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(), exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically()) {
+            LText(when (t) { LectorTab.Updates -> "Novedades"; LectorTab.Library -> "Biblioteca"; else -> t.label }, LectorType.Label.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = tinta, maxLines = 1)
+        }
     }
 }
 
