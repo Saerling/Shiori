@@ -25,3 +25,13 @@ Prioridades para el próximo paso de diseño:
   sin muelles con rebote en la interfaz (amortiguación 0,86), nada en bucle infinito.
 - Pendiente de esa lista: listas de tres o más cosas unidas con «·», un radio por nivel de superficie,
   una sola acción principal por pantalla, nada de brillo radial detrás del contenido.
+
+## Tercera ronda (X, Bluesky, Instagram, Facebook — nov 2026)
+- X (resumen de un curso «de-slopify»): nada de emoji como iconos; sin franjas de color en el borde de tarjetas;
+  espaciado generoso e iconos pequeños; los elementos repetidos con UN estilo compartido; nada de textos de relleno;
+  mostrar en vez de explicar; no todo en una pantalla: agrupar y jerarquizar; seguir las convenciones de la categoría.
+- Bluesky: herramientas que la gente usa para esto — Impeccable (github.com/pbakaus/impeccable: critique, audit,
+  polish), Hallmark (github.com/nutlope/hallmark), unslop (github.com/avivgerz-hue/unslop, 72 reglas + contraste APCA).
+  «La UI de IA no falla por un error grande: son mil cortes (márgenes desalineados, paletas genéricas, texto por defecto)».
+- Instagram y Facebook: casi todo son vitrinas de pantallas sin consejos; nada nuevo aprovechable.
+- Referencia de lector bien hecho en X: Aidoku (iOS).
