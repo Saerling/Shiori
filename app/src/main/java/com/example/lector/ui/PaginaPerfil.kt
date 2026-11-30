@@ -93,7 +93,7 @@ fun TarjetaPerfil(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, 
 @Composable
 fun FilaPropiedad(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-        LText(label.lowercase(), EstiloDatos, Modifier.width(96.dp), color = LectorColors.Muted, maxLines = 1)
+        LText(label, EstiloFilaSub, Modifier.width(96.dp), color = LectorColors.Muted, maxLines = 1)
         LText(value, LectorType.Body.copy(fontSize = 14.sp), Modifier.weight(1f), maxLines = 3)
     }
 }

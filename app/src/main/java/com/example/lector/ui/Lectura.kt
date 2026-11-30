@@ -40,7 +40,7 @@ internal fun lecturasPorDia(almacen: Almacen, comics: List<Comic>, dias: Int): I
     return cuenta
 }
 
-private val EstiloClave = LectorType.Label.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+private val EstiloClave = LectorType.Label.copy(fontSize = 12.sp, fontFeatureSettings = "tnum")
 
 // ───────────── Propiedades (Obsidian) ─────────────
 
@@ -57,7 +57,7 @@ fun PropiedadesFicha(filas: List<Pair<String, String?>>, modifier: Modifier = Mo
         visibles.forEachIndexed { i, (k, v) ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(LectorColors.Linea))
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                LText(k.lowercase(), EstiloClave, Modifier.width(108.dp), color = LectorColors.Muted, maxLines = 1)
+                LText(k, EstiloFilaSub, Modifier.width(108.dp), color = LectorColors.Muted, maxLines = 1)
                 LText(v!!, LectorType.Body, Modifier.weight(1f), maxLines = 2)
             }
         }

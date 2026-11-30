@@ -35,7 +35,7 @@ private fun Insignias(c: Comic, almacen: Almacen, descargas: Int, modifier: Modi
     val acento = MaterialTheme.colorScheme.primary
     val sobre = textoSobreSil(acento)
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (!c.enLinea && almacen.insigniaLocal) Insignia("LOCAL", Color(0xE6262626), Color.White)
+        if (!c.enLinea && almacen.insigniaLocal) Insignia("Local", Color(0xE6262626), Color.White)
         if (c.enLinea && almacen.insigniaDescargas && descargas > 0) Insignia("↓$descargas", Color(0xD9000000), Color.White)
         if (c.enLinea && almacen.insigniaSinLeer && c.sinLeer > 0) Insignia("${c.sinLeer}", acento, sobre)
         if (almacen.insigniaProgreso && !c.enLinea) {
