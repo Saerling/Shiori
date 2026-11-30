@@ -151,7 +151,10 @@ fun ExplorarScreen(
                 label = "subExplorar",
             ) { pestana ->
                 when (pestana) {
-                    0 -> FuentesTab(ext, consulta, { consulta = it }, onFuente) { sub = 2 }
+                    0 -> FuentesTab(
+                        ext, consulta, { consulta = it }, onFuente,
+                        onInfoExt = { pkg -> ext.instaladas.firstOrNull { it.pkg == pkg }?.let(onExt) },
+                    ) { sub = 2 }
                     1 -> NovedadesTab(ext, reordenar, onManga, onFuente, onBuscarTitulo) { dialogoNovedades = true }
                     2 -> ExtensionesTab(
                         ext, consulta, false, { consulta = it }, onExt,
@@ -283,14 +286,14 @@ private val LocalArriba = compositionLocalOf { 0.dp }
 @Composable
 private fun FuentesTab(
     ext: ExtManager, consulta: String, onConsulta: (String) -> Unit,
-    onFuente: (FuenteUI) -> Unit, irExtensiones: () -> Unit,
+    onFuente: (FuenteUI) -> Unit, onInfoExt: (String) -> Unit = {}, irExtensiones: () -> Unit,
 ) {
     val todas = ext.fuentes
     val q = consulta.trim()
     // Con cientos de fuentes: los filtros y agrupaciones solo se rehacen cuando cambia lo que los afecta.
-    val visibles = remember(todas, ext.mostrarNsfw, com.example.lector.ModoContenido.modo, ext.idiomas, q) {
+    val visibles = remember(todas, ext.mostrarNsfw, com.example.lector.ModoContenido.modo, ext.idiomas, q, ext.desactivadas) {
         todas.filter {
-            com.example.lector.ModoContenido.verNsfw(it.nsfw, ext.mostrarNsfw) && it.lang in ext.idiomas &&
+            com.example.lector.ModoContenido.verNsfw(it.nsfw, ext.mostrarNsfw) && it.lang in ext.idiomas && ext.activa(it.id) &&
                 (q.isEmpty() || it.nombre.contains(q, ignoreCase = true))
         }
     }
@@ -328,7 +331,7 @@ private fun FuentesTab(
                     item(key = "t_anc", contentType = "titulo") {
                         CabeceraResultados("Ancladas", ruleAbove = usadas.isNotEmpty(), trailing = { Cuenta(ancladas.size) })
                     }
-                    items(ancladas, key = { "a${it.id}" }, contentType = { "fuente" }) { FilaFuente(it, true, ext, onFuente) }
+                    items(ancladas, key = { "a${it.id}" }, contentType = { "fuente" }) { FilaFuente(it, true, ext, onFuente, onInfoExt) }
                 }
                 var primera = usadas.isEmpty() && ancladas.isEmpty()
                 resto.forEach { (lang, lista) ->
@@ -341,7 +344,7 @@ private fun FuentesTab(
                             trailing = { Cuenta(lista.size) },
                         )
                     }
-                    items(lista, key = { "f${it.id}" }, contentType = { "fuente" }) { FilaFuente(it, false, ext, onFuente) }
+                    items(lista, key = { "f${it.id}" }, contentType = { "fuente" }) { FilaFuente(it, false, ext, onFuente, onInfoExt) }
                 }
             }
         }
@@ -367,18 +370,41 @@ private fun TarjetaReciente(f: FuenteUI, fijada: Boolean, onFijar: () -> Unit, o
     )
 }
 
+/**
+ * Una fuente, como en Komikku: tocar = populares, botón «Recientes» para entrar directo a lo último, y al mantener
+ * pulsado: anclar, desactivar o ver la extensión.
+ */
 @Composable
-private fun FilaFuente(f: FuenteUI, fijada: Boolean, ext: ExtManager, onFuente: (FuenteUI) -> Unit) {
+private fun FilaFuente(f: FuenteUI, fijada: Boolean, ext: ExtManager, onFuente: (FuenteUI) -> Unit, onInfoExt: (String) -> Unit) {
     val subtitulo = remember(f.lang, f.nsfw) {
         listOfNotNull("${bandera(f.lang)} ${nombreIdioma(f.lang)}", "+18".takeIf { f.nsfw }).joinToString("  •  ")
     }
-    FilaResultado(
-        artwork = { IconoExt(f.pkg, null, Modifier.size(46.dp)) },
-        title = f.nombre,
-        subtitle = subtitulo,
-        onClick = { onFuente(f) },
-        trailing = { BotonEstrella(fijada) { ext.alternarFijada(f.id) } },
-    )
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        FilaResultado(
+            artwork = { IconoExt(f.pkg, null, Modifier.size(46.dp)) },
+            title = f.nombre,
+            subtitle = subtitulo,
+            onClick = { onFuente(f) },
+            onLongClick = { Tacto.tic(); menu = true },
+            trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.TextButton(onClick = { BusquedaPendiente.recientes = true; onFuente(f) }) {
+                        Text("Recientes", style = TipoBase.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = Tonos.Primario)
+                    }
+                    BotonEstrella(fijada) { ext.alternarFijada(f.id) }
+                }
+            },
+        )
+        MenuShiori(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text(if (fijada) "Desanclar" else "Anclar") }, onClick = { menu = false; ext.alternarFijada(f.id) })
+            DropdownMenuItem(text = { Text("Desactivar") }, onClick = {
+                menu = false; ext.activar(f.id, false)
+                Avisos.mostrar("«${f.nombre}» desactivada. Se vuelve a activar desde su extensión")
+            })
+            DropdownMenuItem(text = { Text("Información de la extensión") }, onClick = { menu = false; onInfoExt(f.pkg) })
+        }
+    }
 }
 
 /** Anclar: el glifo redondo de 32 dp de las filas ; la estrella se enciende (con un pequeño salto) al anclar. */
@@ -405,6 +431,8 @@ private fun BotonEstrella(fijada: Boolean, onClick: () -> Unit) {
 object BusquedaPendiente {
     var consulta: String? = null
     var guardada: ExtManager.BusquedaGuardada? = null
+    /** Entrar a la fuente directamente en «Recientes» (botón de la lista de Fuentes, como en Komikku). */
+    var recientes: Boolean = false
     fun tomar(): String? = consulta.also { consulta = null }
 }
 
@@ -430,9 +458,9 @@ private fun NovedadesTab(
     onAnadir: () -> Unit,
 ) {
     val motor = Motor.actual
-    val todas = remember(ext.novedades, ext.fuentes) {
+    val todas = remember(ext.novedades, ext.fuentes, ext.desactivadas) {
         val porId = ext.fuentes.associateBy { it.id }
-        ext.novedades.mapNotNull { porId[it] }
+        ext.novedades.mapNotNull { porId[it] }.filter { ext.activa(it.id) }
     }
     val lista = remember(todas, ext.mostrarNsfw, com.example.lector.ModoContenido.modo) { todas.filter { com.example.lector.ModoContenido.verNsfw(it.nsfw, ext.mostrarNsfw) } }
     when {

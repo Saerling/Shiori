@@ -66,9 +66,9 @@ fun BusquedaGlobalScreen(
     }
     var enviada by rememberSaveable { mutableStateOf(consultaInicial) }
     var soloConResultados by remember { mutableStateOf(false) }
-    val fuentes = remember(ext.fuentes, almacen.globalSoloAncladas, ext.idiomas, ext.mostrarNsfw, com.example.lector.ModoContenido.modo) {
+    val fuentes = remember(ext.fuentes, almacen.globalSoloAncladas, ext.idiomas, ext.mostrarNsfw, com.example.lector.ModoContenido.modo, ext.desactivadas) {
         ext.fuentes.filter {
-            com.example.lector.ModoContenido.verNsfw(it.nsfw, ext.mostrarNsfw) && it.lang in ext.idiomas &&
+            com.example.lector.ModoContenido.verNsfw(it.nsfw, ext.mostrarNsfw) && it.lang in ext.idiomas && ext.activa(it.id) &&
                 (!almacen.globalSoloAncladas || it.id.toString() in ext.fijadas)
         }.sortedWith(compareBy({ it.id.toString() !in ext.fijadas }, { it.nombre.lowercase() }))
     }

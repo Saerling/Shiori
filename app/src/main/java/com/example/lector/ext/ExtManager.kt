@@ -164,6 +164,10 @@ class ExtManager private constructor(private val app: Context) {
     }
 
     var fijadas by mutableStateOf(prefs.getStringSet("fijadas", emptySet())?.toSet() ?: emptySet()); private set
+    /** Fuentes desactivadas (como «Activar/Desactivar» de Komikku): no salen en Fuentes, Novedades ni búsquedas. */
+    var desactivadas by mutableStateOf(prefs.getStringSet("desactivadas", emptySet())?.toSet() ?: emptySet()); private set
+    /** Extensiones en incógnito (Komikku: modo incógnito por extensión): lo que leas de ellas no va al historial. */
+    var incognitas by mutableStateOf(prefs.getStringSet("incognitas", emptySet())?.toSet() ?: emptySet()); private set
     var recientes by mutableStateOf(
         (prefs.getString("recientes", "") ?: "").split(',').filter { it.isNotBlank() }
     ); private set
@@ -979,6 +983,31 @@ class ExtManager private constructor(private val app: Context) {
         idiomas = if (lang in idiomas) idiomas - lang else idiomas + lang
         prefs.edit().putStringSet("idiomas", idiomas).apply()
     }
+
+    fun activa(id: Long): Boolean = id.toString() !in desactivadas
+
+    fun activar(id: Long, si: Boolean) {
+        val s = id.toString()
+        desactivadas = if (si) desactivadas - s else desactivadas + s
+        prefs.edit().putStringSet("desactivadas", desactivadas).apply()
+    }
+
+    fun activarTodas(ids: Collection<Long>, si: Boolean) {
+        val s = ids.map { it.toString() }.toSet()
+        desactivadas = if (si) desactivadas - s else desactivadas + s
+        prefs.edit().putStringSet("desactivadas", desactivadas).apply()
+    }
+
+    fun esIncognita(pkg: String) = pkg in incognitas
+
+    fun alternarIncognita(pkg: String) {
+        incognitas = if (pkg in incognitas) incognitas - pkg else incognitas + pkg
+        prefs.edit().putStringSet("incognitas", incognitas).apply()
+    }
+
+    /** ¿La fuente pertenece a una extensión en incógnito? (lo consulta el historial). */
+    fun fuenteIncognita(fuenteId: Long): Boolean =
+        incognitas.isNotEmpty() && fuentes.firstOrNull { it.id == fuenteId }?.pkg?.let { it in incognitas } == true
 
     fun alternarFijada(id: Long) {
         val s = id.toString()

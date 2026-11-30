@@ -1408,6 +1408,7 @@ class Almacen private constructor(private val contexto: Context) {
     @Synchronized
     fun registrarHistorialLinea(e: EntradaHistorial) {
         if (incognito) return
+        if (runCatching { com.example.lector.ext.ExtManager.obtener(contexto).fuenteIncognita(e.fuenteId) }.getOrDefault(false)) return
         val nueva = (listOf(e) + historialLinea.filterNot { it.fuenteId == e.fuenteId && it.urlManga == e.urlManga })
             .take(300)
         historialLinea = nueva

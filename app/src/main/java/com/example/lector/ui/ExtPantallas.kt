@@ -298,6 +298,24 @@ fun ExtDetalleScreen(ext: ExtManager, pkg: String, onWeb: (String, String) -> Un
                     }
                 }
             }
+            // Como Komikku: aviso de contenido para adultos.
+            if (e.nsfw) item(key = "nsfw", contentType = "card") {
+                TarjetaPerfil(Modifier.padding(start = MargenFicha - 3.dp, end = MargenFicha - 3.dp, top = 22.dp), tint = LectorColors.Error) {
+                    Column {
+                        Text("+18", style = EstiloTarjeta, color = LectorColors.Error)
+                        Spacer(Modifier.height(5.dp))
+                        Text("Esta extensión puede mostrar contenido para adultos.", style = EstiloCuerpo, color = LectorColors.Text.copy(alpha = 0.74f))
+                    }
+                }
+            }
+            item(key = "incognito", contentType = "switch") {
+                Column(Modifier.padding(top = 18.dp)) {
+                    FilaSwitch(
+                        "Modo incógnito", "Lo que leas de esta extensión no se guarda en el historial",
+                        ext.esIncognita(e.pkg),
+                    ) { ext.alternarIncognita(e.pkg) }
+                }
+            }
             item(key = "info_title", contentType = "shelf_title") {
                 TituloSeccionS("Información", Modifier.padding(top = 30.dp, bottom = 8.dp))
             }
@@ -308,11 +326,21 @@ fun ExtDetalleScreen(ext: ExtManager, pkg: String, onWeb: (String, String) -> Un
                         FilaPropiedad("Versión", e.versionName)
                         FilaPropiedad("Listado", e.repoSigla?.let { "@$it" } ?: "—")
                         FilaPropiedad("Estado", if (e.confiable) "De confianza" else "Sin confianza")
+                        FilaPropiedad("Clasificación", if (e.nsfw) "+18" else "Para todos")
                     }
                 }
             }
             item(key = "fuentes_title", contentType = "shelf_title") {
-                TituloSeccionS("Fuentes", Modifier.padding(top = 30.dp, bottom = 4.dp), count = fuentes.size)
+                Row(Modifier.fillMaxWidth().padding(end = MargenFicha - 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TituloSeccionS("Fuentes", Modifier.weight(1f).padding(top = 30.dp, bottom = 4.dp), count = fuentes.size)
+                    if (fuentes.size > 1) {
+                        val todasActivas = fuentes.all { ext.activa(it.id) }
+                        androidx.compose.material3.TextButton(
+                            onClick = { ext.activarTodas(fuentes.map { it.id }, !todasActivas) },
+                            modifier = Modifier.padding(top = 26.dp),
+                        ) { Text(if (todasActivas) "Desactivar todas" else "Activar todas") }
+                    }
+                }
             }
             items(fuentes.size, contentType = { "fuente" }) { i ->
                 val f = fuentes[i]
@@ -333,7 +361,24 @@ fun ExtDetalleScreen(ext: ExtManager, pkg: String, onWeb: (String, String) -> Un
                             Modifier.size(40.dp).pressable { onWeb(f.baseUrl, f.nombre) }.clip(CircleShape).background(LectorColors.PillFill),
                             Alignment.Center,
                         ) { Icon(Iconos.Globo, "Ver la web", tint = LectorColors.Text, modifier = Modifier.size(20.dp)) }
+                        Spacer(Modifier.width(6.dp))
                     }
+                    // Ajustes de esa fuente (si los tiene) y su interruptor, como en Komikku.
+                    if (configurables.any { it.id == f.id }) {
+                        Box(
+                            Modifier.size(40.dp).pressable { ajustesDe = f.id }.clip(CircleShape).background(LectorColors.PillFill),
+                            Alignment.Center,
+                        ) { Icon(Icons.Rounded.Settings, "Ajustes de ${f.nombre}", tint = LectorColors.Text, modifier = Modifier.size(20.dp)) }
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Interruptor(ext.activa(f.id), { ext.activar(f.id, it) })
+                }
+            }
+            // Código de la extensión (Komikku: «Abrir repositorio»). Para las de Keiyoushi se sabe la carpeta exacta.
+            val codigo = urlCodigo(e.pkg)
+            if (codigo != null) item(key = "repo") {
+                Column(Modifier.padding(top = 12.dp)) {
+                    FilaAjuste(Iconos.Globo, "Ver el código de la extensión", codigo.removePrefix("https://")) { abrirUrl(ctx, codigo) }
                 }
             }
             // La misma extensión en otros listados: se puede cambiar de uno a otro.
@@ -369,6 +414,13 @@ fun ExtDetalleScreen(ext: ExtManager, pkg: String, onWeb: (String, String) -> Un
             item(key = "bottom_spacer") { Spacer(Modifier.height(50.dp)) }
         }
     }
+}
+
+/** eu.kanade.tachiyomi.extension.es.olympusscanlation → carpeta del código en keiyoushi/extensions-source. */
+private fun urlCodigo(pkg: String): String? {
+    val partes = pkg.removePrefix("eu.kanade.tachiyomi.extension.").split('.')
+    if (!pkg.startsWith("eu.kanade.tachiyomi.extension.") || partes.size != 2) return null
+    return "https://github.com/keiyoushi/extensions-source/tree/main/src/${partes[0]}/${partes[1]}"
 }
 
 @Composable
@@ -467,7 +519,7 @@ private fun NavegarFuente(
     var guardar by remember { mutableStateOf(false) }
     // WebView del sitio (como en Komikku): para pasar Cloudflare / captchas o iniciar sesión, y luego recargar.
     var webAbierta by rememberSaveable { mutableStateOf(false) }
-    var modo by rememberSaveable { mutableStateOf(0) } // 0 populares · 1 recientes · 2 búsqueda
+    var modo by rememberSaveable { mutableStateOf(if (BusquedaPendiente.recientes) 1.also { BusquedaPendiente.recientes = false } else 0) } // 0 populares · 1 recientes · 2 búsqueda
     var consulta by rememberSaveable { mutableStateOf("") }
     var enviada by rememberSaveable { mutableStateOf("") }
     val lista = remember { mutableStateListOf<MangaFuente>() }
@@ -709,6 +761,16 @@ private fun NavegarFuente(
                         val activos = almacen.explorarEnBiblioteca != com.example.lector.Tri.IGNORAR || almacen.explorarOrden != 0 || almacen.explorarDescendente
                         AccionRedonda(Icons.Rounded.MoreVert, "Vista", { hojaVista = true }, active = activos)
                         if (onAjustes != null) AccionRedonda(Icons.Rounded.Settings, "Ajustes de la fuente", onAjustes)
+                        // Incógnito de esta extensión (menú de la barra en Komikku).
+                        AccionRedonda(
+                            if (ext.esIncognita(f.pkg)) Iconos.OjoTachado else Iconos.Ojo,
+                            if (ext.esIncognita(f.pkg)) "Quitar incógnito" else "Modo incógnito",
+                            {
+                                ext.alternarIncognita(f.pkg)
+                                Avisos.mostrar(if (ext.esIncognita(f.pkg)) "Incógnito: no se guarda el historial de esta extensión" else "Incógnito desactivado")
+                            },
+                            active = ext.esIncognita(f.pkg),
+                        )
                     }
                 }
             }
