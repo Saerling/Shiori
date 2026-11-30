@@ -1431,7 +1431,9 @@ object Imagenes {
         // Lo guardado vale si es al menos casi tan grande como lo pedido (si no, la portada a pantalla completa salía borrosa).
         enMemoria(url, maxLado)?.let { return it }
         // Si la portada sale de la pantalla antes de cargar, su carga se cancela y deja el turno a las visibles.
-        return tareas.esperar("$url@$maxLado") { limite.withPermit { obtener(url, cabeceras, maxLado, fuenteId) } }
+        // Lo que ya está en disco se decodifica sin esperar turno detrás de las descargas (antes las portadas guardadas
+        // también hacían cola tras 6 descargas de red: al desplazar, la rejilla se quedaba en gris).
+        return tareas.esperar("$url@$maxLado") { desdeDisco(url, maxLado) ?: limite.withPermit { obtener(url, cabeceras, maxLado, fuenteId) } }
     }
     private val tareas by lazy { TareasCompartidas<ImageBitmap?>(scope) }
 
@@ -1470,6 +1472,15 @@ object Imagenes {
         }.getOrNull()
     }
 
+    private fun desdeDisco(url: String, maxLado: Int): ImageBitmap? {
+        val archivo = archivoDe(url) ?: return null
+        if (!archivo.exists() || archivo.length() <= 0) return null
+        val img = runCatching { archivo.readBytes() }.getOrNull()?.let { decodificar(it, maxLado) } ?: return null
+        archivo.setLastModified(System.currentTimeMillis())
+        guardar(url, img, maxLado)
+        return img
+    }
+
     private suspend fun obtener(url: String, cabeceras: Map<String, String>, maxLado: Int, fuenteId: Long?): ImageBitmap? {
         val archivo = archivoDe(url)
         // 1) Disco.
@@ -1504,7 +1515,19 @@ object Imagenes {
         var muestra = 1
         while (maxOf(medidas.outWidth, medidas.outHeight) / (muestra * 2) >= maxLado) muestra *= 2
         val opciones = BitmapFactory.Options().apply { inSampleSize = muestra }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opciones)?.asImageBitmap()
+        var b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opciones) ?: return@runCatching null
+        // Al tamaño justo (el muestreo solo divide por potencias de 2 y dejaba imágenes hasta el doble de grandes:
+        // más memoria y más trabajo al subirlas a la GPU mientras se desplaza).
+        val lado = maxOf(b.width, b.height)
+        if (lado > maxLado * 1.15f) {
+            val f = maxLado / lado.toFloat()
+            val r = android.graphics.Bitmap.createScaledBitmap(b, (b.width * f).toInt().coerceAtLeast(1), (b.height * f).toInt().coerceAtLeast(1), true)
+            if (r !== b) b.recycle()
+            b = r
+        }
+        // Que la textura se suba a la GPU ya, en segundo plano, y no en el fotograma en que aparece al desplazar.
+        b.prepareToDraw()
+        b.asImageBitmap()
     }.getOrNull()
 }
 

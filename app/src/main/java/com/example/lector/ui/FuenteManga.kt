@@ -1407,7 +1407,7 @@ fun LeerOnlineScreen(
             }
         },
         acciones = AccionesVisor(
-            urlWeb = { urlCapitulo(f, enOrden[it]) },
+            urlWeb = { (Motor.actual?.urlCapitulo(f, enOrden[it])) ?: urlCapitulo(f, enOrden[it]) },
             estaMarcado = { ext.esMarcado(f.id, urlM, enOrden[it].url) },
             alternarMarca = { ext.alternarMarcado(f.id, urlM, enOrden[it].url) },
             usarComoPortada = usarComoPortada,

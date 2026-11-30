@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,37 +62,13 @@ private fun FondoVidrio(modifier: Modifier = Modifier) =
 fun BarraSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit, modifier: Modifier = Modifier) {
     val pestanas = remember { listOf(LectorTab.Home, LectorTab.Library, LectorTab.Updates, LectorTab.History, LectorTab.More) }
     val indice = pestanas.indexOf(selected)
-    val pos by animateFloatAsState(if (indice >= 0) indice.toFloat() else -1f, spring(dampingRatio = 0.86f, stiffness = 420f), label = "indicador")
-    val visible by animateFloatAsState(if (indice >= 0) 1f else 0f, spring(stiffness = 600f), label = "indicadorVis")
-    // Dock (Motion Primitives): la pestaña bajo el dedo crece y empuja un poco a sus vecinas.
-    var pulsada by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         val forma = CircleShape
         Box(Modifier.weight(1f).height(62.dp).vidrioFlotante(forma)) {
-            // Cápsula de luz detrás de la pestaña activa.
-            val acento = androidx.compose.material3.MaterialTheme.colorScheme.primary
-            Box(
-                Modifier.fillMaxSize().padding(4.dp).drawBehind {
-                    if (visible <= 0f) return@drawBehind
-                    val ancho = size.width / pestanas.size
-                    val x = ancho * pos.coerceAtLeast(0f)
-                    drawRoundRect(
-                        (if (TemaActual.oscuro) Color.White else Color.Black).copy(alpha = 0.10f * visible),
-                        androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Size(ancho, size.height),
-                        androidx.compose.ui.geometry.CornerRadius(size.height / 2),
-                    )
-                    if (Aspecto.luminoso) drawCircle(
-                        Brush.radialGradient(listOf(acento.copy(alpha = 0.22f * visible), Color.Transparent), androidx.compose.ui.geometry.Offset(x + ancho / 2, size.height), ancho * 0.6f),
-                        ancho * 0.6f, androidx.compose.ui.geometry.Offset(x + ancho / 2, size.height),
-                    )
-                },
-            )
-            Row(Modifier.fillMaxSize().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                pestanas.forEachIndexed { i, t ->
-                    val d = if (pulsada < 0) 9 else kotlin.math.abs(i - pulsada)
-                    val lupa by animateFloatAsState(if (!Fx.activas) 1f else when (d) { 0 -> 1.28f; 1 -> 1.1f; else -> 1f }, spring(dampingRatio = 0.86f, stiffness = 600f), label = "lupa")
-                    PestanaSilencio(t, t == selected, Modifier.weight(1f), lupa, { p -> pulsada = if (p) i else if (pulsada == i) -1 else pulsada }) { onSelect(t) }
-                }
+            // La pestaña elegida se ensancha y enseña su nombre AL LADO del icono, dentro de su cápsula de luz
+            // (antes: cinco nombres de 9 sp debajo de los iconos, apretados). El ancho fluye con un muelle.
+            Row(Modifier.fillMaxSize().padding(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                pestanas.forEach { t -> PestanaBarra(t, t == selected) { onSelect(t) } }
             }
         }
         Spacer(Modifier.width(10.dp))
@@ -134,6 +111,37 @@ fun RielSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit) {
                 .selectable(selected = activa, role = Role.Tab) { Tacto.tic(); onSelect(LectorTab.Search) },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Rounded.Search, "Explorar", tint = LectorColors.Text, modifier = Modifier.size(25.dp)) }
+    }
+}
+
+@Composable
+private fun RowScope.PestanaBarra(t: LectorTab, activa: Boolean, onClick: () -> Unit) {
+    val muelle = spring<Float>(dampingRatio = 0.9f, stiffness = 500f)
+    val peso by animateFloatAsState(if (activa) 2.3f else 1f, muelle, label = "pesoPestana")
+    val luz by animateFloatAsState(if (activa) 1f else 0f, spring(stiffness = 700f), label = "luzPestana")
+    val tinta by animateColorAsState(if (activa) LectorColors.Text else LectorColors.Text.copy(alpha = 0.55f), spring(stiffness = 700f), label = "tintaPestana")
+    val fuente = remember { MutableInteractionSource() }
+    val pulsada by fuente.collectIsPressedAsState()
+    val escala by animateFloatAsState(if (pulsada) 0.92f else 1f, spring(dampingRatio = 0.9f, stiffness = 900f), label = "pulsaPestana")
+    val nombre = when (t) { LectorTab.Updates -> "Novedades"; LectorTab.Library -> "Biblioteca"; else -> t.label }
+    Box(
+        Modifier.weight(peso).fillMaxHeight()
+            .graphicsLayer { scaleX = escala; scaleY = escala }
+            .clip(CircleShape)
+            .drawBehind { if (luz > 0f) drawRoundRect((if (TemaActual.oscuro) Color.White else Color.Black).copy(alpha = 0.11f * luz), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)) }
+            .selectable(selected = activa, interactionSource = fuente, indication = null, role = Role.Tab, onClick = { Tacto.tic(); onClick() }),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (t == LectorTab.More) Icons.Rounded.Settings else if (activa) t.icon else t.iconoApagado, nombre, tint = tinta, modifier = Modifier.size(22.dp))
+            androidx.compose.animation.AnimatedVisibility(
+                activa,
+                enter = androidx.compose.animation.fadeIn(tween(180, delayMillis = 60)) + androidx.compose.animation.expandHorizontally(spring(dampingRatio = 0.9f, stiffness = 500f)),
+                exit = androidx.compose.animation.fadeOut(tween(90)) + androidx.compose.animation.shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 600f)),
+            ) {
+                LText(nombre, LectorType.Body.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), Modifier.padding(start = 7.dp), color = tinta, maxLines = 1)
+            }
+        }
     }
 }
 

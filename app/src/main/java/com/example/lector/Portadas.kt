@@ -42,6 +42,7 @@ object Portadas {
                 var muestra = 1
                 while (maxOf(medidas.outWidth, medidas.outHeight) / (muestra * 2) >= ladoMax) muestra *= 2
                 BitmapFactory.decodeFile(archivo.path, BitmapFactory.Options().apply { inSampleSize = muestra })
+                    ?.also { it.prepareToDraw() } // textura a la GPU en segundo plano: sin tirones al desplazar
                     ?.asImageBitmap()
             }.getOrNull()?.also { memoria.put(id, it) }
         }

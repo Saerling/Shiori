@@ -911,20 +911,10 @@ fun AcercaDeScreen(onBack: () -> Unit) {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?"
     }
     PaginaAjustes("Acerca de", onBack) {
-        // Cabecera viva: el logo «respira» sobre un halo del color de acento, con nombre y versión en píldora.
-        val acento = androidx.compose.material3.MaterialTheme.colorScheme.primary
-        val ola = androidx.compose.animation.core.rememberInfiniteTransition(label = "halo")
-        val rr = ola.animateFloat(0.85f, 1.1f, androidx.compose.animation.core.infiniteRepeatable(
-            androidx.compose.animation.core.tween(2600, easing = EnfasisEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "r")
+        // Cabecera: el icono de órbitas (el mismo de la app), que da su vuelta al entrar. Sin halo de color detrás.
         Column(Modifier.fillMaxWidth().padding(vertical = 24.dp).entrada(0), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(200.dp).drawBehind {
-                val radio = if (Mov.reducido) 1f else rr.value
-                drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(
-                    listOf(acento.copy(alpha = 0.35f), androidx.compose.ui.graphics.Color.Transparent),
-                    radius = size.minDimension / 2f * radio), radius = size.minDimension / 2f * radio)
-            }, Alignment.Center) {
-                IconoOrbitas(Modifier.matchParentSize(), 200.dp, anillos = true, nucleo = false)
-                LogoApp(Modifier.size(120.dp).graphicsLayer { scaleX = 0.96f + ((if (Mov.reducido) 1f else rr.value) - 0.85f) * 0.16f; scaleY = scaleX }) }
+            IconoOrbitas(Modifier.size(150.dp), 150.dp, anillos = false, nucleo = true)
+            Spacer(Modifier.height(8.dp))
             LText("Shiori", LectorType.Display.copy(fontSize = 34.sp))
             Spacer(Modifier.height(8.dp))
             Box(Modifier.clip(SuaveShape(14.dp)).background(LectorColors.PillFill).padding(horizontal = 14.dp, vertical = 6.dp)) {

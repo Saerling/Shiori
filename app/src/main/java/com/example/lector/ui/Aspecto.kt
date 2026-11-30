@@ -88,7 +88,7 @@ object Aspecto {
 }
 
 /** Animación al abrir la app. */
-enum class AnimArranque(val nombre: String) { PUNTOS("Puntos"), AGUJERO("Agujero negro"), RAPIDA("Rápida"), NINGUNA("Ninguna") }
+enum class AnimArranque(val nombre: String) { PUNTOS("Órbitas"), AGUJERO("Agujero negro"), RAPIDA("Rápida"), NINGUNA("Ninguna") }
 
 /** Forma de las portadas según el ajuste de redondeo ([escala] para portadas pequeñas). */
 val FormaPortada: androidx.compose.ui.graphics.Shape get() = SuaveShape(Aspecto.radioPortada.dp)

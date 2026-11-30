@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.lector.R
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Tamaño y sitio del icono fijo de la esquina (arriba a la izquierda, en Inicio). */
 val LogoEsquina: Dp = 56.dp
@@ -63,9 +64,7 @@ private val Caida = CubicBezierEasing(0.55f, 0f, 0.8f, 0.2f)
 fun ArranqueOverlay(alTerminar: () -> Unit) {
     // «Puntos» (por defecto): el icono de puntos se cierra en una lente y escribe el nombre. Ver AperturaPuntos.
     if (Aspecto.arranque == AnimArranque.PUNTOS && !MovimientoReducido.activo) {
-        val ctx = androidx.compose.ui.platform.LocalContext.current
-        val tipo = remember { runCatching { androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.inter_bold) }.getOrNull() }
-        AperturaPuntos(PuntosIcono, "Shiori", tipo = tipo, alRevelar = { ArranqueRevelado.valor = it }, alTerminar = alTerminar)
+        AperturaOrbitas(alTerminar)
         return
     }
     val densidad = LocalDensity.current
@@ -130,4 +129,62 @@ fun ArranqueOverlay(alTerminar: () -> Unit) {
 object ArranqueRevelado {
     var valor by androidx.compose.runtime.mutableFloatStateOf(0f)
     var repetir by androidx.compose.runtime.mutableIntStateOf(0)
+}
+
+
+/**
+ * Apertura «órbitas». El primer fotograma es el icono tal cual (el mismo de la pantalla de inicio del sistema, 288 dp
+ * para la rejilla de 108). Los puntos dan una vuelta con frenada alrededor del núcleo mientras sus órbitas se cierran
+ * un poco, como tomando aire; a mitad de esa vuelta el núcleo se abre en un círculo que crece hasta cubrir la pantalla
+ * y deja ver la app, y los puntos salen despedidos hacia fuera desvaneciéndose. Todo con curvas suaves, sin cortes.
+ */
+@Composable
+private fun AperturaOrbitas(alTerminar: () -> Unit) {
+    val giro = remember { Animatable(0f) }
+    val abrir = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.coroutineScope {
+            launch { giro.animateTo(1f, tween(900, easing = CubicBezierEasing(0.45f, 0f, 0.15f, 1f))) }
+            delay(380)
+            abrir.animateTo(1f, tween(620, easing = CubicBezierEasing(0.6f, 0f, 0.2f, 1f))) { ArranqueRevelado.valor = value }
+        }
+        alTerminar()
+    }
+    val densidad = LocalDensity.current
+    Canvas(
+        Modifier.fillMaxSize()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .pointerInput(Unit) { detectTapGestures { } },
+    ) {
+        val k = with(densidad) { 288.dp.toPx() } / 108f // unidades de la rejilla del icono → px
+        val c = center
+        val g = giro.value
+        val ab = abrir.value
+        // Negro con el núcleo convertido en ventana a la app.
+        drawRect(Color.Black)
+        val radioNucleo = 24f * 0.22f * k
+        val radioFinal = kotlin.math.hypot(size.width, size.height) / 2f * 1.05f
+        if (ab > 0f) drawCircle(Color.Transparent, radioNucleo + (radioFinal - radioNucleo) * ab, c, blendMode = BlendMode.Clear)
+        // Halo: late una vez y se apaga al abrirse.
+        val latido = 1f + 0.12f * kotlin.math.sin(g * Math.PI).toFloat()
+        val halo = (1f - ab * 1.6f).coerceIn(0f, 1f)
+        if (halo > 0f) {
+            drawCircle(Color.White.copy(alpha = 0.07f * halo), 24f * 0.68f * k * latido, c)
+            drawCircle(Color.White.copy(alpha = 0.12f * halo), 24f * 0.68f * 0.62f * k * latido, c)
+        }
+        if (ab <= 0f) drawCircle(Color.White, radioNucleo * latido, c)
+        // Los tres puntos: misma posición final que en el icono; durante la vuelta las órbitas se encogen y luego se
+        // abren de golpe con la ventana.
+        val encoge = 1f - 0.14f * kotlin.math.sin(g * Math.PI).toFloat()
+        val fuera = 1f + 2.2f * ab * ab
+        val alfa = (1f - ab * 1.4f).coerceIn(0f, 1f)
+        fun punto(r: Float, grados: Float, rad: Float, a: Float) {
+            val ang = Math.toRadians(grados.toDouble())
+            val rr = r * k * encoge * fuera
+            drawCircle(Color.White.copy(alpha = a * alfa), rad * k, Offset(c.x + rr * kotlin.math.cos(ang).toFloat(), c.y + rr * kotlin.math.sin(ang).toFloat()))
+        }
+        punto(24f, 300f - 360f * g, 5.6f, 1f)
+        punto(24f * 0.68f, 120f + 540f * g, 4.5f, 0.6f)
+        punto(24f, 90f - 360f * g, 3.4f, 0.4f)
+    }
 }

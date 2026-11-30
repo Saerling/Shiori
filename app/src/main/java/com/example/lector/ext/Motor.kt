@@ -71,6 +71,8 @@ interface MotorFuentes {
 
     /** Dirección web de un manga en el sitio de la fuente (null si no se sabe). */
     fun urlManga(fuente: FuenteUI, manga: MangaFuente): String? = null
+    /** Dirección web real del capítulo (HttpSource.getChapterUrl): cada web arma la suya. */
+    fun urlCapitulo(fuente: FuenteUI, capitulo: CapituloFuente): String? = null
 
     /**
      * Descarga una imagen (una portada) con el cliente y las cabeceras de la PROPIA fuente, como Mihon/Komikku: así

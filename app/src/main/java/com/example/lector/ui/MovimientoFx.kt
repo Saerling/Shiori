@@ -28,6 +28,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,50 +81,25 @@ fun Modifier.entradaDesenfocada(p: () -> Float): Modifier = this.graphicsLayer {
 }
 
 /**
- * Tilt + spotlight (Motion Primitives): al pulsar, la portada se inclina hacia el dedo y una luz suave
- * aparece donde tocas. No consume el toque.
+ * Pulsar una portada: se hunde un poco con un muelle y vuelve al soltar (como en iOS). Antes se inclinaba hacia el
+ * dedo con un foco de luz, y cada movimiento del dedo escribía estado y reiniciaba una animación en CADA portada
+ * visible: al desplazar la rejilla eso eran cientos de recomposiciones por segundo (tirones) y un brillo sobrante.
  */
+@Suppress("UNUSED_PARAMETER")
 fun Modifier.inclinarAlTocar(maxGrados: Float = 9f, escala: Float = 0.97f): Modifier = composed {
     if (!Fx.activas) return@composed this
-    val inc = remember { Animatable(0f) }
-    var punto by remember { mutableStateOf(Offset.Unspecified) }
-    var dx by remember { mutableStateOf(0f) }
-    var dy by remember { mutableStateOf(0f) }
-    LaunchedEffect(punto) {
-        inc.animateTo(if (punto.isSpecified) 1f else 0f, spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow))
-    }
+    val hundir = remember { Animatable(1f) }
+    val alcance = androidx.compose.runtime.rememberCoroutineScope()
     this.pointerInput(Unit) {
         awaitEachGesture {
-            val d = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            punto = d.position
-            dx = (d.position.x / size.width - 0.5f) * 2f
-            dy = (d.position.y / size.height - 0.5f) * 2f
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            alcance.launch { hundir.animateTo(escala, spring(dampingRatio = 1f, stiffness = 900f)) }
             do {
                 val e = awaitPointerEvent(PointerEventPass.Initial)
-                val c = e.changes.firstOrNull() ?: break
-                if (c.pressed) {
-                    punto = c.position
-                    dx = (c.position.x / size.width - 0.5f).coerceIn(-0.5f, 0.5f) * 2f
-                    dy = (c.position.y / size.height - 0.5f).coerceIn(-0.5f, 0.5f) * 2f
-                }
             } while (e.changes.any { it.pressed })
-            punto = Offset.Unspecified
+            alcance.launch { hundir.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 500f)) }
         }
-    }.graphicsLayer {
-        val v = inc.value
-        rotationY = dx * maxGrados * v
-        rotationX = -dy * maxGrados * v
-        val s = 1f - (1f - escala) * v
-        scaleX = s; scaleY = s
-        cameraDistance = 14f * density
-    }.drawWithContent {
-        drawContent()
-        val v = inc.value
-        if (v > 0.01f) {
-            val c = Offset((dx / 2f + 0.5f) * size.width, (dy / 2f + 0.5f) * size.height)
-            drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.28f * v), Color.Transparent), c, size.maxDimension * 0.6f))
-        }
-    }
+    }.graphicsLayer { scaleX = hundir.value; scaleY = hundir.value }
 }
 
 /**
@@ -144,7 +120,8 @@ private fun barridoUnaVez(clave: Any?, ms: Int, retrasoMs: Int = 0): Animatable<
 /** Animated shiny text (Magic UI): un reflejo de luz recorre el texto una vez al aparecer. */
 @Composable
 fun TextoBrillante(texto: String, estilo: TextStyle, base: Color, modifier: Modifier = Modifier) {
-    if (!Fx.bucles) { LText(texto, estilo, modifier, color = base, maxLines = 1); return }
+    // Sin reflejo: un brillo que cruza el título es decoración (de las «tells» de las interfaces hechas con IA).
+    if (true) { LText(texto, estilo, modifier, color = base, maxLines = 1); return }
     val a = barridoUnaVez(texto, 1400, 250)
     LText(
         texto, estilo,
@@ -168,8 +145,10 @@ fun TextoBrillante(texto: String, estilo: TextStyle, base: Color, modifier: Modi
 }
 
 /** Border beam (Magic UI): un haz de luz da UNA vuelta por el borde al aparecer y se apaga. */
+@Suppress("UNUSED_PARAMETER", "UNREACHABLE_CODE")
 fun Modifier.hazDeBorde(forma: Shape, ancho: androidx.compose.ui.unit.Dp = 1.5.dp, color: Color = Color.White): Modifier = composed {
-    if (!Fx.bucles) return@composed this
+    // Apagado: un haz de luz por el borde es un brillo sobrante.
+    if (true) return@composed this
     val a = barridoUnaVez(Unit, 1800, 300)
     this.drawWithContent {
         drawContent()
@@ -189,8 +168,10 @@ fun Modifier.hazDeBorde(forma: Shape, ancho: androidx.compose.ui.unit.Dp = 1.5.d
 }
 
 /** Shine (Magic UI): un destello cruza el botón una vez al aparecer. Va dentro de la forma ya recortada. */
+@Suppress("UNUSED_PARAMETER", "UNREACHABLE_CODE")
 fun Modifier.destello(color: Color = Color.White): Modifier = composed {
-    if (!Fx.bucles) return@composed this
+    // Apagado: los botones no necesitan un destello que los cruce.
+    if (true) return@composed this
     val a = barridoUnaVez(Unit, 900, 500)
     this.clipToBounds().drawWithContent {
         drawContent()

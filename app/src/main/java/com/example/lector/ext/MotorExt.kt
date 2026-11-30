@@ -320,6 +320,12 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
         return bloque()
     }
 
+    // Como Komikku (WebViewActivity con source.getChapterUrl): antes se pegaba la ruta interna del capítulo al dominio
+    // y webs como Olympus daban «404 Page not found».
+    override fun urlCapitulo(fuente: FuenteUI, capitulo: CapituloFuente): String? = runCatching {
+        (fuenteReal(fuente) as? HttpSource)?.getChapterUrl(sCapitulo(capitulo))?.takeIf { it.startsWith("http") }
+    }.getOrNull()
+
     override fun urlManga(fuente: FuenteUI, manga: MangaFuente): String? = runCatching {
         (fuenteReal(fuente) as? HttpSource)?.getMangaUrl(sManga(fuente, manga))?.takeIf { it.startsWith("http") }
     }.getOrNull()

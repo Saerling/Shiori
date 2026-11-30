@@ -508,14 +508,23 @@ fun Inicio(
                     scaleOut(tween(260), targetScale = 0.82f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.22f)) +
                         fadeOut(tween(180)),
                 )
-                else if (!vuelta) ContentTransform(
-                    slideInHorizontally { it / 8 } + fadeIn(tween(200)),
-                    slideOutHorizontally { -it / 8 } + fadeOut(tween(200)),
-                )
-                else ContentTransform(
-                    slideInHorizontally { -it / 8 } + fadeIn(tween(200)),
-                    slideOutHorizontally { it / 8 } + fadeOut(tween(200)),
-                )
+                // Como en iOS: la página nace del punto que tocaste (la fila, el botón) y crece hasta llenar la pantalla
+                // mientras la de debajo se aleja un poco; al volver, se encoge de vuelta hacia ese mismo punto.
+                else if (!vuelta) {
+                    val o = OrigenToque.origen().also { OrigenToque.porCapa[targetState] = it }
+                    ContentTransform(
+                        scaleIn(spring(dampingRatio = 0.9f, stiffness = 360f), initialScale = 0.18f, transformOrigin = o) +
+                            fadeIn(tween(220, easing = EnfasisEasing)),
+                        scaleOut(spring(dampingRatio = 1f, stiffness = 360f), targetScale = 0.94f) + fadeOut(tween(260, delayMillis = 60)),
+                    )
+                } else {
+                    val o = OrigenToque.porCapa.remove(initialState) ?: androidx.compose.ui.graphics.TransformOrigin.Center
+                    ContentTransform(
+                        scaleIn(spring(dampingRatio = 1f, stiffness = 360f), initialScale = 0.94f) + fadeIn(tween(200)),
+                        scaleOut(spring(dampingRatio = 0.95f, stiffness = 420f), targetScale = 0.18f, transformOrigin = o) +
+                            fadeOut(tween(200, delayMillis = 40)),
+                    ).apply { targetContentZIndex = -1f }
+                }
             }
         ) { clave ->
           // Gesto atrás predictivo: la página sigue al dedo (se encoge y redondea) antes de soltarla.
@@ -756,6 +765,8 @@ object OrigenToque {
     var rect: androidx.compose.ui.geometry.Rect? = null
     var punto = androidx.compose.ui.geometry.Offset.Unspecified
     var tam = androidx.compose.ui.unit.IntSize.Zero
+    /** Punto desde el que nació cada página abierta, para encogerla hacia él al volver. */
+    val porCapa = HashMap<String, androidx.compose.ui.graphics.TransformOrigin>()
     fun origen(): androidx.compose.ui.graphics.TransformOrigin =
         if (!punto.isSpecified || tam.width == 0 || tam.height == 0) androidx.compose.ui.graphics.TransformOrigin.Center
         else androidx.compose.ui.graphics.TransformOrigin((punto.x / tam.width).coerceIn(0f, 1f), (punto.y / tam.height).coerceIn(0f, 1f))
