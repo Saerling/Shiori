@@ -116,12 +116,7 @@ fun ActualizacionesScreen(
     val filtros = com.example.lector.ui.actualizaciones.FiltrosActualizaciones
     remember { filtros.iniciar(ctx) }
 
-    // Sin revisión automática: al abrir la pestaña, si hace más de 6 horas, se revisa sola.
-    LaunchedEffect(Unit) {
-        if (almacen.intervaloActualizacion == 0 &&
-            System.currentTimeMillis() - almacen.ultimaActualizacion > Actualizador.INTERVALO_MS
-        ) Actualizador.iniciar(ctx, avisar = false)
-    }
+    // Entrar a Novedades NO revisa la biblioteca: solo el botón, deslizar hacia abajo o la revisión programada.
     BackHandler(enabled = seleccion.isNotEmpty()) { seleccion = emptySet() }
 
     val leidosV = ext.leidos
