@@ -78,8 +78,9 @@ fun EtiquetaObsidian(texto: String, onClick: () -> Unit) {
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun FilaEtiquetas(generos: List<String>, modifier: Modifier = Modifier, alTocar: (String) -> Unit) {
+    // La cinta de géneros da 2 pasadas y se detiene: en bucle infinito redibujaba a 60 fps con la ficha abierta.
     Row(
-        if (Fx.bucles && generos.size > 3) modifier.then(Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1200, velocity = 28.dp))
+        if (Fx.bucles && generos.size > 3) modifier.then(Modifier.basicMarquee(iterations = 2, initialDelayMillis = 1200, velocity = 28.dp))
         else modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

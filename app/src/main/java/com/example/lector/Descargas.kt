@@ -203,6 +203,7 @@ object Descargas {
         val ext = ExtManager.obtener(ctx)
         ext.esperarListo()
         var hechas = 0
+        var ultimaFirma = ""
         coroutineScope {
             while (true) {
                 if (pausado) break
@@ -245,11 +246,11 @@ object Descargas {
                 }
                 val enCurso = cola.firstOrNull { trabajos.containsKey(it.clave) }
                 val pendientes = cola.count { it.clave !in errores }
-                notificar(
-                    "Descargando ($pendientes en cola)",
-                    enCurso?.let { "${it.mangaTitulo} · ${it.capNombre}" } ?: "Preparando…",
-                    hechas, hechas + pendientes,
-                )
+                val titulo = "Descargando ($pendientes en cola)"
+                val texto = enCurso?.let { "${it.mangaTitulo} · ${it.capNombre}" } ?: "Preparando…"
+                // Solo se republica la notificación cuando cambia: antes se rehacía 2,5 veces por segundo durante toda la descarga.
+                val firma = "$titulo|$texto|$hechas|$pendientes"
+                if (firma != ultimaFirma) { ultimaFirma = firma; notificar(titulo, texto, hechas, hechas + pendientes) }
                 delay(400)
             }
         }
