@@ -402,6 +402,10 @@ private fun FilaFuente(f: FuenteUI, fijada: Boolean, ext: ExtManager, onFuente: 
                 menu = false; ext.activar(f.id, false)
                 Avisos.mostrar("«${f.nombre}» desactivada. Se vuelve a activar desde su extensión")
             })
+            DropdownMenuItem(
+                text = { Text(if (ext.sinAhorro(f.id)) "Volver a usar el ahorro de datos" else "Excluir del ahorro de datos") },
+                onClick = { menu = false; ext.alternarSinAhorro(f.id) },
+            )
             DropdownMenuItem(text = { Text("Información de la extensión") }, onClick = { menu = false; onInfoExt(f.pkg) })
         }
     }
@@ -413,7 +417,7 @@ private fun BotonEstrella(fijada: Boolean, onClick: () -> Unit) {
     val acento = MaterialTheme.colorScheme.primary
     val tinta by animateColorAsState(if (fijada) acento else Tonos.Secundario.copy(alpha = 0.55f), Muelles.efectos(), label = "estrellaTinta")
     val escala by animateFloatAsState(
-        if (fijada) 1f else 0.86f, if (Mov.reducido) tween(100) else spring(0.45f, 600f), label = "estrellaEscala"
+        if (fijada) 1f else 0.86f, if (Mov.reducido) tween(100) else spring(0.86f, 600f), label = "estrellaEscala"
     )
     GlifoCampo(
         Icons.Rounded.Star, if (fijada) "Desanclar" else "Anclar", { Tacto.tic(); onClick() },

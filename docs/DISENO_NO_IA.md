@@ -16,3 +16,12 @@ Prioridades para el próximo paso de diseño:
 10. Ficha: un único botón principal en píldora; descripción a 3 líneas con «más»; géneros en píldoras sin borde.
 11. Capítulos: filas de 56–64 dp sin tarjetas; leídos al 0.38.
 12. Filtros de fuente: géneros como fichas incluir/excluir — ya aplicado.
+
+## Segunda ronda (Threads, X y el linter ai-design-check)
+- En Threads, un diseñador (uxfilkov) revisando otra app de manga: lo primero que arreglaría es la barra inferior
+  (demasiados destinos, etiquetas apretadas, contenido detrás que la ensucia: más desenfoque/oscurecido).
+- ai-design-check (github.com/enmerasoftware/ai-design-check, 141 reglas, lee Jetpack Compose). Aplicado ya:
+  sin etiquetas en mayúsculas espaciadas, metadatos en la misma letra con cifras tabulares (no monoespaciada),
+  sin muelles con rebote en la interfaz (amortiguación 0,86), nada en bucle infinito.
+- Pendiente de esa lista: listas de tres o más cosas unidas con «·», un radio por nivel de superficie,
+  una sola acción principal por pantalla, nada de brillo radial detrás del contenido.

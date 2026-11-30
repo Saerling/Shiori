@@ -159,7 +159,7 @@ fun HomeScreen(
     Box(modifier.fillMaxSize().background(LectorColors.Bg)) {
         LazyColumn(state = lazylistState, contentPadding = PaddingValues(bottom = 190.dp)) {
             item(key = "cabecera", contentType = "cabecera") {
-                val hoy = remember { java.text.SimpleDateFormat("EEEE d MMM", java.util.Locale("es")).format(java.util.Date()).uppercase() }
+                val hoy = remember { java.text.SimpleDateFormat("EEEE d MMM", java.util.Locale("es")).format(java.util.Date()).replaceFirstChar { it.titlecase() } }
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = MargenLateral, end = 16.dp, top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         LText(hoy, EstiloDatos, color = LectorColors.Muted)

@@ -1000,6 +1000,15 @@ class ExtManager private constructor(private val app: Context) {
 
     fun esIncognita(pkg: String) = pkg in incognitas
 
+    /** Fuentes excluidas del ahorro de datos (Komikku: «Excluir del ahorro de datos»). */
+    var sinAhorroIds by mutableStateOf(prefs.getStringSet("sin_ahorro", emptySet())?.toSet() ?: emptySet()); private set
+    fun sinAhorro(id: Long) = id.toString() in sinAhorroIds
+    fun alternarSinAhorro(id: Long) {
+        val s = id.toString()
+        sinAhorroIds = if (s in sinAhorroIds) sinAhorroIds - s else sinAhorroIds + s
+        prefs.edit().putStringSet("sin_ahorro", sinAhorroIds).apply()
+    }
+
     fun alternarIncognita(pkg: String) {
         incognitas = if (pkg in incognitas) incognitas - pkg else incognitas + pkg
         prefs.edit().putStringSet("incognitas", incognitas).apply()

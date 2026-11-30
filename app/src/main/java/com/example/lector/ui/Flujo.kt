@@ -58,7 +58,7 @@ fun Modifier.esfera(forma: Shape = CircleShape, relleno: Color, sombra: Boolean 
 /** Respuesta flexible: al pulsar se encoge con un muelle y se ilumina un poco. */
 fun Modifier.respuestaFlexible(fuente: InteractionSource, escala: Float = 0.9f): Modifier = composed {
     val pulsado by fuente.collectIsPressedAsState()
-    val e by animateFloatAsState(if (pulsado) escala else 1f, spring(dampingRatio = 0.55f, stiffness = 700f), label = "flex")
+    val e by animateFloatAsState(if (pulsado) escala else 1f, spring(dampingRatio = 0.86f, stiffness = 700f), label = "flex")
     val luz by animateFloatAsState(if (pulsado) 1f else 0f, spring(stiffness = 900f), label = "flexLuz")
     val velo = LectorColors.Text
     this.graphicsLayer { scaleX = e; scaleY = e }.drawBehind { if (luz > 0f) drawRect(velo.copy(alpha = 0.08f * luz)) }

@@ -78,7 +78,7 @@ import kotlin.math.sin
  * rebote y efectos (color, opacidad) sin rebote.
  */
 object Muelles {
-    fun <T> espacialRapido(): SpringSpec<T> = spring(0.6f, 800f)
+    fun <T> espacialRapido(): SpringSpec<T> = spring(0.86f, 800f)
     fun <T> espacial(): SpringSpec<T> = spring(0.8f, 380f)
     fun <T> espacialLento(): SpringSpec<T> = spring(0.8f, 200f)
     fun <T> efectos(): SpringSpec<T> = spring(1f, 1600f)
@@ -104,7 +104,7 @@ fun BotonExpresivo(
 ) {
     val fuente = remember { MutableInteractionSource() }
     val pulsado by fuente.collectIsPressedAsState()
-    val escala by animateFloatAsState(if (pulsado) 0.92f else 1f, spring(dampingRatio = 0.6f, stiffness = 700f), label = "boton")
+    val escala by animateFloatAsState(if (pulsado) 0.92f else 1f, spring(dampingRatio = 0.86f, stiffness = 700f), label = "boton")
     val acento = MaterialTheme.colorScheme.primary
     val contenedor = RellenoPildora
     val (fondo, tinta) = when (estilo) {
@@ -254,7 +254,7 @@ fun DeslizadorExpresivo(
     // Los gestos viven más que cada recomposición: siempre llaman a la versión actual de los callbacks.
     val cambio by androidx.compose.runtime.rememberUpdatedState(onCambio)
     val fin by androidx.compose.runtime.rememberUpdatedState(alTerminar)
-    val grosor by animateDpAsState(if (arrastrando) 10.dp else 6.dp, spring(dampingRatio = 0.7f, stiffness = 600f), label = "pista")
+    val grosor by animateDpAsState(if (arrastrando) 10.dp else 6.dp, spring(dampingRatio = 0.86f, stiffness = 600f), label = "pista")
     val span = (rango.endInclusive - rango.start).takeIf { it > 0f } ?: 1f
     fun aValor(x: Float): Float {
         var v = rango.start + (x / ancho).coerceIn(0f, 1f) * span

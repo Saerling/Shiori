@@ -72,7 +72,7 @@ fun AvatarPerfil(modifier: Modifier = Modifier, content: @Composable BoxScope.()
 fun NombrePerfil(name: String, modifier: Modifier = Modifier) = LText(name, LectorType.Display, modifier, maxLines = 2)
 
 @Composable
-fun DatosPerfil(text: String, modifier: Modifier = Modifier) = LText(text.uppercase(), EstiloDatos, modifier, color = LectorColors.Muted, maxLines = 2)
+fun DatosPerfil(text: String, modifier: Modifier = Modifier) = LText(text, EstiloDatos, modifier, color = LectorColors.Muted, maxLines = 2)
 
 @Composable
 fun AccionesPerfil(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =

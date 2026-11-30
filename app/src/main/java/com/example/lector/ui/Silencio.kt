@@ -61,7 +61,7 @@ private fun FondoVidrio(modifier: Modifier = Modifier) =
 fun BarraSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit, modifier: Modifier = Modifier) {
     val pestanas = remember { listOf(LectorTab.Home, LectorTab.Library, LectorTab.Updates, LectorTab.History, LectorTab.More) }
     val indice = pestanas.indexOf(selected)
-    val pos by animateFloatAsState(if (indice >= 0) indice.toFloat() else -1f, spring(dampingRatio = 0.72f, stiffness = 420f), label = "indicador")
+    val pos by animateFloatAsState(if (indice >= 0) indice.toFloat() else -1f, spring(dampingRatio = 0.86f, stiffness = 420f), label = "indicador")
     val visible by animateFloatAsState(if (indice >= 0) 1f else 0f, spring(stiffness = 600f), label = "indicadorVis")
     // Dock (Motion Primitives): la pestaña bajo el dedo crece y empuja un poco a sus vecinas.
     var pulsada by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
@@ -89,7 +89,7 @@ fun BarraSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit, modifier: 
             Row(Modifier.fillMaxSize().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 pestanas.forEachIndexed { i, t ->
                     val d = if (pulsada < 0) 9 else kotlin.math.abs(i - pulsada)
-                    val lupa by animateFloatAsState(if (!Fx.activas) 1f else when (d) { 0 -> 1.28f; 1 -> 1.1f; else -> 1f }, spring(dampingRatio = 0.5f, stiffness = 600f), label = "lupa")
+                    val lupa by animateFloatAsState(if (!Fx.activas) 1f else when (d) { 0 -> 1.28f; 1 -> 1.1f; else -> 1f }, spring(dampingRatio = 0.86f, stiffness = 600f), label = "lupa")
                     PestanaSilencio(t, t == selected, Modifier.weight(1f), lupa, { p -> pulsada = if (p) i else if (pulsada == i) -1 else pulsada }) { onSelect(t) }
                 }
             }
@@ -121,7 +121,7 @@ fun RielSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit) {
         Column(Modifier.width(68.dp).vidrioFlotante(CircleShape).padding(vertical = 8.dp)) {
             pestanas.forEachIndexed { i, t ->
                 val d = if (pulsada < 0) 9 else kotlin.math.abs(i - pulsada)
-                val lupa by animateFloatAsState(if (!Fx.activas) 1f else when (d) { 0 -> 1.28f; 1 -> 1.1f; else -> 1f }, spring(dampingRatio = 0.5f, stiffness = 600f), label = "lupaR")
+                val lupa by animateFloatAsState(if (!Fx.activas) 1f else when (d) { 0 -> 1.28f; 1 -> 1.1f; else -> 1f }, spring(dampingRatio = 0.86f, stiffness = 600f), label = "lupaR")
                 Box(Modifier.fillMaxWidth().height(64.dp).padding(4.dp).clip(CircleShape).background(if (t == selected) LectorColors.Text.copy(alpha = 0.10f) else Color.Transparent)) {
                     PestanaSilencio(t, t == selected, Modifier.fillMaxWidth(), lupa, { p -> pulsada = if (p) i else if (pulsada == i) -1 else pulsada }) { onSelect(t) }
                 }

@@ -171,7 +171,7 @@ fun Interruptor(activado: Boolean, onChange: ((Boolean) -> Unit)?, modifier: Mod
 /** Título de un grupo de ajustes, como el de SettingsGroup  (labelLarge en el color de acento). */
 @Composable
 fun TituloSeccion(texto: String) {
-    LText(texto.uppercase(), EstiloDatos.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = LectorColors.Muted,
+    LText(texto, EstiloDatos.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = LectorColors.Muted,
         modifier = Modifier.padding(start = MargenLateral, end = MargenLateral, top = 26.dp, bottom = 6.dp))
 }
 
@@ -227,6 +227,6 @@ fun StatCard(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier.clip(SuaveShape(16.dp)).background(LectorColors.Card).borde(16.dp).padding(18.dp)) {
         Odometro(value, LectorType.Display.copy(fontSize = if (value.length > 6) 22.sp else 32.sp))
         Spacer(Modifier.height(4.dp))
-        LText(label.uppercase(), EstiloDatos, color = LectorColors.Muted, maxLines = 2)
+        LText(label, EstiloDatos, color = LectorColors.Muted, maxLines = 2)
     }
 }

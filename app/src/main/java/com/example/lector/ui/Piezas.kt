@@ -88,8 +88,10 @@ val RadioPortadaFila = 8.dp
 private val F get() = LectorFont
 val EstiloFilaTitulo get() = TextStyle(fontFamily = F, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp, letterSpacing = (-0.01).em)
 val EstiloFilaSub get() = TextStyle(fontFamily = F, fontWeight = FontWeight.Normal, fontSize = 12.5.sp, lineHeight = 16.sp)
-val EstiloDatos get() = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.02.em)
-val EstiloMono get() = EstiloDatos.copy(fontSize = 10.sp)
+// Metadatos: la misma letra con cifras tabulares (antes monoespaciada en mayúsculas: el rasgo más típico de una
+// interfaz generada; se leen por la forma de la palabra, no letra a letra).
+val EstiloDatos get() = TextStyle(fontFamily = F, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, fontFeatureSettings = "tnum")
+val EstiloMono get() = EstiloDatos.copy(fontSize = 11.sp)
 val EstiloSeccion get() = TextStyle(fontFamily = F, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 24.sp, letterSpacing = (-0.02).em)
 val EstiloTituloInicio get() = EstiloSeccion.copy(fontSize = 22.sp, lineHeight = 26.sp)
 val EstiloPildora get() = TextStyle(fontFamily = F, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, letterSpacing = (-0.01).em)
@@ -227,7 +229,7 @@ fun TituloSeccionS(
 @Composable
 fun CabeceraGrupo(text: String, modifier: Modifier = Modifier, count: String? = null) {
     Row(modifier.fillMaxWidth().background(LectorColors.Bg).padding(start = MargenLateral, end = MargenLateral, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        LText(text.uppercase(), EstiloDatos.copy(fontWeight = FontWeight.Bold), Modifier.weight(1f), color = LectorColors.Muted, maxLines = 1)
+        LText(text, EstiloDatos.copy(fontWeight = FontWeight.Bold), Modifier.weight(1f), color = LectorColors.Muted, maxLines = 1)
         if (count != null) LText(count, EstiloDatos, color = LectorColors.Muted)
     }
 }
@@ -240,11 +242,11 @@ fun Cuenta(n: Int) = NumeroRodante(n.toString(), EstiloDatos, color = LectorColo
 @Composable
 fun PieLista(start: String, end: String, modifier: Modifier = Modifier, center: String = "FIN") {
     Row(modifier.fillMaxWidth().padding(horizontal = MargenFicha, vertical = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-        LText(start.uppercase(), EstiloMono, color = LectorColors.Muted)
+        LText(start, EstiloMono, color = LectorColors.Muted)
         Regla(Modifier.weight(1f).padding(horizontal = 10.dp))
         LText(center, EstiloMono, color = LectorColors.Muted)
         Regla(Modifier.weight(1f).padding(horizontal = 10.dp))
-        LText(end.uppercase(), EstiloMono, color = LectorColors.Muted)
+        LText(end, EstiloMono, color = LectorColors.Muted)
     }
 }
 

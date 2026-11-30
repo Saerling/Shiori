@@ -69,8 +69,8 @@ fun IslaCopia(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().statusBarsPadding().padding(top = 6.dp), Alignment.TopCenter) {
         AnimatedVisibility(
             visible = estado != null || mostrarFin,
-            enter = slideInVertically(spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)) { -it * 2 } +
-                fadeIn(tween(160)) + scaleIn(spring(dampingRatio = 0.72f), initialScale = 0.6f),
+            enter = slideInVertically(spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)) { -it * 2 } +
+                fadeIn(tween(160)) + scaleIn(spring(dampingRatio = 0.86f), initialScale = 0.6f),
             exit = slideOutVertically(tween(260)) { -it * 2 } + fadeOut(tween(200)) + scaleOut(tween(260), targetScale = 0.7f),
         ) {
             val fraccion by animateFloatAsState(estado?.fraccion ?: 1f, spring(stiffness = Spring.StiffnessLow), label = "avanceCopia")
@@ -172,7 +172,7 @@ fun InformeCopia() {
 @Composable
 private fun Seccion(titulo: String, lineas: List<String>, color: Color, icono: androidx.compose.ui.graphics.vector.ImageVector) {
     if (lineas.isEmpty()) return
-    LText(titulo.uppercase(), LectorType.Label, Modifier.padding(top = 8.dp, bottom = 8.dp), color = LectorColors.Muted)
+    LText(titulo, LectorType.Label, Modifier.padding(top = 8.dp, bottom = 8.dp), color = LectorColors.Muted)
     Column(Modifier.fillMaxWidth().clip(SuaveShape(20.dp)).background(LectorColors.HojaFila).padding(vertical = 6.dp)) {
         lineas.forEach { l ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.Top) {

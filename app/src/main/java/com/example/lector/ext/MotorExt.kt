@@ -204,7 +204,7 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
             semaforo(fuente.id).withPermit {
                 conReintentos {
                     if (pagina.imageUrl.isNullOrEmpty()) pagina.imageUrl = src.getImageUrl(pagina)
-                    datosIncrustados(pagina.imageUrl) ?: ahorroDatos(pagina.imageUrl) ?: src.getImage(pagina).use { it.body.bytes() }
+                    datosIncrustados(pagina.imageUrl) ?: (if (ext.sinAhorro(fuente.id)) null else ahorroDatos(pagina.imageUrl)) ?: src.getImage(pagina).use { it.body.bytes() }
                 }
             }
         }

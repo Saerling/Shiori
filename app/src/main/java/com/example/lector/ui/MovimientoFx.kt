@@ -90,7 +90,7 @@ fun Modifier.inclinarAlTocar(maxGrados: Float = 9f, escala: Float = 0.97f): Modi
     var dx by remember { mutableStateOf(0f) }
     var dy by remember { mutableStateOf(0f) }
     LaunchedEffect(punto) {
-        inc.animateTo(if (punto.isSpecified) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow))
+        inc.animateTo(if (punto.isSpecified) 1f else 0f, spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow))
     }
     this.pointerInput(Unit) {
         awaitEachGesture {
@@ -219,7 +219,7 @@ fun NumeroRodante(valor: String, estilo: TextStyle, modifier: Modifier = Modifie
                 targetState = ch,
                 transitionSpec = {
                     val sube = targetState > initialState
-                    val esp = spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.75f, stiffness = 260f - min(i, 5) * 20f)
+                    val esp = spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.86f, stiffness = 260f - min(i, 5) * 20f)
                     (slideInVertically(esp) { if (sube) it else -it } + fadeIn(tween(220))) togetherWith
                         (slideOutVertically(esp) { if (sube) -it else it } + fadeOut(tween(180)))
                 },
@@ -275,8 +275,8 @@ fun rememberSalto(activo: Boolean): Float {
     LaunchedEffect(activo) {
         if (activo && Fx.activas) {
             a.snapTo(0.82f)
-            a.animateTo(1.12f, spring(dampingRatio = 0.4f, stiffness = 700f))
-            a.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 400f))
+            a.animateTo(1.12f, spring(dampingRatio = 0.86f, stiffness = 700f))
+            a.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 400f))
         }
     }
     return a.value

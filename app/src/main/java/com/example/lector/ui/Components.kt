@@ -148,7 +148,7 @@ fun FloatingNavBar(selected: LectorTab, onSelect: (LectorTab) -> Unit, modifier:
 @Composable
 fun Modifier.rebote(fuente: MutableInteractionSource, escala: Float = 0.92f): Modifier {
     val pulsado by fuente.collectIsPressedAsState()
-    val e by androidx.compose.animation.core.animateFloatAsState(if (pulsado) escala else 1f, spring(dampingRatio = 0.6f, stiffness = 900f), label = "rebote")
+    val e by androidx.compose.animation.core.animateFloatAsState(if (pulsado) escala else 1f, spring(dampingRatio = 0.86f, stiffness = 900f), label = "rebote")
     return graphicsLayer { scaleX = e; scaleY = e }
 }
 

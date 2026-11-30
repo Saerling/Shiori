@@ -81,7 +81,7 @@ fun TarjetaDato(etiqueta: String, valor: String, modifier: Modifier = Modifier, 
         modifier.clip(SuaveShape(20.dp)).background(LectorColors.Card).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        LText(etiqueta.uppercase(), EstiloDatos.copy(fontSize = 9.sp), color = LectorColors.Muted, maxLines = 1)
+        LText(etiqueta, EstiloDatos.copy(fontSize = 11.sp), color = LectorColors.Muted, maxLines = 1)
         Row(verticalAlignment = Alignment.Bottom) {
             NumeroRodante(valor, LectorType.Display.copy(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold))
             if (unidad != null) LText(" $unidad", LectorType.Body.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = LectorColors.Muted, maxLines = 1)
@@ -96,7 +96,7 @@ fun BarrasCrecientes(valores: List<Float>, etiquetas: List<String>, modifier: Mo
     Row(modifier.fillMaxWidth().height(140.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
         valores.forEachIndexed { i, v ->
             val a = remember { Animatable(if (Fx.activas) 0f else 1f) }
-            LaunchedEffect(Unit) { kotlinx.coroutines.delay(120L + i * 70L); a.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 260f)) }
+            LaunchedEffect(Unit) { kotlinx.coroutines.delay(120L + i * 70L); a.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 260f)) }
             Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
                 Box(
                     Modifier.fillMaxWidth().fillMaxHeight((v / maximo).coerceIn(0.03f, 1f) * 0.85f)
@@ -169,8 +169,8 @@ fun IconoOrbitas(modifier: Modifier = Modifier, tam: Dp = 120.dp, anillos: Boole
 fun FilaPildoras(opciones: List<String>, elegida: Int, onElegir: (Int) -> Unit, modifier: Modifier = Modifier, margen: Dp = MargenLateral) {
     val pos = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
     val objetivo = pos[elegida]
-    val x by animateFloatAsState(objetivo?.first ?: 0f, if (Fx.activas) spring(dampingRatio = 0.68f, stiffness = 380f) else tween(0), label = "px")
-    val w by animateFloatAsState(objetivo?.second ?: 0f, if (Fx.activas) spring(dampingRatio = 0.68f, stiffness = 380f) else tween(0), label = "pw")
+    val x by animateFloatAsState(objetivo?.first ?: 0f, if (Fx.activas) spring(dampingRatio = 0.86f, stiffness = 380f) else tween(0), label = "px")
+    val w by animateFloatAsState(objetivo?.second ?: 0f, if (Fx.activas) spring(dampingRatio = 0.86f, stiffness = 380f) else tween(0), label = "pw")
     val pildora = LectorColors.Text
     val scroll = rememberScrollState()
     LaunchedEffect(elegida, objetivo) { objetivo?.let { scroll.animateScrollTo((it.first - 80f).toInt().coerceAtLeast(0)) } }
@@ -200,7 +200,7 @@ fun FilaPildoras(opciones: List<String>, elegida: Int, onElegir: (Int) -> Unit, 
 @Composable
 fun VistaTema(nombre: String, fondo: Color, texto: Color, tarjeta: Color, elegido: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val borde by animateColorAsState(if (elegido) LectorColors.Text else LectorColors.Linea, label = "borde")
-    val escala by animateFloatAsState(if (elegido) 1f else 0.95f, spring(dampingRatio = 0.5f, stiffness = 500f), label = "esc")
+    val escala by animateFloatAsState(if (elegido) 1f else 0.95f, spring(dampingRatio = 0.86f, stiffness = 500f), label = "esc")
     Column(modifier.graphicsLayer { scaleX = escala; scaleY = escala }.pressable(onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.fillMaxWidth().height(150.dp).clip(SuaveShape(20.dp)).background(fondo).border(2.dp, borde, SuaveShape(20.dp)).padding(12.dp),

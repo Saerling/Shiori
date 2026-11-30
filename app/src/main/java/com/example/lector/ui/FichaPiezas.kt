@@ -93,7 +93,7 @@ fun CabeceraFichaS(
             LText(title, LectorType.Hero.copy(textAlign = TextAlign.Center), maxLines = 3)
         }
         if (creators.isNotEmpty()) LText(creators.joinToString(", "), LectorType.Body.copy(fontSize = 16.sp, textAlign = TextAlign.Center), Modifier.entradaDesenfocada { cas(2) }.padding(horizontal = MargenFicha, vertical = 2.dp), color = acento, maxLines = 1)
-        if (stats.isNotEmpty()) LText(stats.uppercase(), EstiloDatos.copy(textAlign = TextAlign.Center), Modifier.entradaDesenfocada { cas(3) }.padding(horizontal = MargenFicha), color = LectorColors.Muted, maxLines = 1)
+        if (stats.isNotEmpty()) LText(stats, EstiloDatos.copy(textAlign = TextAlign.Center), Modifier.entradaDesenfocada { cas(3) }.padding(horizontal = MargenFicha), color = LectorColors.Muted, maxLines = 1)
         Spacer(Modifier.height(16.dp))
         Row(Modifier.entradaDesenfocada { cas(4) }.padding(horizontal = MargenFicha).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             BotonLeer(playLabel, onPlayClick, Modifier.weight(1f), habilitado = playEnabled)

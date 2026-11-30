@@ -110,7 +110,7 @@ fun FilaDeslizable(
                     else -> null
                 }
                 accion?.let { it.alDisparar() }
-                animate(dx, 0f, animationSpec = spring(dampingRatio = 0.72f, stiffness = 260f)) { v, _ -> dx = v }
+                animate(dx, 0f, animationSpec = spring(dampingRatio = 0.86f, stiffness = 260f)) { v, _ -> dx = v }
             },
         )
     ) {
