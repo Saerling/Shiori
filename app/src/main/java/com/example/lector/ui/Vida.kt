@@ -51,6 +51,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -185,6 +190,7 @@ object ColoresPortada {
         programarGuardado()
     }
 
+    @Synchronized
     private fun programarGuardado() {
         if (guardado?.isActive == true) return
         guardado = ambito.launch {
@@ -211,7 +217,6 @@ object ColoresPortada {
 @Composable
 fun Modifier.arrastrarParaCerrar(activo: Boolean, alCerrar: () -> Unit): Modifier {
     val d = remember { mutableFloatStateOf(0f) }
-    if (!activo || Mov.reducido) return this
     val ambito = rememberCoroutineScope()
     val vuelta = remember { arrayOfNulls<Job>(1) }
     val umbral = with(LocalDensity.current) { 110.dp.toPx() }
@@ -243,7 +248,7 @@ fun Modifier.arrastrarParaCerrar(activo: Boolean, alCerrar: () -> Unit): Modifie
                 val x = d.floatValue
                 if (x <= 0f) return Velocity.Zero
                 val v = available.y
-                if (x > umbral || v > 1600f) {
+                if (v > 1600f || (x > umbral && v > -800f)) {
                     Tacto.umbral()
                     cerrarActual()
                     // La página sale con su animación de cierre; el arrastre se suelta a la vez, sin salto.
@@ -255,7 +260,9 @@ fun Modifier.arrastrarParaCerrar(activo: Boolean, alCerrar: () -> Unit): Modifie
             }
         }
     }
-    return this.nestedScroll(conexion).graphicsLayer {
+    // Al cerrarse, la página deja de estar «activa» pero conserva su arrastre mientras sale (no da un salto).
+    val base = if (activo && !Mov.reducido) this.nestedScroll(conexion) else this
+    return base.graphicsLayer {
         val x = d.floatValue
         if (x <= 0f) return@graphicsLayer
         val k = (x / 700f).coerceIn(0f, 1f)
@@ -274,7 +281,7 @@ fun Modifier.arrastrarParaCerrar(activo: Boolean, alCerrar: () -> Unit): Modifie
  * y, al terminar todo, se queda un momento con un ✓ y se cierra sola.
  */
 @Composable
-fun IslaDescargas(modifier: Modifier = Modifier, onVerTodo: () -> Unit) {
+fun IslaDescargas(modifier: Modifier = Modifier, oculta: Boolean = false, encima: Boolean = false, onVerTodo: () -> Unit) {
     if (!Aspecto.verDescargas) return
     val ctx = LocalContext.current
     val pendientes = Descargas.cola.filter { it.clave !in Descargas.errores }
@@ -306,7 +313,9 @@ fun IslaDescargas(modifier: Modifier = Modifier, onVerTodo: () -> Unit) {
         antes = ahora
     }
     LaunchedEffect(listo) { if (listo) { delay(1600); listo = false } }
-    val visible = pendientes.isNotEmpty() || listo
+    // Encima del lector no se ve; con una página encima se queda pequeña (no tapa su barra) y no se despliega.
+    val visible = (pendientes.isNotEmpty() || listo) && !oculta
+    LaunchedEffect(visible, encima) { if (!visible || encima) abierta = false }
 
     Box(modifier.fillMaxWidth().statusBarsPadding().padding(top = 6.dp), Alignment.TopCenter) {
         AnimatedVisibility(
@@ -317,7 +326,8 @@ fun IslaDescargas(modifier: Modifier = Modifier, onVerTodo: () -> Unit) {
                 scaleOut(tween(280), targetScale = 0.5f, transformOrigin = TransformOrigin(0.5f, 0f)),
         ) {
             val prog = actual?.let { Descargas.progreso[it.clave] } ?: if (listo) 1f else 0f
-            val anillo by animateFloatAsState(prog, spring(1f, 300f), label = "anilloIsla")
+            val anilloEstado = animateFloatAsState(prog, spring(1f, 300f), label = "anilloIsla")
+            val anillo by anilloEstado
             val forma = SuaveShape(if (abierta) 28.dp else 22.dp)
             Column(
                 Modifier
@@ -326,9 +336,14 @@ fun IslaDescargas(modifier: Modifier = Modifier, onVerTodo: () -> Unit) {
                     .clip(forma)
                     .background(Color.Black)
                     .destelloToque()
-                    .pressableCon(0.97f) { if (!listo) abierta = !abierta }
+                    .pressableCon(0.97f) { if (!listo && !encima) abierta = !abierta }
+                    .semantics {
+                        role = androidx.compose.ui.semantics.Role.Button
+                        stateDescription = if (abierta) "Desplegada" else "Recogida"
+                        liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+                    }
                     .animateContentSize(spring(0.8f, 420f))
-                    .widthIn(min = 120.dp, max = if (abierta) 360.dp else 280.dp)
+                    .widthIn(min = 120.dp, max = if (abierta) 360.dp else if (encima) 170.dp else 280.dp)
                     .padding(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
             ) {
                 val tarea = actual ?: ultimo
@@ -336,7 +351,7 @@ fun IslaDescargas(modifier: Modifier = Modifier, onVerTodo: () -> Unit) {
                     AnimatedContent(listo, transitionSpec = { (fadeIn(tween(200)) + scaleIn(initialScale = 0.5f)).togetherWith(fadeOut(tween(100))) }, label = "iconoIsla") { hecho ->
                         if (hecho) Box(Modifier.size(24.dp).clip(CircleShape).background(Color.White), Alignment.Center) {
                             Icon(Icons.Rounded.Check, null, tint = Color.Black, modifier = Modifier.size(15.dp))
-                        } else AnilloIsla(anillo, Descargas.pausado)
+                        } else AnilloIsla({ anillo }, Descargas.pausado)
                     }
                     Spacer(Modifier.width(9.dp))
                     val texto = when {
@@ -357,7 +372,7 @@ fun IslaDescargas(modifier: Modifier = Modifier, onVerTodo: () -> Unit) {
                     Spacer(Modifier.height(10.dp))
                     Box(
                         Modifier.padding(start = 4.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f))
-                            .drawBehind { drawRect(Color.White, size = Size(size.width * anillo.coerceIn(0f, 1f), size.height)) },
+                            .drawBehind { drawRect(Color.White, size = Size(size.width * anillo.coerceIn(0f, 1f), size.height)) }.progressSemantics(anillo.coerceIn(0f, 1f)),
                     )
                     Spacer(Modifier.height(8.dp))
                     LText(
@@ -387,14 +402,14 @@ private fun BotonIsla(texto: String, modifier: Modifier, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AnilloIsla(fraccion: Float, pausado: Boolean) {
+private fun AnilloIsla(fraccion: () -> Float, pausado: Boolean) {
     Box(
         Modifier.size(24.dp).drawBehind {
             val g = 2.6.dp.toPx()
             val o = Offset(g / 2, g / 2)
             val t = Size(size.width - g, size.height - g)
             drawArc(Color.White.copy(alpha = 0.2f), 0f, 360f, false, o, t, style = Stroke(g))
-            drawArc(if (pausado) Color.White.copy(alpha = 0.5f) else Color.White, -90f, 360f * fraccion.coerceIn(0.03f, 1f), false, o, t, style = Stroke(g, cap = StrokeCap.Round))
+            drawArc(if (pausado) Color.White.copy(alpha = 0.5f) else Color.White, -90f, 360f * fraccion().coerceIn(0.03f, 1f), false, o, t, style = Stroke(g, cap = StrokeCap.Round))
         },
     )
 }

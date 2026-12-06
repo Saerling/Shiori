@@ -360,7 +360,12 @@ fun Inicio(
     // Un manga en línea no tiene .cbz: se abre su ficha. Los cómics locales siguen como siempre.
     val abrirDetalle: (Comic) -> Unit = {
         if (it.enLinea) abrirEnLinea(it.fuenteId, it.urlManga.orEmpty(), it.titulo, it.portadaUrl, null)
-        else detalleId = it.id
+        else {
+            // La portada tocada (si la hay) es el origen de la ficha local: crece desde ella y vuelve a ella.
+            if (!Mov.reducido) OrigenToque.rect?.let { r -> OrigenToque.rectCapa["d:${it.id}"] = r }
+            OrigenToque.rect = null
+            detalleId = it.id
+        }
     }
     val leerComic: (Comic) -> Unit = { if (it.enLinea) abrirDetalle(it) else alAbrir(it) }
     LaunchedEffect(mangaPedido) {
@@ -506,9 +511,8 @@ fun Inicio(
                 val vuelta = targetState.isEmpty() || (targetState == Ruta.Ajustes.name && initialState.isNotEmpty())
                 val portada = (if (vuelta) initialState else targetState).startsWith("d:")
                 if (Mov.reducido) ContentTransform(fadeIn(tween(120)), fadeOut(tween(100)))
-                else if (portada && !vuelta && OrigenToque.rect != null) {
+                else if (portada && !vuelta && OrigenToque.rectCapa.containsKey(targetState)) {
                     // Abierta tocando una portada: la página crece desde ella (container transform), casi sin fundido.
-                    OrigenToque.rectCapa[targetState] = OrigenToque.rect!!; OrigenToque.rect = null
                     ContentTransform(fadeIn(tween(90)), fadeOut(tween(200)))
                 }
                 else if (portada && !vuelta) ContentTransform(fadeIn(tween(300)), fadeOut(tween(200)))
@@ -550,10 +554,10 @@ fun Inicio(
                 clave.isEmpty() -> Box(Modifier.fillMaxSize())
                 clave.startsWith("d:") -> {
                     val c = comics.firstOrNull { it.id == clave.drop(2) }
+                    DisposableEffect(clave) { onDispose { OrigenToque.rectCapa.remove(clave) } }
                     if (c != null) {
                         // Como la ficha en línea: si se abrió tocando una portada, la página crece desde ella y vuelve a ella.
                         val rectD = OrigenToque.rectCapa[clave]
-                        DisposableEffect(clave) { onDispose { OrigenToque.rectCapa.remove(clave) } }
                         val pD by transition.animateFloat(
                             transitionSpec = {
                                 if (targetState == androidx.compose.animation.EnterExitState.Visible) spring(0.88f, 150f, 0.001f)
@@ -775,15 +779,21 @@ fun Inicio(
         val bajarIsla by androidx.compose.animation.core.animateDpAsState(
             if (com.example.lector.TareaCopia.estado != null) 46.dp else 0.dp, label = "bajarIsla",
         )
-        IslaDescargas(Modifier.align(Alignment.TopCenter).padding(top = bajarIsla), onVerTodo = { hojaDescargas = true })
+        IslaDescargas(
+            Modifier.align(Alignment.TopCenter).padding(top = bajarIsla),
+            oculta = ruta == Ruta.LeerOnline, encima = hayCapa, onVerTodo = { hojaDescargas = true },
+        )
         // Hoja del indicador de descargas (la píldora va acoplada encima de la barra flotante).
         if (hojaDescargas) com.example.lector.ui.herramientas.DownloadManagerSheet({ hojaDescargas = false }) { ruta = Ruta.Descargas }
         InformeCopia()
 
         // Avisos (en lugar de Toast): píldora que cae desde arriba. Si hay una copia en marcha, debajo de su píldora.
+        val islas by remember { derivedStateOf {
+            (if (com.example.lector.TareaCopia.estado != null) 1 else 0) +
+                (if (Aspecto.verDescargas && com.example.lector.Descargas.cola.any { it.clave !in com.example.lector.Descargas.errores }) 1 else 0)
+        } }
         val bajarAvisos by androidx.compose.animation.core.animateDpAsState(
-            46.dp * ((if (com.example.lector.TareaCopia.estado != null) 1 else 0) +
-                (if (Aspecto.verDescargas && com.example.lector.Descargas.cola.any { it.clave !in com.example.lector.Descargas.errores }) 1 else 0)),
+            46.dp * islas,
             label = "bajarAvisos",
         )
         AvisosHost(Modifier.align(Alignment.TopCenter).padding(top = bajarAvisos))

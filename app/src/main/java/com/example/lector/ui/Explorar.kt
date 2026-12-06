@@ -1561,10 +1561,17 @@ fun ImagenRemota(
     // La portada nueva entra enfocándose (desenfocada y algo más grande → nítida) sobre el hueco de su propio color;
     // la que ya estaba en caché empieza directamente en 1f, sin parpadeo al hacer scroll.
     val entra = remember(url) { androidx.compose.animation.core.Animatable(if (img != null) 1f else 0f) }
+    // Solo se enfoca lo que tardó en llegar (red o disco lento): lo que sale casi al instante solo funde, así una
+    // rejilla que se llena de golpe no paga veinte desenfoques a la vez.
+    val pedida = remember(url) { System.nanoTime() }
+    var tardo by remember(url) { mutableStateOf(false) }
     LaunchedEffect(img != null) {
-        if (img != null && entra.value < 1f) entra.animateTo(1f, tween(if (MovimientoReducido.activo) 150 else 420, easing = EnfasisEasing))
+        if (img != null && entra.value < 1f) {
+            tardo = System.nanoTime() - pedida > 150_000_000L
+            entra.animateTo(1f, tween(if (MovimientoReducido.activo) 150 else if (tardo) 420 else 260, easing = EnfasisEasing))
+        }
     }
-    val suave = !MovimientoReducido.activo && !Aspecto.ahorroFx
+    val suave = tardo && efectosPortada && !MovimientoReducido.activo && !Aspecto.ahorroFx
     val oscuro = TemaActual.oscuro
     val hueco = remember(url, oscuro) { ColoresPortada.de(url, oscuro) } ?: LectorColors.CardHigh
     Box(modifier.background(hueco)) {

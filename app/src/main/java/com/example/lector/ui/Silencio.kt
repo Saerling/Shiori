@@ -39,6 +39,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -141,7 +143,8 @@ private fun RowScope.PestanaBarra(t: LectorTab, activa: Boolean, abierta: Float,
             .graphicsLayer { scaleX = escala; scaleY = escala; if (!activa) alpha = abierta }
             .clip(CircleShape)
             .drawBehind { if (luz > 0f) drawRoundRect((if (TemaActual.oscuro) Color.White else Color.Black).copy(alpha = 0.11f * luz), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)) }
-            .selectable(selected = activa, interactionSource = fuente, indication = null, role = Role.Tab, onClick = { Tacto.tic(); onClick() }),
+            .selectable(selected = activa, interactionSource = fuente, indication = null, role = Role.Tab, onClick = { Tacto.tic(); onClick() })
+            .then(if (compacta && activa) Modifier.semantics { stateDescription = "Barra recogida: toca para ver las pestañas" } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

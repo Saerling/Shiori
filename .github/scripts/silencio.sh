@@ -31,6 +31,8 @@ tocar() { # toca el nodo; si no está, desplaza hacia abajo hasta 6 veces. Si es
   local b="" c
   for k in 1 2 3 4 5 6 7; do dump; b=$(centro "$1")
     if [ -n "$b" ]; then c=($(echo $b | grep -oE '[0-9]+')); [ $(( c[2] - c[0] )) -gt 4 ] && break; b=""; arriba; continue; fi
+    # Primer fallo: quizá la barra está recogida (sus pestañas ni aparecen en el árbol); se sube antes de bajar.
+    [ $k -eq 1 ] && { arriba; continue; }
     adb shell input swipe 540 1700 540 900 300; sleep 1; done
   if [ -z "$b" ]; then echo "  no encontré «$1» (en pantalla: $(grep -oE '(text|content-desc)="[^"]+"' ui.xml | head -14 | cut -d'"' -f2 | tr '\n' '|'))" >> $R; return 1; fi
   set -- $(echo $b | grep -oE '[0-9]+'); adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); sleep 2; return 0; }
