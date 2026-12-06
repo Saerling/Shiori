@@ -17,7 +17,13 @@ abrir() { adb shell am start -n $PKG/com.example.lector.MainActivity >/dev/null;
 vivo() { [ -n "$(adb shell pidof $PKG)" ]; }
 cap() { N=$((N+1)); local arch; arch=$(printf "cap-%02d-%s.png" $N "$1"); adb exec-out screencap -p > "$arch"
   if vivo; then echo "$1: ok" >> $R; else echo "$1: SE CERRÓ" >> $R; adb logcat -d | grep -A30 "FATAL EXCEPTION" | tail -32 >> $R; abrir 10; fi; }
-dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml >/dev/null 2>&1; }
+dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml >/dev/null 2>&1
+  # El emulador a veces enseña «Pixel Launcher isn't responding» encima de todo: se descarta con «Wait».
+  if grep -q "isn't responding\|no responde" ui.xml; then
+    local w; w=$(grep -oE "text=\"(Wait|Esperar)\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" ui.xml | head -1 | grep -oE '[0-9]+' | tail -4 | tr '\n' ' ')
+    if [ -n "$w" ]; then set -- $w; adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); sleep 2
+      adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml >/dev/null 2>&1; fi
+  fi; }
 centro() { # bounds del primer nodo con ese texto/descripción (coincidencia exacta)
   grep -oE "(text|content-desc)=\"$1\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" ui.xml | head -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]'; }
 tocar() { # toca el nodo; si no está, desplaza hacia abajo hasta 6 veces. Si está sin ancho (pestaña de la barra
@@ -97,6 +103,7 @@ tocar "Inicio"; tocar "Añadir cómic" && { sleep 5; cap selector
 # ── Con algo en la biblioteca
 for k in 1 2 3; do atras; done; abrir 6
 tocar "Biblioteca"; sleep 3; cap biblioteca-llena
+bajar; cap biblioteca-barra-recogida; arriba; cap biblioteca-barra-abierta
 tocar "Inicio"; sleep 3; cap inicio-lleno
 tocar "Historial"; sleep 3; cap historial-lleno
 tocar "Novedades"; sleep 3; cap novedades
