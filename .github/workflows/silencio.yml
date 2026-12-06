@@ -36,7 +36,7 @@ jobs:
         if: always()
         run: |
           echo '```' >> "$GITHUB_STEP_SUMMARY"; cat fallos.txt >> "$GITHUB_STEP_SUMMARY" || true; echo '```' >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: silencio
@@ -60,7 +60,7 @@ jobs:
         with: { gradle-version: 8.9 }
       - name: Compilar APK optimizado (no depurable)
         run: gradle assembleSilencio
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: shiori-silencio-apk
           path: app/build/outputs/apk/silencio/*.apk
