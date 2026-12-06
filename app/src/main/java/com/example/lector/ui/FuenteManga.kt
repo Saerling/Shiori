@@ -520,6 +520,8 @@ fun FichaMangaScreen(
                 }
                 CabeceraFichaS(
                     portada = portadaNitida, acento = acento,
+                    desplazado = { if (listaCab.firstVisibleItemIndex == 0) listaCab.firstVisibleItemScrollOffset.toFloat() else 0f },
+                    estiron = { estadoTirar.distanceFraction },
                     title = tituloFicha, creators = creadores, stats = stats,
                     playLabel = textoLeer, playEnabled = fi != null && fi.capitulos.isNotEmpty(),
                     onPlayClick = { fi?.capitulos?.getOrNull(sig)?.let { leerCap(it, paginaSig) } },
@@ -850,7 +852,7 @@ fun FichaMangaScreen(
         Box(Modifier.fillMaxSize()) {
             if (dosColumnas) Row(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(0.45f).fillMaxHeight()) {
-                    FondoFicha(portadaSuave ?: portadaNitida, altoPortada, morph, fondoEstado)
+                    FondoFicha(portadaSuave ?: portadaNitida, altoPortada, morph, fondoEstado, estiron = { estadoTirar.distanceFraction })
                     LazyColumn(Modifier.fillMaxSize(), state = listaInfo, contentPadding = relleno) { contenido(true, false) }
                 }
                 LazyColumn(
@@ -858,7 +860,7 @@ fun FichaMangaScreen(
                     contentPadding = PaddingValues(top = 56.dp, bottom = if (enSeleccion) 130.dp else 60.dp),
                 ) { contenido(false, true) }
             } else {
-                FondoFicha(portadaSuave ?: portadaNitida, altoPortada, morph, fondoEstado)
+                FondoFicha(portadaSuave ?: portadaNitida, altoPortada, morph, fondoEstado, estiron = { estadoTirar.distanceFraction })
                 LazyColumn(Modifier.fillMaxSize(), state = lista, contentPadding = relleno) { contenido(true, true) }
             }
         }

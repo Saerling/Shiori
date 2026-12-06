@@ -428,7 +428,7 @@ private fun PortadaActualizacion(a: ActualizacionCap, comic: Comic?, almacen: Al
     // Tocar la portada abre el manga (su ficha), no el capítulo.
     val forma = SuaveShape(RadioPortadaFila)
     val factor = Aspecto.factorAncho(comic?.let { "c:" + it.id }, comic?.portadaUrl, a.portadaUrl)
-    Box(Modifier.size(TamPortadaFila * factor, TamPortadaFila).clip(forma).background(Tonos.FilaAlta).clickable { abrirMangaAct(a) }) {
+    Box(Modifier.size(TamPortadaFila * factor, TamPortadaFila).origenTransicion().clip(forma).background(Tonos.FilaAlta).clickable { abrirMangaAct(a) }) {
         if (comic != null) ComicCover(comic, almacen, Modifier.fillMaxSize(), forma)
         else ImagenRemota(a.portadaUrl, Modifier.fillMaxSize(), rememberCabeceras(a.fuenteId), fuenteId = a.fuenteId)
     }

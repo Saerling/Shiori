@@ -70,7 +70,8 @@ fun CeldaBiblioteca(
     val escala by animateFloatAsState(if (seleccionado) 0.92f else 1f, label = "selCelda")
     val acento = MaterialTheme.colorScheme.primary
     Column(Modifier.graphicsLayer { scaleX = escala; scaleY = escala }.pressable(onLargo, onClick)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).sombraPortada()) {
+        // La portada es el origen de la ficha: la página crece desde ella y vuelve a ella al cerrarse.
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).origenTransicion().sombraPortada()) {
             ComicCover(c, almacen, Modifier.matchParentSize())
             Box(Modifier.matchParentSize().border(0.6.dp, Color.White.copy(alpha = 0.08f), FormaPortada))
             Insignias(c, almacen, descargas, Modifier.align(Alignment.TopStart).padding(6.dp))
@@ -111,7 +112,7 @@ fun FilaBiblioteca(
     FilaPortada(
         c.titulo, sub, onClick, Modifier.padding(horizontal = MargenLateral), onLongClick = onLargo,
         selected = if (seleccionado) 1f else 0f,
-        cover = { ComicCover(c, almacen, Modifier.size(TamPortadaFila, TamPortadaFila * 1.4f), formaPortada(0.7f)) },
+        cover = { ComicCover(c, almacen, Modifier.origenTransicion().size(TamPortadaFila, TamPortadaFila * 1.4f), formaPortada(0.7f)) },
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Insignias(c, almacen, descargas, Modifier.padding(end = 4.dp))

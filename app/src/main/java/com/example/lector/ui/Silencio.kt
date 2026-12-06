@@ -62,13 +62,23 @@ private fun FondoVidrio(modifier: Modifier = Modifier) =
 fun BarraSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit, modifier: Modifier = Modifier) {
     val pestanas = remember { listOf(LectorTab.Home, LectorTab.Library, LectorTab.Updates, LectorTab.History, LectorTab.More) }
     val indice = pestanas.indexOf(selected)
+    // Como en iOS 26: mientras bajas por una lista la cápsula se recoge hasta quedarse en la pestaña activa; al subir
+    // (o al tocarla) vuelve a abrirse. La búsqueda sigue en su esfera.
+    val compacta = BarraCompacta.activa
+    val abierta by animateFloatAsState(if (compacta) 0f else 1f, spring(dampingRatio = 0.82f, stiffness = 420f), label = "barraAbierta")
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         val forma = CircleShape
-        Box(Modifier.weight(1f).height(62.dp).vidrioFlotante(forma)) {
-            // La pestaña elegida se ensancha y enseña su nombre AL LADO del icono, dentro de su cápsula de luz
-            // (antes: cinco nombres de 9 sp debajo de los iconos, apretados). El ancho fluye con un muelle.
-            Row(Modifier.fillMaxSize().padding(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                pestanas.forEach { t -> PestanaBarra(t, t == selected) { onSelect(t) } }
+        Box(Modifier.weight(1f).height(62.dp)) {
+            Box(Modifier.fillMaxHeight().anchoFraccion(62.dp) { abierta }.vidrioFlotante(forma).destelloToque()) {
+                // La pestaña elegida se ensancha y enseña su nombre AL LADO del icono, dentro de su cápsula de luz
+                // (antes: cinco nombres de 9 sp debajo de los iconos, apretados). El ancho fluye con un muelle.
+                Row(Modifier.fillMaxSize().padding(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    pestanas.forEach { t ->
+                        PestanaBarra(t, t == selected, abierta, compacta) {
+                            if (compacta) { Tacto.tic(); BarraCompacta.activa = false } else onSelect(t)
+                        }
+                    }
+                }
             }
         }
         Spacer(Modifier.width(10.dp))
@@ -76,7 +86,7 @@ fun BarraSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit, modifier: 
         val activa = selected == LectorTab.Search
         val fuente = remember { MutableInteractionSource() }
         Box(
-            Modifier.size(62.dp).respuestaFlexible(fuente, 0.88f).vidrioFlotante(CircleShape)
+            Modifier.size(62.dp).respuestaFlexible(fuente, 0.88f).vidrioFlotante(CircleShape).destelloToque()
                 .selectable(selected = activa, interactionSource = fuente, indication = null, role = Role.Tab) { Tacto.tic(); onSelect(LectorTab.Search) },
             contentAlignment = Alignment.Center,
         ) {
@@ -115,9 +125,11 @@ fun RielSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit) {
 }
 
 @Composable
-private fun RowScope.PestanaBarra(t: LectorTab, activa: Boolean, onClick: () -> Unit) {
+private fun RowScope.PestanaBarra(t: LectorTab, activa: Boolean, abierta: Float, compacta: Boolean, onClick: () -> Unit) {
     val muelle = spring<Float>(dampingRatio = 0.9f, stiffness = 500f)
-    val peso by animateFloatAsState(if (activa) 2.3f else 1f, muelle, label = "pesoPestana")
+    val pesoBase by animateFloatAsState(if (activa) 2.3f else 1f, muelle, label = "pesoPestana")
+    // Recogida: las demás pestañas se quedan sin ancho y se apagan; la activa ocupa la cápsula.
+    val peso = if (activa) pesoBase else (pesoBase * abierta).coerceAtLeast(0.0001f)
     val luz by animateFloatAsState(if (activa) 1f else 0f, spring(stiffness = 700f), label = "luzPestana")
     val tinta by animateColorAsState(if (activa) LectorColors.Text else LectorColors.Text.copy(alpha = 0.55f), spring(stiffness = 700f), label = "tintaPestana")
     val fuente = remember { MutableInteractionSource() }
@@ -126,7 +138,7 @@ private fun RowScope.PestanaBarra(t: LectorTab, activa: Boolean, onClick: () -> 
     val nombre = when (t) { LectorTab.Updates -> "Novedades"; LectorTab.Library -> "Biblioteca"; else -> t.label }
     Box(
         Modifier.weight(peso).fillMaxHeight()
-            .graphicsLayer { scaleX = escala; scaleY = escala }
+            .graphicsLayer { scaleX = escala; scaleY = escala; if (!activa) alpha = abierta }
             .clip(CircleShape)
             .drawBehind { if (luz > 0f) drawRoundRect((if (TemaActual.oscuro) Color.White else Color.Black).copy(alpha = 0.11f * luz), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)) }
             .selectable(selected = activa, interactionSource = fuente, indication = null, role = Role.Tab, onClick = { Tacto.tic(); onClick() }),
@@ -135,7 +147,7 @@ private fun RowScope.PestanaBarra(t: LectorTab, activa: Boolean, onClick: () -> 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(if (t == LectorTab.More) Icons.Rounded.Settings else if (activa) t.icon else t.iconoApagado, nombre, tint = tinta, modifier = Modifier.size(22.dp))
             androidx.compose.animation.AnimatedVisibility(
-                activa,
+                activa && !compacta,
                 enter = androidx.compose.animation.fadeIn(tween(180, delayMillis = 60)) + androidx.compose.animation.expandHorizontally(spring(dampingRatio = 0.9f, stiffness = 500f)),
                 exit = androidx.compose.animation.fadeOut(tween(90)) + androidx.compose.animation.shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 600f)),
             ) {

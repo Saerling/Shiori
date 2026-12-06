@@ -20,9 +20,12 @@ cap() { N=$((N+1)); local arch; arch=$(printf "cap-%02d-%s.png" $N "$1"); adb ex
 dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml >/dev/null 2>&1; }
 centro() { # bounds del primer nodo con ese texto/descripción (coincidencia exacta)
   grep -oE "(text|content-desc)=\"$1\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" ui.xml | head -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]'; }
-tocar() { # toca el nodo; si no está, desplaza hacia abajo hasta 6 veces
-  local b=""
-  for k in 1 2 3 4 5 6 7; do dump; b=$(centro "$1"); [ -n "$b" ] && break; adb shell input swipe 540 1700 540 900 300; sleep 1; done
+tocar() { # toca el nodo; si no está, desplaza hacia abajo hasta 6 veces. Si está sin ancho (pestaña de la barra
+  # recogida al bajar por una lista), sube primero para que la barra se vuelva a abrir.
+  local b="" c
+  for k in 1 2 3 4 5 6 7; do dump; b=$(centro "$1")
+    if [ -n "$b" ]; then c=($(echo $b | grep -oE '[0-9]+')); [ $(( c[2] - c[0] )) -gt 4 ] && break; b=""; arriba; continue; fi
+    adb shell input swipe 540 1700 540 900 300; sleep 1; done
   if [ -z "$b" ]; then echo "  no encontré «$1» (en pantalla: $(grep -oE '(text|content-desc)="[^"]+"' ui.xml | head -14 | cut -d'"' -f2 | tr '\n' '|'))" >> $R; return 1; fi
   set -- $(echo $b | grep -oE '[0-9]+'); adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); sleep 2; return 0; }
 mantener() { dump; local b=$(centro "$1"); [ -z "$b" ] && { echo "  no encontré «$1» para mantener" >> $R; return 1; }

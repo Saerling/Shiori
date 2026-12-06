@@ -284,7 +284,7 @@ fun FilaPortada(
 ) {
     FilaPortada(
         comic.titulo, if (showProgress) comic.textoPagina() else null, onClick, modifier.padding(horizontal = MargenLateral), onLongClick = onLongClick,
-        cover = { ComicCover(comic, almacen, Modifier.size(TamPortadaFila).aspectRatio(1f), formaPortada(0.8f)) },
+        cover = { ComicCover(comic, almacen, Modifier.origenTransicion().size(TamPortadaFila).aspectRatio(1f), formaPortada(0.8f)) },
         extra = if (showProgress) ({ Spacer(Modifier.height(5.dp)); ProgressLine(comic.progresoLectura(), Modifier.width(120.dp)) }) else null,
         trailing = onMoreClick?.let { { AccionFila(Icons.Rounded.PlayArrow, "Seguir leyendo", it) } },
     )
@@ -507,7 +507,7 @@ fun EsqueletoCapitulos(rows: Int = 7) = BonesCapitulos(rows)
 @Composable
 fun TarjetaPortada(comic: Comic, almacen: Almacen, modifier: Modifier = Modifier) {
     Column(modifier) {
-        ComicCover(comic, almacen, Modifier.fillMaxWidth().aspectRatio(2f / 3f).sombraPortada())
+        ComicCover(comic, almacen, Modifier.fillMaxWidth().aspectRatio(2f / 3f).origenTransicion().sombraPortada())
         Spacer(Modifier.height(7.dp))
         LText(comic.titulo, EstiloTarjeta, maxLines = 2)
     }

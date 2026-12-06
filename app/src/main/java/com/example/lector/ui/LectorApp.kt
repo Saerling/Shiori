@@ -4,6 +4,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
@@ -302,7 +303,9 @@ fun Inicio(
     val riel = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
 
     // Al cerrar cualquier página que estaba encima, relee la biblioteca (progreso, "último leído", etc.).
-    LaunchedEffect(hayCapa) { if (!hayCapa) alRecargar() }
+    LaunchedEffect(hayCapa) { if (!hayCapa) alRecargar(); BarraCompacta.activa = false }
+    // Al cambiar de pestaña la barra vuelve a abrirse.
+    LaunchedEffect(tab) { BarraCompacta.activa = false }
 
     // `ruta` se restaura tras morir el proceso, pero el manga y los capítulos abiertos viven solo en memoria:
     // sin esto se veía una ficha o un lector vacíos ("No se puede abrir el capítulo").
@@ -410,7 +413,8 @@ fun Inicio(
       Box(Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = tab, label = "tabs",
-            modifier = Modifier.padding(start = if (riel) AnchoRiel else 0.dp).graphicsLayer {
+            modifier = Modifier.padding(start = if (riel) AnchoRiel else 0.dp)
+                .nestedScroll(BarraCompacta.conexion).graphicsLayer {
                 val r = retroceso.value
                 if (r > 0f) {
                     val e = 1f - 0.08f * r
@@ -502,7 +506,16 @@ fun Inicio(
                 val vuelta = targetState.isEmpty() || (targetState == Ruta.Ajustes.name && initialState.isNotEmpty())
                 val portada = (if (vuelta) initialState else targetState).startsWith("d:")
                 if (Mov.reducido) ContentTransform(fadeIn(tween(120)), fadeOut(tween(100)))
+                else if (portada && !vuelta && OrigenToque.rect != null) {
+                    // Abierta tocando una portada: la página crece desde ella (container transform), casi sin fundido.
+                    OrigenToque.rectCapa[targetState] = OrigenToque.rect!!; OrigenToque.rect = null
+                    ContentTransform(fadeIn(tween(90)), fadeOut(tween(200)))
+                }
                 else if (portada && !vuelta) ContentTransform(fadeIn(tween(300)), fadeOut(tween(200)))
+                else if (portada && OrigenToque.rectCapa.containsKey(initialState)) ContentTransform(
+                    // Vuelve a encogerse hasta su portada; el fundido llega al final, ya pequeña.
+                    fadeIn(tween(300)), fadeOut(tween(200, delayMillis = 380)),
+                )
                 else if (portada) ContentTransform(
                     fadeIn(tween(300)),
                     scaleOut(tween(260), targetScale = 0.82f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.22f)) +
@@ -528,18 +541,33 @@ fun Inicio(
             }
         ) { clave ->
           // Gesto atrás predictivo: la página sigue al dedo (se encoge y redondea) antes de soltarla.
-          Box(Modifier.fillMaxSize().gestoAtras(clave == capa && clave.isNotEmpty())) {
+          Box(
+              Modifier.fillMaxSize()
+                  .arrastrarParaCerrar(clave == capa && clave.startsWith("d:")) { detalleId = null }
+                  .gestoAtras(clave == capa && clave.isNotEmpty())
+          ) {
             when {
                 clave.isEmpty() -> Box(Modifier.fillMaxSize())
                 clave.startsWith("d:") -> {
                     val c = comics.firstOrNull { it.id == clave.drop(2) }
                     if (c != null) {
-                        DetalleScreen(
-                            comic = c, almacen = almacen,
-                            onBack = { detalleId = null },
-                            onRead = { alAbrir(c) },
-                            onChanged = alRecargar,
-                        )
+                        // Como la ficha en línea: si se abrió tocando una portada, la página crece desde ella y vuelve a ella.
+                        val rectD = OrigenToque.rectCapa[clave]
+                        DisposableEffect(clave) { onDispose { OrigenToque.rectCapa.remove(clave) } }
+                        val pD by transition.animateFloat(
+                            transitionSpec = {
+                                if (targetState == androidx.compose.animation.EnterExitState.Visible) spring(0.88f, 150f, 0.001f)
+                                else tween(ContenedorCierreMs, easing = CierreEasing)
+                            }, label = "contenedorLocal",
+                        ) { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
+                        Box(Modifier.fillMaxSize().contenedor(rectD) { pD }.background(LectorColors.Bg)) {
+                            DetalleScreen(
+                                comic = c, almacen = almacen,
+                                onBack = { detalleId = null },
+                                onRead = { alAbrir(c) },
+                                onChanged = alRecargar,
+                            )
+                        }
                     } else {
                         Box(Modifier.fillMaxSize().background(LectorColors.Bg))
                     }
@@ -724,7 +752,6 @@ fun Inicio(
                 } }
                 // Indicador de descargas  (ui/bitchord/DownloadManagerSheet.kt): píldora a la izquierda, encima de
                 // la barra; solo mientras hay capítulos bajando o en cola. Se esconde con la barra (lector, fichas, pantallas encima).
-                com.example.lector.ui.herramientas.NavBarDownloadPill({ hojaDescargas = true })
                 if (!riel) FloatingNavBar(tab, onSelect = onTab)
             }
         }
@@ -744,13 +771,20 @@ fun Inicio(
             } else abrirDetalle(c)
         }
         IslaCopia(Modifier.align(Alignment.TopCenter))
+        // Isla de descargas: arriba, visible también con una ficha o el lector online encima (debajo de la de la copia).
+        val bajarIsla by androidx.compose.animation.core.animateDpAsState(
+            if (com.example.lector.TareaCopia.estado != null) 46.dp else 0.dp, label = "bajarIsla",
+        )
+        IslaDescargas(Modifier.align(Alignment.TopCenter).padding(top = bajarIsla), onVerTodo = { hojaDescargas = true })
         // Hoja del indicador de descargas (la píldora va acoplada encima de la barra flotante).
         if (hojaDescargas) com.example.lector.ui.herramientas.DownloadManagerSheet({ hojaDescargas = false }) { ruta = Ruta.Descargas }
         InformeCopia()
 
         // Avisos (en lugar de Toast): píldora que cae desde arriba. Si hay una copia en marcha, debajo de su píldora.
         val bajarAvisos by androidx.compose.animation.core.animateDpAsState(
-            if (com.example.lector.TareaCopia.estado != null) 46.dp else 0.dp, label = "bajarAvisos",
+            46.dp * ((if (com.example.lector.TareaCopia.estado != null) 1 else 0) +
+                (if (Aspecto.verDescargas && com.example.lector.Descargas.cola.any { it.clave !in com.example.lector.Descargas.errores }) 1 else 0)),
+            label = "bajarAvisos",
         )
         AvisosHost(Modifier.align(Alignment.TopCenter).padding(top = bajarAvisos))
     }
@@ -765,6 +799,8 @@ object OrigenToque {
     var rect: androidx.compose.ui.geometry.Rect? = null
     var punto = androidx.compose.ui.geometry.Offset.Unspecified
     var tam = androidx.compose.ui.unit.IntSize.Zero
+    /** Portada de origen de cada ficha local abierta (para crecer desde ella y volver a ella). */
+    val rectCapa = HashMap<String, androidx.compose.ui.geometry.Rect>()
     /** Punto desde el que nació cada página abierta, para encogerla hacia él al volver. */
     val porCapa = HashMap<String, androidx.compose.ui.graphics.TransformOrigin>()
     fun origen(): androidx.compose.ui.graphics.TransformOrigin =

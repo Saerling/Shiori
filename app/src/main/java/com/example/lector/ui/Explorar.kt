@@ -1379,6 +1379,7 @@ object Imagenes {
         if (disco != null) return
         val carpeta = File(ctx.applicationContext.cacheDir, "imagenes").apply { mkdirs() }
         disco = carpeta
+        ColoresPortada.iniciar(ctx)
         scope.launch { runCatching { recortarDisco(carpeta) } }
     }
 
@@ -1425,6 +1426,7 @@ object Imagenes {
     private fun guardar(url: String, img: ImageBitmap, maxLado: Int) {
         if ((pedidoDe[url] ?: 0) > maxLado && memoria.get(url) != null) return // no sustituir una grande por una pequeña
         pedidoDe[url] = maxLado; memoria.put(url, img)
+        ColoresPortada.anotar(url, img)
     }
 
     suspend fun cargar(url: String, cabeceras: Map<String, String> = emptyMap(), maxLado: Int = 512, fuenteId: Long? = null): ImageBitmap? {
@@ -1556,13 +1558,31 @@ fun ImagenRemota(
             }
         }
     }
-    // La portada nueva aparece con un fundido; la que ya estaba en caché empieza directamente en 1f.
-    val opacidad by animateFloatAsState(if (img != null) 1f else 0f, tween(300), label = "portadaFundido")
-    Box(modifier.background(LectorColors.CardHigh)) {
+    // La portada nueva entra enfocándose (desenfocada y algo más grande → nítida) sobre el hueco de su propio color;
+    // la que ya estaba en caché empieza directamente en 1f, sin parpadeo al hacer scroll.
+    val entra = remember(url) { androidx.compose.animation.core.Animatable(if (img != null) 1f else 0f) }
+    LaunchedEffect(img != null) {
+        if (img != null && entra.value < 1f) entra.animateTo(1f, tween(if (MovimientoReducido.activo) 150 else 420, easing = EnfasisEasing))
+    }
+    val suave = !MovimientoReducido.activo && !Aspecto.ahorroFx
+    val oscuro = TemaActual.oscuro
+    val hueco = remember(url, oscuro) { ColoresPortada.de(url, oscuro) } ?: LectorColors.CardHigh
+    Box(modifier.background(hueco)) {
         val i = img
         if (i != null) Image(
             bitmap = i, contentDescription = null, contentScale = escala,
-            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = opacidad },
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                val t = entra.value
+                alpha = t
+                if (suave && t < 1f) {
+                    val e = 1.05f - 0.05f * t
+                    scaleX = e; scaleY = e
+                    if (android.os.Build.VERSION.SDK_INT >= 31) {
+                        val r = (1f - t) * 14.dp.toPx()
+                        if (r > 0.5f) renderEffect = androidx.compose.ui.graphics.BlurEffect(r, r, androidx.compose.ui.graphics.TileMode.Clamp)
+                    }
+                }
+            },
         )
     }
 }

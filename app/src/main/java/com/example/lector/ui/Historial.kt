@@ -281,7 +281,7 @@ private fun FilaHistorialBase(
                 is ItemHistorial.Local -> Aspecto.factorAncho("c:" + item.comic.id)
                 is ItemHistorial.EnLinea -> Aspecto.factorAncho(item.comic?.let { "c:" + it.id }, item.comic?.portadaUrl, item.entrada.portadaUrl)
             }
-            Box(Modifier.size(TamPortadaFila * factor, TamPortadaFila).clip(formaPortada).background(Tonos.FilaAlta)) {
+            Box(Modifier.size(TamPortadaFila * factor, TamPortadaFila).origenTransicion().clip(formaPortada).background(Tonos.FilaAlta)) {
                 val portada = Modifier.fillMaxSize()
                 when (item) {
                     is ItemHistorial.Local -> ComicCover(item.comic, almacen, portada, formaPortada)

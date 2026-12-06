@@ -53,12 +53,21 @@ fun rememberPlegadoFicha(lista: LazyListState, alto: Dp): State<Float> {
 
 /** Fondo de la ficha: la portada desenfocada a sangre que se funde con el color de fondo. */
 @Composable
-fun FondoFicha(portadaSuave: @Composable (Modifier) -> Unit, alto: Dp, progreso: () -> Float, fondo: State<Color>, modifier: Modifier = Modifier) {
+fun FondoFicha(
+    portadaSuave: @Composable (Modifier) -> Unit, alto: Dp, progreso: () -> Float, fondo: State<Color>, modifier: Modifier = Modifier,
+    // 0..1+: cuánto se tira hacia abajo en lo alto de la ficha (deslizar para recargar). La cabecera se estira con el dedo.
+    estiron: () -> Float = { 0f },
+) {
     // Antes «respiraba» sin parar: redesenfocar 48 dp una imagen grande en cada fotograma es lo más caro de la app.
     // Ahora entra con un acercamiento suave una sola vez y se queda quieta (la GPU deja de trabajar).
     val resp = remember { androidx.compose.animation.core.Animatable(if (Fx.activas) 1f else 0f) }
     LaunchedEffect(Unit) { resp.animateTo(0f, androidx.compose.animation.core.tween(1400, easing = EnfasisEasing)) }
-    Box(modifier.fillMaxWidth().height(alto + 120.dp).clipToBounds().graphicsLayer { alpha = 1f - progreso() * 0.8f; translationY = -progreso() * alto.toPx() * 0.3f }) {
+    Box(modifier.fillMaxWidth().height(alto + 120.dp).clipToBounds().graphicsLayer {
+        alpha = 1f - progreso() * 0.8f; translationY = -progreso() * alto.toPx() * 0.3f
+        // Cabecera elástica: al tirar en lo alto, el fondo crece desde arriba como si se estirara.
+        val e = 1f + 0.22f * estiron().coerceIn(0f, 1.5f)
+        if (e > 1f) { transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f); scaleX = e; scaleY = e }
+    }) {
         portadaSuave(
             Modifier.matchParentSize().graphicsLayer { val r = resp.value; alpha = 0.5f + 0.15f * r; scaleX = 1.2f + 0.1f * r; scaleY = scaleX }
                 .then(if (Build.VERSION.SDK_INT >= 31) Modifier.blur(48.dp) else Modifier),
@@ -76,6 +85,9 @@ fun CabeceraFichaS(
     acento: Color,
     description: String? = null, onDescriptionLongClick: () -> Unit = {},
     onCoverClick: () -> Unit = {}, onTitleClick: () -> Unit = {}, onTitleLongClick: () -> Unit = {},
+    // Píxeles desplazados de la cabecera (paralaje: la portada va más lenta que el texto, como si estuviera más lejos).
+    desplazado: () -> Float = { 0f },
+    estiron: () -> Float = { 0f },
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val alto = altoPortadaFicha()
@@ -83,7 +95,17 @@ fun CabeceraFichaS(
     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val forma = SuaveShape(12.dp)
         portada(
-            Modifier.entradaDesenfocada { cas(0) }.graphicsLayer { val v = cas(0); translationY = (1f - v) * 30.dp.toPx(); scaleX = 0.88f + 0.12f * v; scaleY = scaleX }
+            Modifier.entradaDesenfocada { cas(0) }.graphicsLayer {
+                val v = cas(0)
+                val d = desplazado().coerceAtLeast(0f)
+                // Paralaje: baja más despacio que el texto y a la vez se encoge desde arriba, así su borde de abajo nunca
+                // pisa el título; se va apagando al pasar bajo la barra.
+                translationY = (1f - v) * 30.dp.toPx() + d * 0.2f
+                scaleX = (0.88f + 0.12f * v) * (1f - (d / 2500f).coerceAtMost(0.15f)) * (1f + 0.06f * estiron().coerceIn(0f, 1.5f))
+                scaleY = scaleX
+                if (d > 0f) alpha = 1f - (d / 900f).coerceIn(0f, 0.9f)
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+            }
                 .height(alto - 40.dp).aspectRatio(2f / 3f)
                 .shadow(24.dp, forma, clip = false, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.6f))
                 .clip(forma).border(0.6.dp, Color.White.copy(alpha = 0.1f), forma).clickable(onClick = onCoverClick),

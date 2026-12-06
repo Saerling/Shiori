@@ -3,7 +3,7 @@ name: Probar Silencio
 on:
   workflow_dispatch:
   push:
-    branches: ['claude/silencio']
+    branches: ['main', 'claude/silencio']
 
 jobs:
   probar:
