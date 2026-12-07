@@ -88,6 +88,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.core:core-ktx:1.13.1")
+    // WebView: quitar la cabecera X-Requested-With (Cloudflare y los captchas la usan para detectar apps)
+    implementation("androidx.webkit:webkit:1.12.1")
     // Trabajos en segundo plano: buscar capítulos nuevos, descargas, revisar extensiones y copias automáticas.
     implementation("androidx.work:work-runtime-ktx:2.9.1")
 

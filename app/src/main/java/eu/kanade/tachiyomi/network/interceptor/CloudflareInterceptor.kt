@@ -60,7 +60,7 @@ class CloudflareInterceptor(
         // Because OkHttp's enqueue only handles IOExceptions, wrap the exception so that
         // we don't crash the entire app
         catch (e: CloudflareBypassException) {
-            throw IOException("No se pudo pasar la protección de Cloudflare. Abre el sitio en el navegador e inténtalo de nuevo.", e)
+            throw IOException("Este sitio pide pasar la verificación de Cloudflare. Ábrelo en el WebView (menú ⋮ → WebView), resuelve el captcha y vuelve.", e)
         } catch (e: Exception) {
             throw IOException(e)
         }

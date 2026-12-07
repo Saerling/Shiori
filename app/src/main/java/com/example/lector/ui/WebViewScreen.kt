@@ -1,5 +1,8 @@
 package com.example.lector.ui
 
+import eu.kanade.tachiyomi.util.system.quitarRequestedWith
+import androidx.compose.material.icons.rounded.Check
+
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -38,8 +41,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import eu.kanade.tachiyomi.network.NetworkHelper
 
-private const val UA_ESCRITORIO =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
+/** Versión de escritorio del agente con la MISMA versión de Chrome (si no, los captchas ven la incoherencia). */
+private fun aEscritorio(ua: String): String =
+    ua.replace(Regex("""\(Linux; Android[^)]*\)"""), "(X11; Linux x86_64)").replace(" Mobile Safari/", " Safari/")
 
 /**
  * WebView dentro de la app (como el de Komikku, con más controles): sirve para ver el sitio de la fuente
@@ -84,8 +88,12 @@ fun WebViewScreen(url: String, tituloInicial: String, cabeceras: Map<String, Str
     }
     // Como Komikku: si la web pedía la verificación de Cloudflare y ya dio la cookie, se avisa para volver.
     var habiaReto by remember { mutableStateOf(false) }
+    var superado by remember { mutableStateOf(false) }
+    // Cookie de paso que había al abrir: si cambia, el reto se resolvió (aunque el título no lo dijera).
+    val cfInicial = remember { cfClearance(url) }
+    // El agente de la fuente o, si no da ninguno, el de la app (el del WebView real: coincide con sus Client Hints).
     val agente = remember(cabeceras) {
-        cabeceras.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value ?: NetworkHelper.DEFAULT_USER_AGENT
+        cabeceras.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value ?: NetworkHelper.agente(ctx)
     }
     val extra = remember(cabeceras) { cabeceras.filterKeys { !it.equals("User-Agent", ignoreCase = true) } }
     val host = remember(actual) { runCatching { Uri.parse(actual).host?.removePrefix("www.") }.getOrNull() ?: actual }
@@ -120,7 +128,7 @@ fun WebViewScreen(url: String, tituloInicial: String, cabeceras: Map<String, Str
                     op("Abrir en el navegador") { abrirFuera(ctx, actual) }
                     op(if (escritorio) "Versión para móvil" else "Versión de escritorio") {
                         escritorio = !escritorio
-                        web?.settings?.userAgentString = if (escritorio) UA_ESCRITORIO else agente
+                        web?.settings?.userAgentString = if (escritorio) aEscritorio(agente) else agente
                         web?.reload()
                     }
                     op("Borrar las cookies de este sitio") {
@@ -148,12 +156,20 @@ fun WebViewScreen(url: String, tituloInicial: String, cabeceras: Map<String, Str
                             useWideViewPort = true
                             builtInZoomControls = true
                             displayZoomControls = false
+                            // window.open (algunos captchas) se abre en esta misma vista
                             setSupportMultipleWindows(false)
+                            javaScriptCanOpenWindowsAutomatically = true
+                            // el captcha de audio necesita poder sonar sin otro toque
+                            mediaPlaybackRequiresUserGesture = false
                             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                             userAgentString = agente
                         }
                         CookieManager.getInstance().setAcceptCookie(true)
+                        // Turnstile y reCAPTCHA viven en iframes de otro dominio: necesitan cookies de terceros.
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                        // Sin la cabecera X-Requested-With (delata que es una app y Cloudflare endurece el reto).
+                        quitarRequestedWith()
+                        isFocusable = true; isFocusableInTouchMode = true
                         setDownloadListener { u, _, _, _, _ -> abrirFuera(ctx, u) }
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
@@ -168,11 +184,25 @@ fun WebViewScreen(url: String, tituloInicial: String, cabeceras: Map<String, Str
                             override fun onPageFinished(v: WebView, u: String) {
                                 actual = u; cargandoPagina = false; refrescarNav(v); CookieManager.getInstance().flush()
                                 val t = v.title.orEmpty()
-                                if (t.contains("Just a moment", true) || t.contains("Un momento", true) || t.contains("Attention Required", true)) habiaReto = true
-                                else if (habiaReto && CookieManager.getInstance().getCookie(u).orEmpty().contains("cf_clearance")) {
-                                    habiaReto = false
-                                    Avisos.mostrar("Verificación superada: ya puedes volver")
+                                val esReto = t.contains("Just a moment", true) || t.contains("Un momento", true) ||
+                                    t.contains("Attention Required", true) || t.contains("Verify you are human", true) ||
+                                    t.contains("Verifica que eres", true) || u.contains("__cf_chl") || u.contains("/cdn-cgi/challenge-platform")
+                                if (esReto) { habiaReto = true; superado = false }
+                                else {
+                                    val cf = cfClearance(u)
+                                    if ((habiaReto && cf != null) || (cf != null && cf != cfInicial)) {
+                                        if (!superado) Tacto.confirmar()
+                                        habiaReto = false; superado = true
+                                    }
                                 }
+                            }
+                            // Si el proceso de la página se cae (poca memoria), se avisa en vez de cerrar la app entera.
+                            override fun onRenderProcessGone(v: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean {
+                                if (web === v) web = null
+                                (v.parent as? android.view.ViewGroup)?.removeView(v)
+                                runCatching { v.destroy() }
+                                error = "La página se cerró por falta de memoria"
+                                return true
                             }
                             override fun doUpdateVisitedHistory(v: WebView, u: String, recarga: Boolean) { actual = u; refrescarNav(v) }
                             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
@@ -188,6 +218,21 @@ fun WebViewScreen(url: String, tituloInicial: String, cabeceras: Map<String, Str
                     }
                 },
             )
+            androidx.compose.animation.AnimatedVisibility(
+                superado && error == null, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it },
+                exit = androidx.compose.animation.fadeOut(),
+            ) {
+                Row(
+                    Modifier.clip(CircleShape).background(LectorColors.Text).pressable { CookieManager.getInstance().flush(); alVolver() }
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Check, null, tint = LectorColors.Bg, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    LText("Verificación superada · Volver", LectorType.Body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = LectorColors.Bg)
+                }
+            }
             error?.let { msg ->
                 Column(
                     Modifier.fillMaxSize().background(LectorColors.Bg).padding(32.dp),
@@ -198,7 +243,7 @@ fun WebViewScreen(url: String, tituloInicial: String, cabeceras: Map<String, Str
                     Spacer(Modifier.height(8.dp))
                     LText(msg, LectorType.Label, color = LectorColors.Muted)
                     Spacer(Modifier.height(20.dp))
-                    BotonWeb(Icons.Rounded.Refresh, "Reintentar") { error = null; web?.reload() }
+                    BotonWeb(Icons.Rounded.Refresh, "Reintentar") { error = null; if (web == null) alVolver() else web?.reload() }
                 }
             }
         }
@@ -235,6 +280,11 @@ private fun abrirFuera(ctx: Context, u: String) {
         ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.onFailure { Avisos.mostrar("No hay ninguna app para abrir esto") }
 }
+
+/** Valor de la cookie cf_clearance del sitio (o null). */
+private fun cfClearance(url: String): String? =
+    runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull().orEmpty().split(';')
+        .map { it.trim() }.firstOrNull { it.startsWith("cf_clearance=") }
 
 /** Borra las cookies del sitio y de sus dominios padre (p. ej. www.web.com y .web.com). */
 private fun borrarCookies(url: String) {

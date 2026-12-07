@@ -46,7 +46,20 @@ fun WebView.setDefaultSettings() {
         builtInZoomControls = true
         displayZoomControls = false
     }
-    CookieManager.getInstance().acceptThirdPartyCookies(this)
+    // Antes era acceptThirdPartyCookies(this), que solo LEE el valor: el reto de Cloudflare (iframe de
+    // challenges.cloudflare.com) se quedaba sin sus cookies y no se resolvía.
+    CookieManager.getInstance().setAcceptCookie(true)
+    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+    quitarRequestedWith()
+}
+
+/** Quita la cabecera X-Requested-With (nombre del paquete): Cloudflare y los captchas la usan para delatar una app. */
+fun WebView.quitarRequestedWith() {
+    runCatching {
+        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            androidx.webkit.WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
+        }
+    }
 }
 
 private fun WebView.getWebViewMajorVersion(): Int {

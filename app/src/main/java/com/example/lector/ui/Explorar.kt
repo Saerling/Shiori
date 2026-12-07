@@ -1371,6 +1371,7 @@ object Imagenes {
     private val enVuelo = HashMap<String, Deferred<ImageBitmap?>>()
     private val limite = Semaphore(6)
     @Volatile private var disco: File? = null
+    @Volatile private var appCtx: android.content.Context? = null
 
     private const val MAX_DISCO = 120L * 1024 * 1024
 
@@ -1379,6 +1380,7 @@ object Imagenes {
         if (disco != null) return
         val carpeta = File(ctx.applicationContext.cacheDir, "imagenes").apply { mkdirs() }
         disco = carpeta
+        appCtx = ctx.applicationContext
         ColoresPortada.iniciar(ctx)
         scope.launch { runCatching { recortarDisco(carpeta) } }
     }
@@ -1465,7 +1467,7 @@ object Imagenes {
             try {
                 c.connectTimeout = 15_000
                 c.readTimeout = 30_000
-                c.setRequestProperty("User-Agent", eu.kanade.tachiyomi.network.NetworkHelper.DEFAULT_USER_AGENT)
+                c.setRequestProperty("User-Agent", appCtx?.let { eu.kanade.tachiyomi.network.NetworkHelper.agente(it) } ?: eu.kanade.tachiyomi.network.NetworkHelper.DEFAULT_USER_AGENT)
                 cabeceras.forEach { (k, v) -> c.setRequestProperty(k, v) }
                 if (c.responseCode !in 200..299) null else c.inputStream.use { it.readBytes() }
             } finally {
