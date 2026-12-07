@@ -91,7 +91,7 @@ dependencies {
     // WebView: quitar la cabecera X-Requested-With (Cloudflare y los captchas la usan para detectar apps)
     implementation("androidx.webkit:webkit:1.12.1")
     // Trabajos en segundo plano: buscar capítulos nuevos, descargas, revisar extensiones y copias automáticas.
-    implementation("androidx.work:work-runtime-ktx:2.9.1")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
 
     // --- Motor de fuentes (paso 4): source-api de Komikku/Mihon ---
     // Mismas versiones que Komikku: las extensiones se compilan contra ellas y llaman a sus métodos por nombre
