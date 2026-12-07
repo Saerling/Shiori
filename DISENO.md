@@ -23,7 +23,8 @@ Metadatos en monoespaciada y en mayúsculas. Nada de ondas de Material: pulsar e
 - `destelloToque()`: el vidrio se ilumina bajo el dedo y da un destello al soltar (solo dibuja, no recompone).
 - `ColoresPortada`: el color medio de cada portada se recuerda entre sesiones; el hueco sale de ese color y la imagen entra
   enfocándose (`ImagenRemota`).
-- `IslaDescargas`: píldora negra arriba con el capítulo y su anillo; se despliega al tocarla y se cierra con un ✓.
+- Sin islas: las descargas van en la píldora sobre la barra y la copia de seguridad en su notificación.
+- Indicadores de carga: los puntos en órbita (`ui/orbes`, thinking orbs de Jakub Antalik, modo «orbits»).
 - `arrastrarParaCerrar()`: la ficha local se cierra arrastrándola hacia abajo; decide por distancia o velocidad.
 - La ficha local también crece desde su portada (`OrigenToque.rectCapa`), y todas las portadas de Biblioteca, Inicio,
   Historial y Novedades son origen de la ficha (`origenTransicion()`).

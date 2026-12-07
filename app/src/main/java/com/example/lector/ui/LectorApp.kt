@@ -756,6 +756,9 @@ fun Inicio(
                 } }
                 // Indicador de descargas  (ui/bitchord/DownloadManagerSheet.kt): píldora a la izquierda, encima de
                 // la barra; solo mientras hay capítulos bajando o en cola. Se esconde con la barra (lector, fichas, pantallas encima).
+                // Indicador de descargas: píldora encima de la barra, solo mientras hay capítulos bajando o en cola.
+                // Se esconde con la barra (lector, fichas, pantallas encima).
+                com.example.lector.ui.herramientas.NavBarDownloadPill({ hojaDescargas = true })
                 if (!riel) FloatingNavBar(tab, onSelect = onTab)
             }
         }
@@ -774,29 +777,12 @@ fun Inicio(
                 fuenteId = c.fuenteId; mangaSel = MangaFuente(c.urlManga.orEmpty(), c.titulo, c.portadaUrl); reanudar = null
             } else abrirDetalle(c)
         }
-        IslaCopia(Modifier.align(Alignment.TopCenter))
-        // Isla de descargas: arriba, visible también con una ficha o el lector online encima (debajo de la de la copia).
-        val bajarIsla by androidx.compose.animation.core.animateDpAsState(
-            if (com.example.lector.TareaCopia.estado != null) 46.dp else 0.dp, label = "bajarIsla",
-        )
-        IslaDescargas(
-            Modifier.align(Alignment.TopCenter).padding(top = bajarIsla),
-            oculta = ruta == Ruta.LeerOnline, encima = hayCapa, onVerTodo = { hojaDescargas = true },
-        )
         // Hoja del indicador de descargas (la píldora va acoplada encima de la barra flotante).
         if (hojaDescargas) com.example.lector.ui.herramientas.DownloadManagerSheet({ hojaDescargas = false }) { ruta = Ruta.Descargas }
         InformeCopia()
 
-        // Avisos (en lugar de Toast): píldora que cae desde arriba. Si hay una copia en marcha, debajo de su píldora.
-        val islas by remember { derivedStateOf {
-            (if (com.example.lector.TareaCopia.estado != null) 1 else 0) +
-                (if (Aspecto.verDescargas && com.example.lector.Descargas.cola.any { it.clave !in com.example.lector.Descargas.errores }) 1 else 0)
-        } }
-        val bajarAvisos by androidx.compose.animation.core.animateDpAsState(
-            46.dp * islas,
-            label = "bajarAvisos",
-        )
-        AvisosHost(Modifier.align(Alignment.TopCenter).padding(top = bajarAvisos))
+        // Avisos (en lugar de Toast): píldora que cae desde arriba.
+        AvisosHost(Modifier.align(Alignment.TopCenter))
     }
 }
 

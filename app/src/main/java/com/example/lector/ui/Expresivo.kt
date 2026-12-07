@@ -190,8 +190,8 @@ fun GrupoBotones(opciones: List<String>, elegida: Int, onElegir: (Int) -> Unit, 
 }
 
 /**
- * Indicador de «tirar para recargar»: un orbe que crece y aparece según tiras y se queda girando mientras recarga.
- * Con los orbes apagados, el de Material.
+ * Indicador de «tirar para recargar»: los puntos en órbita (los del icono de Shiori) crecen y aparecen según tiras y
+ * se quedan girando mientras recarga.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -199,39 +199,30 @@ fun IndicadorTirar(
     estado: androidx.compose.material3.pulltorefresh.PullToRefreshState, recargando: Boolean, modifier: Modifier = Modifier,
     @Suppress("UNUSED_PARAMETER") tarea: Any? = null,
 ) {
-        androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(state = estado, isRefreshing = recargando, modifier = modifier)
+    val f = if (recargando) 1f else estado.distanceFraction.coerceIn(0f, 1f)
+    if (f <= 0f) return
+    Box(
+        modifier.padding(top = 14.dp).graphicsLayer { alpha = f; scaleX = 0.6f + 0.4f * f; scaleY = 0.6f + 0.4f * f; translationY = (f - 1f) * 40f }
+            .size(48.dp).clip(CircleShape).background(LectorColors.Card),
+        Alignment.Center,
+    ) { IndicadorCarga(Modifier.size(38.dp)) }
 }
 
 /**
- * Indicador de carga al estilo de iOS: doce radios redondeados que se van apagando en círculo (giro a saltos de
- * 1/12 de vuelta cada ~83 ms). Con «Quitar animaciones» se queda quieto.
+ * Indicador de carga: los puntos en órbita (thinking orbs de Jakub Antalik, modo «orbits», el mismo dibujo del icono).
+ * Solo repinta el lienzo; con «Quitar animaciones» se queda quieto.
  */
 @Composable
 fun IndicadorCarga(
     modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, @Suppress("UNUSED_PARAMETER") strokeWidth: Dp = 0.dp,
     @Suppress("UNUSED_PARAMETER") estado: Any? = null,
 ) {
-    val t = rememberInfiniteTransition(label = "carga")
-    val giro by t.animateFloat(0f, 12f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "giro")
-    val quieto = Mov.reducido
-    Canvas(modifier.size(28.dp)) {
-        val paso = if (quieto) 0 else giro.toInt() % 12
-        val r = size.minDimension / 2f
-        val c = Offset(size.width / 2, size.height / 2)
-        val grosor = r * 0.2f
-        for (k in 0 until 12) {
-            // El radio más reciente es el más opaco; los de detrás se apagan hasta el 20 %.
-            val edad = (paso - k + 12) % 12
-            val a = (1f - edad / 12f).coerceAtLeast(0.2f)
-            val ang = (k / 12f) * 2f * PI.toFloat() - PI.toFloat() / 2f
-            val dx = cos(ang); val dy = sin(ang)
-            drawLine(
-                color.copy(alpha = color.alpha * a),
-                Offset(c.x + dx * r * 0.45f, c.y + dy * r * 0.45f), Offset(c.x + dx * (r - grosor / 2), c.y + dy * (r - grosor / 2)),
-                strokeWidth = grosor, cap = androidx.compose.ui.graphics.StrokeCap.Round,
-            )
-        }
-    }
+    com.example.lector.ui.orbes.OrbePensante(
+        com.example.lector.ui.orbes.EstadoOrbe.WORKING, modifier.size(28.dp),
+        // Sobre una capa oscura (color blanco) o con el tema oscuro, la tinta se invierte: los puntos cercanos brillan.
+        oscuro = color == Color.White || TemaActual.oscuro,
+        quieto = Mov.reducido,
+    )
 }
 
 /**

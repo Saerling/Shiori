@@ -11,3 +11,5 @@ Shiori se distribuye bajo la licencia **GNU GPL v3.0** (ver `LICENSE`).
   (`ui/herramientas/HeldContextMenu.kt`).
 - **Komikku** / **Mihon** / **Tachiyomi** — Apache License 2.0. Source-api, red y formato de copias de seguridad.
 - **Inter** — © The Inter Project Authors, SIL Open Font License 1.1.
+
+- **thinking-orbs** de Jakub Antalik (MIT): los puntos en órbita de los indicadores de carga (`ui/orbes`).
