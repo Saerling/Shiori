@@ -52,20 +52,20 @@ class OrigenFuente(
     private val cap: CapituloFuente,
     private val urlManga: String = "",
 ) : OrigenPaginas {
-    override val id: String = "s:${fuente.id}|$urlManga|${cap.url}"
+    override val id: String = "s:${fuente.id}|$urlManga|${cap.url}" + (cap.memo?.let { "|" + it.hashCode() } ?: "")
 
     private fun local(): File? = almacen?.archivoDescarga(fuente.id, urlManga, cap.url)?.takeIf { it.exists() && it.length() > 0 }
 
     override suspend fun total(): Int {
         local()?.let { f -> runCatching { OrigenArchivo(f).total() }.getOrNull()?.takeIf { it > 0 }?.let { return it } }
-        return motor.cantidadPaginas(fuente, cap)
+        return motor.cantidadPaginas(fuente, cap, urlManga)
     }
 
     override suspend fun bytes(indice: Int): ByteArray {
         local()?.let { f -> runCatching { OrigenArchivo(f).bytes(indice) }.getOrNull()?.let { return it } }
         // Lo ya descargado se guarda en disco: volver a una página no la vuelve a pedir a la red.
         CacheBytes.leer(id, indice)?.let { return it }
-        return motor.imagenPagina(fuente, cap, indice).also { CacheBytes.guardar(id, indice, it) }
+        return motor.imagenPagina(fuente, cap, indice, urlManga).also { CacheBytes.guardar(id, indice, it) }
     }
 
     /** ¿Hay que traer las páginas de la red? (no si está descargado). */

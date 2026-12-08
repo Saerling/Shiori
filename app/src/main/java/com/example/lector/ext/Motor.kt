@@ -58,15 +58,20 @@ interface MotorFuentes {
     /** Datos del manga + lista de capítulos. */
     suspend fun ficha(fuente: FuenteUI, manga: MangaFuente): FichaManga
 
-    /** Cuántas páginas tiene un capítulo (también las deja listas para pedirlas con [imagenPagina]). */
-    suspend fun cantidadPaginas(fuente: FuenteUI, capitulo: CapituloFuente): Int
+    /**
+     * Cuántas páginas tiene un capítulo (también las deja listas para pedirlas con [imagenPagina]).
+     * [urlManga]: el manga al que pertenece; hay webs cuyos capítulos tienen la misma dirección en mangas distintos
+     * (el manga va en el memo), y sin él la lista de páginas guardada de un manga se colaba en otro.
+     */
+    suspend fun cantidadPaginas(fuente: FuenteUI, capitulo: CapituloFuente, urlManga: String = ""): Int
 
     /** Bytes de la imagen de una página, pedidos con el cliente de la propia fuente. */
-    suspend fun imagenPagina(fuente: FuenteUI, capitulo: CapituloFuente, indice: Int): ByteArray
+    suspend fun imagenPagina(fuente: FuenteUI, capitulo: CapituloFuente, indice: Int, urlManga: String = ""): ByteArray
 
     /** Descarga todas las páginas del capítulo y las empaqueta como .cbz en [destino]. */
     suspend fun descargarCbz(
-        fuente: FuenteUI, capitulo: CapituloFuente, destino: java.io.File, progreso: (hechas: Int, total: Int) -> Unit,
+        fuente: FuenteUI, capitulo: CapituloFuente, destino: java.io.File, urlManga: String = "",
+        progreso: (hechas: Int, total: Int) -> Unit,
     )
 
     /** Dirección web de un manga en el sitio de la fuente (null si no se sabe). */

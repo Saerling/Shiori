@@ -1337,8 +1337,9 @@ fun LeerOnlineScreen(
         }
     }
     val enOrden = remember(capsLeer) { capsLeer.asReversed() }
-    val caps = remember(enOrden, f.id) {
-        enOrden.map { c -> CapVisor("${f.id}|${manga?.url}|${c.url}", nombreCapitulo(c), OrigenFuente(alm, motor, f, c, manga?.url.orEmpty())) }
+    // Con el manga en la clave: dos mangas con listas de capítulos iguales (misma dirección por capítulo) no comparten visor.
+    val caps = remember(enOrden, f.id, manga?.url) {
+        enOrden.map { c -> CapVisor("${f.id}|${manga?.url}|${c.url}" + (c.memo?.let { "|" + it.hashCode() } ?: ""), nombreCapitulo(c), OrigenFuente(alm, motor, f, c, manga?.url.orEmpty())) }
     }
     val inicio = (capsLeer.lastIndex - indiceLeer).coerceIn(0, caps.lastIndex)
     val comic = remember(manga, alm.version) { manga?.let { alm.comicEnLinea(f.id, it.url) } }

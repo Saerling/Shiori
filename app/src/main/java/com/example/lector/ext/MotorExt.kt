@@ -185,21 +185,23 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
         }
     }
 
-    private suspend fun paginasDe(fuente: FuenteUI, capitulo: CapituloFuente): List<Page> {
-        val clave = "${fuente.id}|${capitulo.url}"
+    private suspend fun paginasDe(fuente: FuenteUI, capitulo: CapituloFuente, urlManga: String = ""): List<Page> {
+        // La clave lleva el manga y el memo: con solo «fuente|url del capítulo», dos mangas cuyos capítulos comparten
+        // dirección (p. ej. «?cap=12», con el manga en el memo) recibían las páginas del primero que se abrió.
+        val clave = "${fuente.id}|$urlManga|${capitulo.url}|${capitulo.memo.orEmpty()}"
         synchronized(paginasCache) { paginasCache[clave] }?.let { return it }
         val lista = fuenteReal(fuente).getPageList(sCapitulo(capitulo))
         synchronized(paginasCache) { paginasCache[clave] = lista }
         return lista
     }
 
-    override suspend fun cantidadPaginas(fuente: FuenteUI, capitulo: CapituloFuente): Int =
-        withContext(Dispatchers.IO) { paginasDe(fuente, capitulo).size }
+    override suspend fun cantidadPaginas(fuente: FuenteUI, capitulo: CapituloFuente, urlManga: String): Int =
+        withContext(Dispatchers.IO) { paginasDe(fuente, capitulo, urlManga).size }
 
-    override suspend fun imagenPagina(fuente: FuenteUI, capitulo: CapituloFuente, indice: Int): ByteArray =
+    override suspend fun imagenPagina(fuente: FuenteUI, capitulo: CapituloFuente, indice: Int, urlManga: String): ByteArray =
         withContext(Dispatchers.IO) {
             val src = fuenteReal(fuente) as? HttpSource ?: error("${fuente.nombre} no es una fuente web")
-            val pagina = conReintentos { paginasDe(fuente, capitulo) }.getOrNull(indice) ?: error("Página $indice fuera de rango")
+            val pagina = conReintentos { paginasDe(fuente, capitulo, urlManga) }.getOrNull(indice) ?: error("Página $indice fuera de rango")
             // Como mucho 2 peticiones a la vez a la misma web (descargas + lectura): así no salta el «429».
             semaforo(fuente.id).withPermit {
                 conReintentos {
@@ -249,13 +251,14 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
      * reintenta 3 veces (2, 4 y 8 s), y más si la web responde «429». Al final se empaqueta el .cbz.
      */
     override suspend fun descargarCbz(
-        fuente: FuenteUI, capitulo: CapituloFuente, destino: File, progreso: (Int, Int) -> Unit,
+        fuente: FuenteUI, capitulo: CapituloFuente, destino: File, urlManga: String, progreso: (Int, Int) -> Unit,
     ): Unit = withContext(Dispatchers.IO) {
-        val total = conReintentos { paginasDe(fuente, capitulo) }.size
+        val total = conReintentos { paginasDe(fuente, capitulo, urlManga) }.size
         require(total > 0) { "El capítulo no tiene páginas" }
         val partes = File(destino.parentFile, destino.name + ".partes").apply { mkdirs() }
         fun hecha(n: Int) = partes.listFiles()?.any { it.name.startsWith("%04d.".format(n + 1)) && !it.name.endsWith(".tmp") } == true
-        val idCap = "s:${fuente.id}|${capitulo.url}"
+        // Mismo id que el visor (OrigenFuente): así se aprovechan las páginas ya leídas, y nunca las de otro manga.
+        val idCap = "s:${fuente.id}|$urlManga|${capitulo.url}" + (capitulo.memo?.let { "|" + it.hashCode() } ?: "")
         val hechas = java.util.concurrent.atomic.AtomicInteger((0 until total).count { hecha(it) })
         val fallos = java.util.concurrent.atomic.AtomicInteger(0)
         var ultimoError: String? = null
@@ -267,7 +270,7 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
                 launch {
                     cupo.withPermit {
                         val r = runCatching {
-                            com.example.lector.ui.CacheBytes.leer(idCap, n) ?: reintentar3 { imagenPagina(fuente, capitulo, n) }
+                            com.example.lector.ui.CacheBytes.leer(idCap, n) ?: reintentar3 { imagenPagina(fuente, capitulo, n, urlManga) }
                         }
                         val bytes = r.getOrNull()
                         if (bytes == null) {

@@ -225,7 +225,7 @@ object Descargas {
                         val tmp = File(ctx.cacheDir, "cap_${System.nanoTime()}.cbz")
                         try {
                             val f = ext.fuentes.firstOrNull { it.id == t.fuenteId } ?: error("La fuente ya no está disponible")
-                            motor.descargarCbz(f, t.capitulo(), tmp) { h, tot -> if (tot > 0) progreso[t.clave] = h.toFloat() / tot }
+                            motor.descargarCbz(f, t.capitulo(), tmp, t.mangaUrl) { h, tot -> if (tot > 0) progreso[t.clave] = h.toFloat() / tot }
                             alm.guardarDescarga(tmp, t.fuenteId, t.capUrl, t.mangaUrl)
                             cola.removeAll { it.clave == t.clave }
                             guardar(ctx)
