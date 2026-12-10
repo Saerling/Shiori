@@ -315,7 +315,7 @@ fun FichaMangaScreen(
             val urlPortada = fi?.detalle?.portadaUrl ?: manga.portadaUrl
             val portada = withContext(Dispatchers.IO) {
                 urlPortada?.let {
-                    runCatching { Imagenes.cargar(it, motor.cabeceras(f), 400) }.getOrNull()?.asAndroidBitmap()
+                    runCatching { Imagenes.cargar(it, motor.cabeceras(f), 400, f.id) }.getOrNull()?.asAndroidBitmap()
                 }
             }
             val leidos = fi?.capitulos?.count { ext.esLeido(f.id, manga.url, it.url) } ?: 0
