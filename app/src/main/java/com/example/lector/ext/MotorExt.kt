@@ -383,8 +383,30 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
         val f = ext.fuentes.firstOrNull { it.id == fuenteId } ?: return@withContext null
         val src = runCatching { fuenteReal(f) as? HttpSource }.getOrNull() ?: return@withContext null
         val absoluta = if (url.startsWith("http")) url else src.baseUrl.trimEnd('/') + "/" + url.trimStart('/')
-        val pedido = okhttp3.Request.Builder().url(absoluta).headers(src.headers).build()
-        src.client.newCall(pedido).execute().use { r -> if (r.isSuccessful) r.body.bytes() else null }
+        val pedido = okhttp3.Request.Builder().url(absoluta).headers(src.headers)
+            .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8").apply {
+                if (src.headers["Referer"].isNullOrBlank()) header("Referer", src.baseUrl.trimEnd('/') + "/")
+            }.build()
+        // 1) Cliente general (mismas cookies, sin el freno de la extensión). Muchas extensiones limitan a «1 petición
+        //    cada 2 s» (p. ej. Ikigai): las portadas iban en esa cola, salían grises y además frenaban la ficha.
+        // 2) Si no da una imagen de verdad, el cliente de la extensión (por si sus interceptores hacen falta).
+        // 3) Si tampoco, el WebView (ver [ExtractorWeb.imagen]): portadas tras Cloudflare o que exigen JS/cookies.
+        val general = clienteGeneral()?.let { cli ->
+            runCatching { cli.newCall(pedido).execute().use { r -> if (r.isSuccessful) r.body.bytes() else null } }.getOrNull()
+        }
+        if (general != null && esImagen(general)) return@withContext general
+        val propio = runCatching { src.client.newCall(pedido).execute().use { r -> if (r.isSuccessful) r.body.bytes() else null } }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+        if (propio != null && esImagen(propio)) return@withContext propio
+        ExtractorWeb.imagen(ctx, absoluta, src.baseUrl)?.takeIf { esImagen(it) }
+    }
+
+    /** ¿Son bytes de imagen que Android sabe pintar (JPEG, PNG, GIF, WebP, AVIF/HEIF)? Una página HTML de error o de Cloudflare no lo es. */
+    private fun esImagen(b: ByteArray): Boolean {
+        if (b.size < 12) return false
+        fun en(i: Int, t: String) = t.indices.all { b[i + it] == t[it].code.toByte() }
+        return (b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte()) || en(1, "PNG") || en(0, "GIF8") ||
+            (en(0, "RIFF") && en(8, "WEBP")) || en(4, "ftyp")
     }
 
     override suspend fun relacionados(fuente: FuenteUI, manga: MangaFuente): List<MangaFuente> = withContext(Dispatchers.IO) {

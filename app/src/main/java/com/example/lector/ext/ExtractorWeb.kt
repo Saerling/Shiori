@@ -10,6 +10,7 @@ import android.webkit.WebViewClient
 import eu.kanade.tachiyomi.util.system.WebViewUtil
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import kotlin.coroutines.resume
@@ -140,4 +141,74 @@ internal object ExtractorWeb {
         val mejor = grupos.values.maxByOrNull { it.size } ?: return Resultado(emptyList(), urlFinal)
         return Resultado(if (mejor.size >= 2) mejor else emptyList(), urlFinal)
     }
+
+    // ---- Portadas ----
+
+    // Un solo WebView a la vez, y si una web falla no se reintenta con ella durante 10 min (no gastar batería).
+    private val turno = kotlinx.coroutines.sync.Mutex()
+    private val fallidas = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /**
+     * Último recurso para una imagen suelta (portadas): se abre la propia imagen en un WebView invisible con el
+     * Referer de la web, así se pasan Cloudflare y las protecciones con cookies/JS; ya cargada, se copia a un canvas
+     * (la imagen es el documento, así que no queda «contaminado») y se devuelven sus bytes en PNG.
+     */
+    @SuppressLint("SetJavaScriptEnabled")
+    suspend fun imagen(ctx: Context, url: String, referer: String): ByteArray? {
+        val host = runCatching { android.net.Uri.parse(url).host }.getOrNull() ?: return null
+        if ((fallidas[host] ?: 0L) > System.currentTimeMillis()) return null
+        if (!WebViewUtil.supportsWebView(ctx)) return null
+        return turno.withLock {
+            // Otra portada de la misma web pudo fallar mientras esta esperaba turno.
+            if ((fallidas[host] ?: 0L) > System.currentTimeMillis()) return@withLock null
+            withTimeoutOrNull(20_000) { cargarImagen(ctx, url, referer) }
+                .also { if (it == null) fallidas[host] = System.currentTimeMillis() + 10 * 60_000 }
+        }
+    }
+
+    private const val JS_IMAGEN = """
+(function(){
+  var i=document.images&&document.images[0];
+  if(!i||!i.complete||!i.naturalWidth)return '';
+  try{var c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;
+  c.getContext('2d').drawImage(i,0,0);return c.toDataURL('image/png');}catch(e){return '';}
+})()
+"""
+
+    private suspend fun cargarImagen(ctx: Context, url: String, referer: String): ByteArray? =
+        suspendCancellableCoroutine { cont ->
+            var web: WebView? = null
+            var listo = false
+            fun cerrar(b: ByteArray?) {
+                if (listo) return
+                listo = true
+                web?.run { stopLoading(); destroy() }; web = null
+                if (cont.isActive) cont.resume(b)
+            }
+            val intento = object : Runnable {
+                var veces = 0
+                override fun run() {
+                    val w = web ?: return
+                    w.evaluateJavascript(JS_IMAGEN) { crudo ->
+                        if (listo) return@evaluateJavascript
+                        val datos = runCatching { org.json.JSONTokener(crudo).nextValue() as? String }.getOrNull().orEmpty()
+                        if (datos.startsWith("data:image")) {
+                            cerrar(runCatching { android.util.Base64.decode(datos.substringAfter(','), android.util.Base64.DEFAULT) }.getOrNull())
+                        } else if (++veces < 12) main.postDelayed(this, 1500) else cerrar(null)
+                    }
+                }
+            }
+            main.post {
+                try {
+                    web = WebView(ctx).apply {
+                        setDefaultSettings()
+                        settings.setSupportMultipleWindows(false)
+                        webViewClient = WebViewClient()
+                        loadUrl(url, mapOf("Referer" to referer.trimEnd('/') + "/"))
+                    }
+                    main.postDelayed(intento, 1500)
+                } catch (e: Exception) { cerrar(null) }
+            }
+            cont.invokeOnCancellation { main.post { if (!listo) { listo = true; web?.run { stopLoading(); destroy() }; web = null } } }
+        }
 }
