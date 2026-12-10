@@ -594,6 +594,14 @@ fun Visor(
                         BotonExpresivo("Volver", Icons.Rounded.ArrowBack, { onBack() }, estilo = EstiloBoton.TONAL)
                         BotonExpresivo("Reintentar", Icons.Rounded.Refresh, { recarga++ }, estilo = EstiloBoton.RELLENO)
                     }
+                    // Último recurso: leerlo en la web (pasar un captcha ahí también deja las cookies para reintentar).
+                    acciones.urlWeb?.let { urlDe ->
+                        Spacer(Modifier.height(10.dp))
+                        BotonExpresivo("Abrir en WebView", Icons.Rounded.ArrowForward, {
+                            val u = urlDe(ci)
+                            if (u == null) Avisos.mostrar("Este capítulo no tiene dirección web") else webCap = u
+                        }, estilo = EstiloBoton.TONAL)
+                    }
                 }
             }
             paginado -> {

@@ -190,9 +190,47 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
         // dirección (p. ej. «?cap=12», con el manga en el memo) recibían las páginas del primero que se abrió.
         val clave = "${fuente.id}|$urlManga|${capitulo.url}|${capitulo.memo.orEmpty()}"
         synchronized(paginasCache) { paginasCache[clave] }?.let { return it }
-        val lista = fuenteReal(fuente).getPageList(sCapitulo(capitulo))
+        val src = fuenteReal(fuente)
+        val deExt = runCatching { src.getPageList(sCapitulo(capitulo)) }
+        deExt.exceptionOrNull()?.let {
+            // Cancelado, o «429/503» (la web pide esperar): eso lo maneja conReintentos, no el WebView.
+            if (it is kotlinx.coroutines.CancellationException || it.message.orEmpty().let { m -> "429" in m || "503" in m }) throw it
+        }
+        val lista = deExt.getOrNull()?.takeIf { it.isNotEmpty() }
+            ?: paginasPorWeb(src, capitulo)
+            ?: deExt.getOrThrow() // ni la extensión ni el WebView: se muestra el error de siempre
         synchronized(paginasCache) { paginasCache[clave] = lista }
         return lista
+    }
+
+    // Imagen → página donde se encontró (Referer): las del plan B viven en otro dominio y su servidor lo exige.
+    private val refererWeb = ConcurrentHashMap<String, String>()
+
+    /** Plan B (ver [ExtractorWeb]): la extensión no dio páginas, se lee el capítulo como lo vería el navegador. */
+    private suspend fun paginasPorWeb(src: CatalogueSource, capitulo: CapituloFuente): List<Page>? {
+        val http = src as? HttpSource ?: return null
+        val url = runCatching { http.getChapterUrl(sCapitulo(capitulo)) }.getOrNull()?.takeIf { it.startsWith("http") }
+            ?: return null
+        val h = runCatching { http.headers.names().associateWith { http.headers[it].orEmpty() } }.getOrDefault(emptyMap())
+        val r = ExtractorWeb.extraer(ctx, url, h) ?: return null
+        if (r.imagenes.isEmpty()) return null
+        Log.i("MotorExt", "Plan B WebView: ${r.imagenes.size} páginas en ${r.urlFinal}")
+        r.imagenes.forEach { refererWeb[it] = r.urlFinal }
+        return r.imagenes.mapIndexed { i, img -> Page(i, r.urlFinal, img) }
+    }
+
+    private fun bytesPlanB(src: HttpSource, url: String): ByteArray? {
+        val referer = refererWeb[url] ?: return null
+        val cli = clienteGeneral() ?: src.client
+        val pedido = okhttp3.Request.Builder().url(url)
+            .header("User-Agent", src.headers["User-Agent"] ?: "Mozilla/5.0")
+            .header("Referer", referer)
+            .header("Accept", "image/avif,image/webp,image/*,*/*;q=0.8")
+            .build()
+        return cli.newCall(pedido).execute().use { r ->
+            if (!r.isSuccessful) throw java.io.IOException("HTTP error ${r.code}")
+            r.body.bytes()
+        }
     }
 
     override suspend fun cantidadPaginas(fuente: FuenteUI, capitulo: CapituloFuente, urlManga: String): Int =
@@ -206,7 +244,7 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
             semaforo(fuente.id).withPermit {
                 conReintentos {
                     if (pagina.imageUrl.isNullOrEmpty()) pagina.imageUrl = src.getImageUrl(pagina)
-                    datosIncrustados(pagina.imageUrl) ?: (if (ext.sinAhorro(fuente.id)) null else ahorroDatos(pagina.imageUrl)) ?: src.getImage(pagina).use { it.body.bytes() }
+                    datosIncrustados(pagina.imageUrl) ?: pagina.imageUrl?.let { bytesPlanB(src, it) } ?: (if (ext.sinAhorro(fuente.id)) null else ahorroDatos(pagina.imageUrl)) ?: src.getImage(pagina).use { it.body.bytes() }
                 }
             }
         }
