@@ -220,4 +220,81 @@ internal object ExtractorWeb {
             }
             cont.invokeOnCancellation { main.post { if (!listo) { listo = true; web?.run { stopLoading(); destroy() }; web = null } } }
         }
+
+    // ---- Capítulos que la extensión esconde ----
+
+    private const val JS_ENLACES = """
+(function(){
+  var out=[],vistos={};
+  document.querySelectorAll('a[href]').forEach(function(a){
+    var h=a.href;if(!h||h.indexOf('http')!==0||vistos[h])return;
+    var t=(a.innerText||a.textContent||'').replace(/\s+/g,' ').trim().slice(0,120);
+    if(!/(cap[ií]tulo|chapter|cap\.?|ch\.?|episodio)\s*\d/i.test(t))return;
+    vistos[h]=1;out.push([h,t]);
+  });
+  window.scrollBy(0,Math.max(window.innerHeight*3,2000));
+  return JSON.stringify(out);
+})()
+"""
+
+    /** Enlaces [dirección, texto] a capítulos en la página del manga, ya renderizada (listas con JS o perezosas). */
+    @SuppressLint("SetJavaScriptEnabled")
+    suspend fun enlacesCapitulos(ctx: Context, url: String, cabeceras: Map<String, String>): List<Pair<String, String>>? {
+        if (!WebViewUtil.supportsWebView(ctx)) return null
+        return turno.withLock {
+            withTimeoutOrNull(30_000) {
+                suspendCancellableCoroutine { cont ->
+                    var web: WebView? = null
+                    var listo = false
+                    var anterior = -1; var estables = 0; var veces = 0
+                    var ultimo: List<Pair<String, String>> = emptyList()
+                    fun cerrar(r: List<Pair<String, String>>?) {
+                        if (listo) return
+                        listo = true
+                        web?.run { stopLoading(); destroy() }; web = null
+                        if (cont.isActive) cont.resume(r)
+                    }
+                    val sondeo = object : Runnable {
+                        override fun run() {
+                            val w = web ?: return
+                            w.evaluateJavascript(JS_ENLACES) { crudo ->
+                                if (listo) return@evaluateJavascript
+                                val lista = runCatching {
+                                    val arr = JSONArray(org.json.JSONTokener(crudo).nextValue() as String)
+                                    (0 until arr.length()).map { arr.getJSONArray(it).let { e -> e.getString(0) to e.getString(1) } }
+                                }.getOrNull()
+                                if (lista != null) {
+                                    ultimo = lista
+                                    if (lista.isNotEmpty() && lista.size == anterior) estables++ else estables = 0
+                                    anterior = lista.size
+                                }
+                                if (estables >= 2 || ++veces >= 16) cerrar(ultimo) else main.postDelayed(this, 1500)
+                            }
+                        }
+                    }
+                    main.post {
+                        try {
+                            web = WebView(ctx).apply {
+                                setDefaultSettings()
+                                settings.setSupportMultipleWindows(false)
+                                settings.blockNetworkImage = true // aquí solo hacen falta los enlaces
+                                cabeceras.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value
+                                    ?.takeIf { it.isNotBlank() }?.let { settings.userAgentString = it }
+                                val ex = android.view.View.MeasureSpec.EXACTLY
+                                measure(android.view.View.MeasureSpec.makeMeasureSpec(1080, ex), android.view.View.MeasureSpec.makeMeasureSpec(2400, ex))
+                                layout(0, 0, 1080, 2400)
+                                webViewClient = object : WebViewClient() {
+                                    override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest) =
+                                        !req.url.scheme.orEmpty().startsWith("http")
+                                }
+                                loadUrl(url, cabeceras.filterKeys { k -> k.lowercase() !in setOf("user-agent", "content-length", "host", "cookie", "connection") })
+                            }
+                            main.postDelayed(sondeo, 2500)
+                        } catch (e: Exception) { cerrar(null) }
+                    }
+                    cont.invokeOnCancellation { main.post { if (!listo) { listo = true; web?.run { stopLoading(); destroy() }; web = null } } }
+                }
+            }
+        }
+    }
 }

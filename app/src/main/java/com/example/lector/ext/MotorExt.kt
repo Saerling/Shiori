@@ -134,12 +134,18 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
         val m = r.manga
         // Como SyncChaptersWithSource de Komikku: el número de cada capítulo se reconoce de su nombre si la fuente no lo da.
         val tituloNum = m.title.ifBlank { manga.titulo }
-        val capitulos = r.chapters.map {
+        val deExt = r.chapters.map {
             CapituloFuente(
                 it.url, it.name, it.date_upload, it.scanlator?.takeIf { x -> x.isNotBlank() },
                 ReconocerCapitulo.numero(tituloNum, it.name, it.chapter_number), it.memo.aTexto(),
             )
         }
+        val ocultos = runCatching { capitulosOcultos(s, entrada, deExt) }
+            .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyList() }
+        // Los recuperados van en su sitio por número (si la fuente ya venía ordenada de más nuevo a más viejo).
+        val ordenada = deExt.zipWithNext().all { (a, b) -> a.numero >= b.numero }
+        val capitulos = if (ocultos.isEmpty()) deExt
+            else if (ordenada) (deExt + ocultos).sortedByDescending { it.numero } else deExt + ocultos
         FichaManga(
             detalle = DetalleManga(
                 titulo = m.title.ifBlank { manga.titulo },
@@ -183,6 +189,63 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
             }
             com.example.lector.CacheFichas.guardar(fuente.id, manga.url, it) // queda guardada en el móvil
         }
+    }
+
+    /**
+     * Capítulos que la extensión esconde: muchas quitan de la lista los bloqueados (premium / «desbloquear con
+     * anuncio»), y así nunca se pueden abrir para desbloquearlos. Si en la numeración hay huecos (p. ej. 1–8 y 19–21),
+     * se recuperan:
+     * 1) por el patrón de las direcciones que sí llegaron («…/capitulo-19» → «…/capitulo-12»), sin red;
+     * 2) si no hay patrón, leyendo los enlaces de la página del manga en un WebView invisible.
+     * Se devuelven en orden de la fuente (más nuevo primero) solo los que faltan.
+     */
+    private val escaneos = ConcurrentHashMap<String, Pair<Long, List<Pair<String, String>>>>()
+
+    private suspend fun capitulosOcultos(src: CatalogueSource, manga: SManga, conocidos: List<CapituloFuente>): List<CapituloFuente> {
+        val enteros = conocidos.mapNotNull { c -> c.numero.takeIf { it >= 1f && it == kotlin.math.floor(it) }?.toInt() }.toSet()
+        val max = enteros.maxOrNull() ?: return emptyList()
+        if (max > 3000 || enteros.size < 2) return emptyList()
+        val faltan = (1..max).filter { it !in enteros && (it.toFloat() !in conocidos.map { c -> c.numero }) }
+        if (faltan.isEmpty() || faltan.size > 500) return emptyList()
+
+        fun nuevo(n: Int, url: String, vecino: CapituloFuente) =
+            CapituloFuente(url, "Capítulo $n", 0L, vecino.scanlator, n.toFloat(), vecino.memo)
+        fun vecinoDe(n: Int) = conocidos.minByOrNull { kotlin.math.abs(it.numero - n) }!!
+
+        // 1) Patrón: el número del capítulo aparece una sola vez como número suelto en su dirección, y todos los
+        //    conocidos encajan en la misma plantilla.
+        val plantillas = conocidos.filter { it.numero >= 1f && it.numero == kotlin.math.floor(it.numero) }.mapNotNull { c ->
+            val n = c.numero.toInt().toString()
+            val m = Regex("(?<![0-9])$n(?![0-9])").findAll(c.url).toList()
+            if (m.size != 1) null else c.url.substring(0, m[0].range.first) + "\u0000" + c.url.substring(m[0].range.last + 1)
+        }
+        val plantilla = plantillas.groupingBy { it }.eachCount().maxByOrNull { it.value }
+            ?.takeIf { it.value >= 2 && it.value >= plantillas.size * 0.8 }?.key
+        if (plantilla != null) {
+            val urls = conocidos.mapTo(HashSet()) { it.url }
+            return faltan.sortedDescending().map { n -> nuevo(n, plantilla.replace("\u0000", n.toString()), vecinoDe(n)) }
+                .filter { it.url !in urls }
+        }
+
+        // 2) Enlaces de la página del manga, como la ve el navegador.
+        val http = src as? HttpSource ?: return emptyList()
+        val urlManga = runCatching { http.getMangaUrl(manga) }.getOrNull()?.takeIf { it.startsWith("http") } ?: return emptyList()
+        val h = runCatching { http.headers.names().associateWith { http.headers[it].orEmpty() } }.getOrDefault(emptyMap())
+        // Una sola lectura por manga cada 6 h (también si no encontró nada): la ficha no debe esperar el WebView siempre.
+        val previo = escaneos[urlManga]?.takeIf { it.first > System.currentTimeMillis() }
+        val enlaces = previo?.second ?: (ExtractorWeb.enlacesCapitulos(ctx, urlManga, h) ?: emptyList()).also {
+            escaneos[urlManga] = System.currentTimeMillis() + 6 * 3_600_000L to it
+        }
+        val relativas = conocidos.firstOrNull()?.url?.startsWith("http") == false
+        val porNumero = HashMap<Int, String>()
+        for ((href, texto) in enlaces) {
+            val n = Regex("(?i)(?:cap[ií]tulo|chapter|cap\\.?|ch\\.?|episodio)\\s*0*(\\d{1,4})(?![.,]\\d)").find(texto)
+                ?.groupValues?.get(1)?.toIntOrNull() ?: continue
+            if (n !in faltan || n in porNumero) continue
+            val url = if (relativas) runCatching { java.net.URI(href).let { u -> u.rawPath + (u.rawQuery?.let { q -> "?$q" } ?: "") } }.getOrNull() ?: continue else href
+            porNumero[n] = url
+        }
+        return porNumero.entries.sortedByDescending { it.key }.map { (n, url) -> nuevo(n, url, vecinoDe(n)) }
     }
 
     private suspend fun paginasDe(fuente: FuenteUI, capitulo: CapituloFuente, urlManga: String = ""): List<Page> {
