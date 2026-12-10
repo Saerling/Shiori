@@ -1304,6 +1304,7 @@ fun LeerOnlineScreen(
     almacen: Almacen? = null,
     manga: MangaFuente? = null,
     paginaInicial: Int = 0,
+    alBuscarGlobal: ((String) -> Unit)? = null,
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -1416,6 +1417,7 @@ fun LeerOnlineScreen(
             usarComoPortada = usarComoPortada,
             esLeido = { ext.esLeido(f.id, urlM, enOrden[it].url) },
             cabecerasWeb = motor.cabeceras(f),
+            buscarEnOtras = alBuscarGlobal?.let { b -> { b(titulo) } },
         ),
         onBack = onBack,
     )

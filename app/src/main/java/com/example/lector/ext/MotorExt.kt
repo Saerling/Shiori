@@ -213,7 +213,7 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
             ?: return null
         val h = runCatching { http.headers.names().associateWith { http.headers[it].orEmpty() } }.getOrDefault(emptyMap())
         val r = ExtractorWeb.extraer(ctx, url, h) ?: return null
-        if (r.imagenes.isEmpty()) return null
+        if (r.imagenes.isEmpty()) { if (r.bloqueado) throw CapituloBloqueado(); return null }
         Log.i("MotorExt", "Plan B WebView: ${r.imagenes.size} páginas en ${r.urlFinal}")
         r.imagenes.forEach { refererWeb[it] = r.urlFinal }
         return r.imagenes.mapIndexed { i, img -> Page(i, r.urlFinal, img) }

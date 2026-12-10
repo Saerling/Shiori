@@ -25,9 +25,12 @@ import kotlin.coroutines.resume
  * recogen las del lector: el grupo más grande de imágenes grandes que comparten carpeta (así quedan fuera logos,
  * avatares y anuncios). Devuelve las URLs y la dirección final (para usarla como Referer).
  */
+/** La web tiene el capítulo bloqueado (premium o «desbloquear con anuncio»): lo desbloquea el usuario en el WebView. */
+class CapituloBloqueado : Exception("Este capítulo está bloqueado en la web. Desbloquéalo ahí (anuncio o premium) y vuelve: se abre solo.")
+
 internal object ExtractorWeb {
 
-    data class Resultado(val imagenes: List<String>, val urlFinal: String)
+    data class Resultado(val imagenes: List<String>, val urlFinal: String, val bloqueado: Boolean = false)
 
     private val main = Handler(Looper.getMainLooper())
 
@@ -43,7 +46,9 @@ internal object ExtractorWeb {
     out.push([u,i.naturalWidth||0,i.naturalHeight||0,(i.getAttribute('data-src')||i.getAttribute('data-lazy-src'))?1:0]);
   });
   window.scrollBy(0,Math.max(window.innerHeight*3,2000));
-  return JSON.stringify({u:location.href,i:out});
+  var t=(document.body&&document.body.innerText||'').slice(0,20000);
+  var b=/cap[ií]tulo\s+(premium|bloqueado|exclusivo)|desbloque(a|ar)\s+(con|viendo|este)|se\s+desbloquea|unlock\s+(this\s+)?chapter|chapter\s+is\s+locked|locked\s+chapter/i.test(t);
+  return JSON.stringify({u:location.href,i:out,b:b});
 })()
 """
 
@@ -56,6 +61,7 @@ internal object ExtractorWeb {
                 var terminado = false
                 var anterior = -1
                 var estables = 0
+                var bloqueos = 0 // dos sondeos seguidos sin imágenes y con aviso de bloqueo
                 var ultimo: Resultado? = null
 
                 fun cerrar(r: Resultado?) {
@@ -77,6 +83,8 @@ internal object ExtractorWeb {
                                 if (n >= 2 && n == anterior) estables++ else estables = 0
                                 anterior = n
                                 ultimo = r
+                                // La web dice (dos veces seguidas) que el capítulo está bloqueado: no hace falta esperar más.
+                                if (r.bloqueado && n == 0) { if (++bloqueos >= 2) { cerrar(r); return@evaluateJavascript } } else bloqueos = 0
                                 // Dos sondeos seguidos con las mismas imágenes: el lector ya terminó de cargar.
                                 if (estables >= 2) { cerrar(r); return@evaluateJavascript }
                             }
@@ -115,7 +123,7 @@ internal object ExtractorWeb {
                 }
                 cont.invokeOnCancellation { main.post { if (!terminado) { terminado = true; web?.run { stopLoading(); destroy() }; web = null } } }
                 // Al agotar el tiempo se devuelve lo último encontrado (mejor algo que nada).
-                main.postDelayed({ cerrar(ultimo?.takeIf { it.imagenes.size >= 2 }) }, limiteMs - 1000)
+                main.postDelayed({ cerrar(ultimo?.takeIf { it.imagenes.size >= 2 || it.bloqueado }) }, limiteMs - 1000)
             }
         }
     }
@@ -126,6 +134,7 @@ internal object ExtractorWeb {
         val texto = org.json.JSONTokener(crudo).nextValue() as? String ?: return null
         val obj = org.json.JSONObject(texto)
         val urlFinal = obj.optString("u")
+        val bloqueado = obj.optBoolean("b")
         val arr: JSONArray = obj.optJSONArray("i") ?: return null
         val candidatas = LinkedHashMap<String, Boolean>()
         for (k in 0 until arr.length()) {
@@ -138,8 +147,8 @@ internal object ExtractorWeb {
         }
         // El lector es el grupo más grande que comparte carpeta; los iconos sueltos quedan fuera.
         val grupos = candidatas.keys.groupBy { it.substringBefore('?').substringBeforeLast('/') }
-        val mejor = grupos.values.maxByOrNull { it.size } ?: return Resultado(emptyList(), urlFinal)
-        return Resultado(if (mejor.size >= 2) mejor else emptyList(), urlFinal)
+        val mejor = grupos.values.maxByOrNull { it.size } ?: return Resultado(emptyList(), urlFinal, bloqueado)
+        return Resultado(if (mejor.size >= 2) mejor else emptyList(), urlFinal, bloqueado)
     }
 
     // ---- Portadas ----

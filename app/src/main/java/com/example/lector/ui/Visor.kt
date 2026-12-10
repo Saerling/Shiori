@@ -126,6 +126,8 @@ class AccionesVisor(
     val esLeido: ((Int) -> Boolean)? = null,
     /** Cabeceras de la fuente para abrir el capítulo en el WebView (Cloudflare, captchas). */
     val cabecerasWeb: Map<String, String> = emptyMap(),
+    /** Buscar este manga en las demás fuentes (p. ej. si aquí el capítulo está bloqueado). */
+    val buscarEnOtras: (() -> Unit)? = null,
 )
 
 private data class RefPagina(val indice: Int, val mitad: Int)
@@ -232,6 +234,8 @@ fun Visor(
 
     var total by remember(cap.clave) { mutableStateOf<Int?>(null) }
     var error by remember(cap.clave) { mutableStateOf<String?>(null) }
+    // La web tiene el capítulo bloqueado (premium o «desbloquear con anuncio»).
+    var bloqueado by remember(cap.clave) { mutableStateOf(false) }
     var recarga by remember(cap.clave) { mutableIntStateOf(0) }
     // Al volver al capítulo anterior se empieza por su última página.
     var irAlFinal by remember { mutableStateOf(false) }
@@ -252,13 +256,17 @@ fun Visor(
     // El capítulo cambió porque se llegó a él desplazando la tira: no hay que recolocar nada.
     var porScroll by remember { mutableStateOf(false) }
     LaunchedEffect(cap.clave, recarga) {
-        total = null; error = null; refs.clear()
+        total = null; error = null; bloqueado = false; refs.clear()
         runCatching { cap.origen.total() }
             .onSuccess { n ->
                 if (n <= 0) error = "El capítulo no tiene páginas"
                 else { refs.addAll((0 until n).map { RefPagina(it, 0) }); total = n; totales[cap.clave] = n }
             }
-            .onFailure { if (it is CancellationException) throw it; error = it.message ?: "No se pudieron cargar las páginas" }
+            .onFailure {
+                if (it is CancellationException) throw it
+                bloqueado = it is com.example.lector.ext.CapituloBloqueado
+                error = it.message ?: "No se pudieron cargar las páginas"
+            }
     }
 
     val hayAnterior = ci > 0
@@ -582,11 +590,12 @@ fun Visor(
                         .border(1.dp, LectorColors.Linea, FormaTarjeta).padding(horizontal = 24.dp, vertical = 26.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(Modifier.size(56.dp).clip(CircleShape).background(LectorColors.Error.copy(alpha = 0.16f)), Alignment.Center) {
-                        Icon(Icons.Rounded.Warning, null, tint = LectorColors.Error, modifier = Modifier.size(28.dp))
+                    val tono = if (bloqueado) Color(0xFFF2A93B) else LectorColors.Error
+                    Box(Modifier.size(56.dp).clip(CircleShape).background(tono.copy(alpha = 0.16f)), Alignment.Center) {
+                        Icon(if (bloqueado) Icons.Rounded.Lock else Icons.Rounded.Warning, null, tint = tono, modifier = Modifier.size(28.dp))
                     }
                     Spacer(Modifier.height(14.dp))
-                    Text("No se pudo abrir el capítulo", style = LectorType.Section.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold), color = LectorColors.Text, textAlign = TextAlign.Center)
+                    Text(if (bloqueado) "Capítulo bloqueado" else "No se pudo abrir el capítulo", style = LectorType.Section.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold), color = LectorColors.Text, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(6.dp))
                     Text(error!!, color = LectorColors.Muted, textAlign = TextAlign.Center, style = LectorType.Body)
                     Spacer(Modifier.height(22.dp))
@@ -597,10 +606,14 @@ fun Visor(
                     // Último recurso: leerlo en la web (pasar un captcha ahí también deja las cookies para reintentar).
                     acciones.urlWeb?.let { urlDe ->
                         Spacer(Modifier.height(10.dp))
-                        BotonExpresivo("Abrir en WebView", Icons.Rounded.ArrowForward, {
+                        BotonExpresivo(if (bloqueado) "Desbloquear en la web" else "Abrir en WebView", if (bloqueado) Icons.Rounded.Lock else Icons.Rounded.ArrowForward, {
                             val u = urlDe(ci)
                             if (u == null) Avisos.mostrar("Este capítulo no tiene dirección web") else webCap = u
-                        }, estilo = EstiloBoton.TONAL)
+                        }, estilo = if (bloqueado) EstiloBoton.RELLENO else EstiloBoton.TONAL)
+                    }
+                    if (bloqueado) acciones.buscarEnOtras?.let { buscar ->
+                        Spacer(Modifier.height(10.dp))
+                        BotonExpresivo("Buscar en otras fuentes", Icons.Rounded.Search, { buscar() }, estilo = EstiloBoton.TONAL)
                     }
                 }
             }
@@ -790,6 +803,26 @@ fun Visor(
                     }
                     AccionVisor(Icons.Rounded.Settings, "Ajustes del lector") { hoja = true }
                 }
+            }
+        }
+    }
+
+    // Capítulo bloqueado: se abre la web justo en él (una vez por capítulo), para desbloquearlo ahí.
+    LaunchedEffect(bloqueado, cap.clave) {
+        if (!bloqueado || webCap != null || !CapitulosAbiertosBloqueo.primeraVez(cap.clave)) return@LaunchedEffect
+        acciones.urlWeb?.invoke(ci)?.let { webCap = it }
+    }
+    // Mientras está abierta la web de un capítulo bloqueado, se mira cada 6 s si ya tiene páginas; en cuanto las
+    // tiene, se cierra la web y se sigue leyendo (sin tocar «Reintentar»).
+    LaunchedEffect(webCap != null, bloqueado, cap.clave) {
+        if (webCap == null || !bloqueado) return@LaunchedEffect
+        while (true) {
+            delay(6000)
+            val n = runCatching { cap.origen.total() }.getOrElse { if (it is CancellationException) throw it else 0 }
+            if (n > 0) {
+                webCap = null; CacheVisor.vaciar(); recarga++
+                Avisos.mostrar("Capítulo desbloqueado")
+                break
             }
         }
     }
@@ -1555,4 +1588,10 @@ fun copiarTexto(ctx: Context, texto: String) {
     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
     cm.setPrimaryClip(android.content.ClipData.newPlainText("Shiori", texto))
     if (android.os.Build.VERSION.SDK_INT < 33) Avisos.mostrar("Copiado")
+}
+
+/** Capítulos bloqueados para los que ya se abrió la web sola (no volver a abrirla en cada reintento). */
+private object CapitulosAbiertosBloqueo {
+    private val vistos = java.util.Collections.synchronizedSet(HashSet<String>())
+    fun primeraVez(clave: String) = vistos.add(clave)
 }

@@ -701,6 +701,7 @@ fun Inicio(
                         Ruta.LeerOnline -> LeerOnlineScreen(
                             ext, fuenteId ?: 0L, mangaSel?.titulo.orEmpty(), capsLectura, capIndice,
                             almacen = almacen, manga = mangaSel, paginaInicial = paginaLectura,
+                            alBuscarGlobal = { q -> consultaGlobal = q; ruta = Ruta.BusquedaGlobal },
                         ) { ruta = Ruta.Ficha }
                         else -> Unit
                         }
