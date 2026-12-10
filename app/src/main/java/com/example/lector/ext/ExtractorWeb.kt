@@ -297,4 +297,108 @@ internal object ExtractorWeb {
             }
         }
     }
+
+    // ---- Capítulos bloqueados que en la web son botones (no enlaces) ----
+
+    // Baja por la página para que se pinte la lista entera (listas perezosas).
+    private const val JS_BAJAR = "(function(){window.scrollBy(0,Math.max(window.innerHeight*2,1600));return document.body?document.body.scrollHeight:0})()"
+
+    // Toca la fila del capítulo N: el elemento cuyo texto propio es «Capítulo N» (o «Cap. N», «Chapter N»…).
+    private fun jsTocar(n: Int) = """
+(function(){
+  var re=/^\s*(cap[ií]tulo|chapter|cap\.?|ch\.?|episodio)\s*0*$n\s*${'$'}/i;
+  var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,null);var t;
+  while((t=w.nextNode())){
+    if(re.test(t.nodeValue)){
+      var e=t.parentElement;e.scrollIntoView({block:'center'});
+      var c=e.closest('a,button,[role=button],[onclick],li,article')||e;
+      var a=c.tagName==='A'?c:c.querySelector('a[href]');
+      if(a&&a.href&&a.href.indexOf('http')===0)return 'href:'+a.href;
+      ['pointerdown','mousedown','pointerup','mouseup','click'].forEach(function(ev){
+        e.dispatchEvent(new MouseEvent(ev,{bubbles:true,cancelable:true,view:window}));});
+      return 'ok';
+    }
+  }
+  return 'no';
+})()
+"""
+
+    private suspend fun WebView.js(codigo: String): String = suspendCancellableCoroutine { c ->
+        evaluateJavascript(codigo) { r ->
+            val v = runCatching { org.json.JSONTokener(r).nextValue() }.getOrNull()
+            if (c.isActive) c.resume(v?.toString().orEmpty())
+        }
+    }
+
+    /**
+     * Para cada número de [numeros], abre la página del manga en un WebView invisible, toca la fila de ese capítulo
+     * y anota a qué dirección lleva (sin llegar a cargarla). Sirve en webs donde los capítulos bloqueados no son
+     * enlaces sino filas con un botón. Devuelve número → dirección absoluta.
+     */
+    @SuppressLint("SetJavaScriptEnabled")
+    suspend fun clicCapitulos(ctx: Context, url: String, cabeceras: Map<String, String>, numeros: List<Int>): Map<Int, String> {
+        if (numeros.isEmpty() || !WebViewUtil.supportsWebView(ctx)) return emptyMap()
+        val res = LinkedHashMap<Int, String>()
+        turno.withLock {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                var capturando = false
+                var destino: String? = null
+                val w = WebView(ctx)
+                try {
+                    w.setDefaultSettings()
+                    w.settings.setSupportMultipleWindows(false)
+                    w.settings.blockNetworkImage = true
+                    cabeceras.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value
+                        ?.takeIf { it.isNotBlank() }?.let { w.settings.userAgentString = it }
+                    val ex = android.view.View.MeasureSpec.EXACTLY
+                    w.measure(android.view.View.MeasureSpec.makeMeasureSpec(1080, ex), android.view.View.MeasureSpec.makeMeasureSpec(2400, ex))
+                    w.layout(0, 0, 1080, 2400)
+                    w.webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
+                            val u = req.url.toString()
+                            if (!u.startsWith("http")) return true
+                            // Al tocar una fila: se anota a dónde iba y no se carga (la página del manga sigue).
+                            if (capturando && req.isForMainFrame) { destino = u; return true }
+                            return false
+                        }
+                    }
+                    val seguras = cabeceras.filterKeys { k -> k.lowercase() !in setOf("user-agent", "content-length", "host", "cookie", "connection") }
+                    suspend fun cargar() {
+                        capturando = false
+                        w.loadUrl(url, seguras)
+                        // Espera a que haya filas de capítulos (pasa también la verificación «Verificando tu navegador…»).
+                        repeat(16) {
+                            kotlinx.coroutines.delay(1000)
+                            w.js(JS_BAJAR)
+                            if (w.js("(/(cap[ií]tulo|chapter)\\s*\\d/i).test(document.body?document.body.innerText:'')") == "true" && it >= 2) return
+                        }
+                    }
+                    cargar()
+                    for (n in numeros) {
+                        destino = null
+                        val antes = w.url
+                        capturando = true
+                        val r = w.js(jsTocar(n))
+                        if (r.startsWith("href:")) { res[n] = r.removePrefix("href:"); continue }
+                        if (r != "ok") continue
+                        // Navegación de verdad (la capta shouldOverrideUrlLoading) o de SPA (cambia location sin cargar).
+                        var cambio: String? = null
+                        repeat(10) {
+                            if (cambio == null) {
+                                kotlinx.coroutines.delay(300)
+                                cambio = destino ?: w.url?.takeIf { u -> u != antes && u.startsWith("http") }
+                            }
+                        }
+                        capturando = false
+                        cambio?.let { res[n] = it }
+                        // Si la página cambió (SPA) o se abrió algo encima, se vuelve a cargar la del manga.
+                        if (w.url != antes || cambio != null && destino == null) cargar()
+                    }
+                } finally {
+                    w.stopLoading(); w.destroy()
+                }
+            }
+        }
+        return res
+    }
 }

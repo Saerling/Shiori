@@ -200,6 +200,9 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
      * Se devuelven en orden de la fuente (más nuevo primero) solo los que faltan.
      */
     private val escaneos = ConcurrentHashMap<String, Pair<Long, List<Pair<String, String>>>>()
+    private val porClic = ConcurrentHashMap<String, Map<Int, String>>()
+    private val buscandoPorClic: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val fondo = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
     private suspend fun capitulosOcultos(src: CatalogueSource, manga: SManga, conocidos: List<CapituloFuente>): List<CapituloFuente> {
         val enteros = conocidos.mapNotNull { c -> c.numero.takeIf { it >= 1f && it == kotlin.math.floor(it) }?.toInt() }.toSet()
@@ -237,13 +240,34 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
             escaneos[urlManga] = System.currentTimeMillis() + 6 * 3_600_000L to it
         }
         val relativas = conocidos.firstOrNull()?.url?.startsWith("http") == false
+        fun aUrl(href: String) = if (relativas) runCatching { java.net.URI(href).let { u -> u.rawPath + (u.rawQuery?.let { q -> "?$q" } ?: "") } }.getOrNull() else href
         val porNumero = HashMap<Int, String>()
+        // Lo que ya se encontró tocando las filas en segundo plano (ver abajo).
+        porClic[urlManga]?.forEach { (n, href) -> if (n in faltan) aUrl(href)?.let { porNumero[n] = it } }
         for ((href, texto) in enlaces) {
             val n = Regex("(?i)(?:cap[ií]tulo|chapter|cap\\.?|ch\\.?|episodio)\\s*0*(\\d{1,4})(?![.,]\\d)").find(texto)
                 ?.groupValues?.get(1)?.toIntOrNull() ?: continue
             if (n !in faltan || n in porNumero) continue
-            val url = if (relativas) runCatching { java.net.URI(href).let { u -> u.rawPath + (u.rawQuery?.let { q -> "?$q" } ?: "") } }.getOrNull() ?: continue else href
-            porNumero[n] = url
+            porNumero[n] = aUrl(href) ?: continue
+        }
+        // Los que siguen sin dirección suelen ser filas con botón (no enlaces): se tocan una a una en un WebView
+        // invisible, en segundo plano para no frenar la ficha. Al terminar, un aviso pide recargar la ficha.
+        val sinUrl = faltan.filter { it !in porNumero }.take(60)
+        if (sinUrl.isNotEmpty() && buscandoPorClic.add(urlManga)) {
+            fondo.launch {
+                try {
+                    val hallados = kotlinx.coroutines.withTimeoutOrNull(20_000L + sinUrl.size * 5_000L) {
+                        ExtractorWeb.clicCapitulos(ctx, urlManga, h, sinUrl)
+                    }.orEmpty()
+                    porClic[urlManga] = (porClic[urlManga].orEmpty() + hallados)
+                    if (hallados.isNotEmpty()) com.example.lector.ui.Avisos.mostrar(
+                        "Se encontraron ${hallados.size} capítulos bloqueados de «${manga.title}». Recarga la ficha para verlos."
+                    )
+                } finally {
+                    // No se vuelve a intentar con este manga hasta dentro de 6 h.
+                    kotlinx.coroutines.delay(6 * 3_600_000L); buscandoPorClic.remove(urlManga)
+                }
+            }
         }
         return porNumero.entries.sortedByDescending { it.key }.map { (n, url) -> nuevo(n, url, vecinoDe(n)) }
     }
