@@ -27,7 +27,9 @@ import java.net.URL
  * instalada, se ofrece descargar el APK e instalarlo encima (misma firma, así que no hay que desinstalar nada).
  */
 object NuevaVersion {
-    private const val REPO = "Saerling/lector"
+    // El repositorio se renombró de «lector» a «Shiori»: con el nombre viejo GitHub responde con una redirección (una
+    // petición más en cada arranque) y dejaría de funcionar si alguna vez se crea otro repositorio llamado «lector».
+    private const val REPO = "Saerling/Shiori"
     private const val API = "https://api.github.com/repos/$REPO/releases/latest"
 
     data class Version(val nombre: String, val codigo: Long, val notas: String, val apkUrl: String, val tamano: Long, val apiUrl: String = "")

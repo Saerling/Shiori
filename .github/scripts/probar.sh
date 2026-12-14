@@ -251,7 +251,7 @@ for i in $(seq 1 24); do adb logcat -d | grep -q "LectorPrueba: version" && brea
 {
   echo "===== Actualización de la app ====="
   adb logcat -d | grep "LectorPrueba: version" | tail -1
-  url=$(curl -s https://api.github.com/repos/Saerling/lector/releases/latest | python3 -c "import json,sys;d=json.load(sys.stdin);print(next((a['browser_download_url'] for a in d.get('assets',[]) if a['name'].endswith('.apk')),''))" 2>/dev/null)
+  url=$(curl -s https://api.github.com/repos/Saerling/Shiori/releases/latest | python3 -c "import json,sys;d=json.load(sys.stdin);print(next((a['browser_download_url'] for a in d.get('assets',[]) if a['name'].endswith('.apk')),''))" 2>/dev/null)
   if [ -n "$url" ]; then
     curl -sL -o publicada.apk "$url"
     # -d: si la publicada tuviera un número menor que esta compilación de prueba. Lo que se comprueba es la firma.

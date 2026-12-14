@@ -935,7 +935,7 @@ fun AcercaDeScreen(onBack: () -> Unit) {
                 hay != null -> "Actualizar a la ${hay.nombre}"
                 else -> "Buscar actualizaciones"
             },
-            "Las versiones nuevas se publican en GitHub (Saerling/lector) y se instalan encima de esta",
+            "Las versiones nuevas se publican en GitHub (Saerling/Shiori) y se instalan encima de esta",
         ) {
             if (hay != null) com.example.lector.NuevaVersion.verDialogo = true
             else com.example.lector.NuevaVersion.buscarAhora(ctx)
