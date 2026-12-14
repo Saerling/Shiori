@@ -33,6 +33,12 @@ desplazar() { # $1 = nombre. 12 deslizamientos rápidos y la estadística de fot
   local g; g=$(adb shell dumpsys gfxinfo $PKG | grep -E "Total frames rendered|Janky frames:|90th percentile|99th percentile" | head -4 | sed 's/  */ /g' | tr '\n' ';')
   echo "desplazar $1: cpu=$((b-a))ms $g" >> $OUT; }
 pantalla() { adb shell am start -n $ACT --es destino "probar-pantalla:$1" >/dev/null; sleep 4; }
+pestana() { # toca la pestaña con ese texto (en el APK no depurable no hay atajos de prueba)
+  adb shell am start -n $ACT >/dev/null; sleep 3
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml >/dev/null 2>&1
+  local b; b=$(grep -oE "(text|content-desc)=\"$1\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" ui.xml | head -1 | grep -oE '[0-9]+' | tail -4 | tr '\n' ' ')
+  [ -z "$b" ] && { echo "  no encontré la pestaña $1" >> $OUT; return; }
+  set -- $b; adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); sleep 4; }
 
 echo "===== Rendimiento ($PKG) =====" >> $OUT
 echo "APK: $(stat -c %s "$APK") bytes" >> $OUT
@@ -65,19 +71,23 @@ adb shell input keyevent KEYCODE_HOME; sleep 5
 a=$(cpu_ms); sleep 20; b=$(cpu_ms); echo "segundo plano: cpu=$((b-a))ms/20s" >> $OUT
 echo "trabajos programados: $(adb shell dumpsys jobscheduler | grep -c "$PKG")" >> $OUT
 adb shell run-as $PKG du -sk files cache 2>/dev/null | tr '\n' ' ' | sed 's/^/disco (KB): /' >> $OUT; echo >> $OUT
+echo "disco por carpeta (KB): $(adb shell run-as $PKG sh -c 'du -sk files/* shared_prefs 2>/dev/null' | sort -rn | head -8 | tr '\t\n' ': ')" >> $OUT
 adb logcat -d | grep -E "FATAL EXCEPTION|OutOfMemoryError" | head -5 >> $OUT
 
 # La versión que se instala de verdad (no depurable): recién instalada, como tras una actualización, y después de
 # que Android la compile con su perfil (lo que hace él solo con el móvil en reposo).
 if [ -f "$APK_REAL" ]; then
-  adb uninstall $PKG >/dev/null; adb install "$APK_REAL" >/dev/null
-  adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null
-  echo "---- APK optimizado (no depurable) ----" >> $OUT
-  echo "arranque en frío recién instalada: $(arranque) ms" >> $OUT
+  # Misma firma: se instala encima y conserva la biblioteca de 600 mangas.
+  adb install -r "$APK_REAL" >/dev/null
+  echo "---- APK optimizado (no depurable), con los 600 mangas ----" >> $OUT
+  echo "arranque en frío recién actualizada: $(arranque) ms" >> $OUT
   reposo inicio-real
-  pantalla Library 2>/dev/null; adb shell am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n $PKG/androidx.profileinstaller.ProfileInstallReceiver >/dev/null 2>&1; sleep 5
+  pestana Biblioteca; sleep 4; desplazar biblioteca-real
+  pestana Historial; sleep 3; desplazar historial-real
+  echo "memoria (real): $(memoria)" >> $OUT
+  adb shell am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n $PKG/androidx.profileinstaller.ProfileInstallReceiver >/dev/null 2>&1; sleep 5
   adb shell am force-stop $PKG; adb shell cmd package compile -f -m speed-profile $PKG >/dev/null 2>&1
   echo "arranque en frío tras compilar el perfil: $(arranque) ms" >> $OUT
-  echo "memoria (real, vacía): $(memoria)" >> $OUT
+  pestana Biblioteca; sleep 4; desplazar biblioteca-real-perfil
 fi
 cat $OUT
