@@ -66,4 +66,18 @@ a=$(cpu_ms); sleep 20; b=$(cpu_ms); echo "segundo plano: cpu=$((b-a))ms/20s" >> 
 echo "trabajos programados: $(adb shell dumpsys jobscheduler | grep -c "$PKG")" >> $OUT
 adb shell run-as $PKG du -sk files cache 2>/dev/null | tr '\n' ' ' | sed 's/^/disco (KB): /' >> $OUT; echo >> $OUT
 adb logcat -d | grep -E "FATAL EXCEPTION|OutOfMemoryError" | head -5 >> $OUT
+
+# La versión que se instala de verdad (no depurable): recién instalada, como tras una actualización, y después de
+# que Android la compile con su perfil (lo que hace él solo con el móvil en reposo).
+if [ -f "$APK_REAL" ]; then
+  adb uninstall $PKG >/dev/null; adb install "$APK_REAL" >/dev/null
+  adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null
+  echo "---- APK optimizado (no depurable) ----" >> $OUT
+  echo "arranque en frío recién instalada: $(arranque) ms" >> $OUT
+  reposo inicio-real
+  pantalla Library 2>/dev/null; adb shell am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n $PKG/androidx.profileinstaller.ProfileInstallReceiver >/dev/null 2>&1; sleep 5
+  adb shell am force-stop $PKG; adb shell cmd package compile -f -m speed-profile $PKG >/dev/null 2>&1
+  echo "arranque en frío tras compilar el perfil: $(arranque) ms" >> $OUT
+  echo "memoria (real, vacía): $(memoria)" >> $OUT
+fi
 cat $OUT

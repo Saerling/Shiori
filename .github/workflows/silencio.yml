@@ -57,8 +57,10 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.9 }
-      - name: Compilar APK de prueba
-        run: gradle assembleSilencio -Pprueba
+      - name: Compilar APK optimizado y APK de prueba
+        run: |
+          gradle assembleSilencio && cp app/build/outputs/apk/silencio/app-silencio.apk real.apk
+          gradle assembleSilencio -Pprueba
       - name: Activar KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -66,6 +68,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Emulador
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APK_REAL: real.apk
         with:
           api-level: 34
           arch: x86_64
