@@ -126,5 +126,6 @@ adb logcat -d > logcat-silencio.txt
   echo "===== Cierres (FATAL) ====="; grep -B2 -A30 "FATAL EXCEPTION" logcat-silencio.txt | head -200
   echo "===== Monkey ====="; grep -E "CRASH|ANR|Monkey finished|Events injected" monkey.txt | head -20
   echo "===== Errores de Compose / avisos graves ====="; grep -E "E AndroidRuntime|IllegalArgument|IllegalState|NullPointer|IndexOutOfBounds" logcat-silencio.txt | head -40
+  echo "===== Red / fuente (catálogo) ====="; grep -iE "eternal|HttpException|SocketTimeout|UnknownHost|SSLHandshake|cloudflare|HTTP error|LectorPrueba" logcat-silencio.txt | tail -20 | cut -c1-260
   echo "===== ultimo_fallo ====="; adb shell run-as $PKG cat files/ultimo_fallo.txt 2>/dev/null | head -80; } > fallos.txt
 cat fallos.txt

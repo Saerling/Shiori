@@ -1416,7 +1416,13 @@ object Imagenes {
     /** Bytes que ocupa la caché de imágenes en disco. */
     fun tamanoDisco(): Long = disco?.listFiles()?.sumOf { it.length() } ?: 0L
 
-    /** Vacía la caché de imágenes (memoria y disco). */
+    /**
+     * Suelta imágenes decodificadas de la memoria (todas o la mitad menos usada). El disco NO se toca: se vuelven a
+     * decodificar de ahí sin gastar red.
+     */
+    fun recortarMemoria(todo: Boolean) { if (todo) memoria.evictAll() else memoria.trimToSize(memoria.maxSize() / 2) }
+
+    /** Vacía la caché de imágenes (memoria y disco). Solo para «Borrar caché» en Ajustes. */
     fun vaciar() {
         memoria.evictAll()
         disco?.listFiles()?.forEach { it.delete() }

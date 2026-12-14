@@ -28,6 +28,29 @@ object Persistencia {
     fun leerLineas(archivo: File): List<String> =
         if (!archivo.exists()) emptyList() else archivo.bufferedReader(Charsets.UTF_8).useLines { s -> s.filter { it.isNotEmpty() }.toList() }
 
+    /**
+     * Como [escribirLineas] pero comprimido (gzip rápido). Para listas largas y repetitivas (direcciones de capítulos que
+     * comparten casi todo el principio): ocupan del orden de 10 veces menos en el móvil.
+     */
+    fun escribirLineasGz(archivo: File, lineas: Sequence<String>) {
+        archivo.parentFile?.mkdirs()
+        val tmp = File(archivo.path + ".tmp")
+        val gz = object : java.util.zip.GZIPOutputStream(tmp.outputStream(), 32 * 1024) { init { def.setLevel(java.util.zip.Deflater.BEST_SPEED) } }
+        gz.bufferedWriter(Charsets.UTF_8).use { w -> lineas.forEach { w.write(it); w.write('\n'.code) } }
+        if (!tmp.renameTo(archivo)) { archivo.delete(); tmp.renameTo(archivo) }
+    }
+
+    /** Lee un archivo de líneas, comprimido con [escribirLineasGz] o en texto plano (los de versiones anteriores). */
+    fun leerLineasGzOTexto(archivo: File): List<String> {
+        if (!archivo.exists()) return emptyList()
+        val entrada = java.io.BufferedInputStream(archivo.inputStream(), 32 * 1024)
+        entrada.mark(2)
+        val esGz = entrada.read() == 0x1f && entrada.read() == 0x8b
+        entrada.reset()
+        val flujo = if (esGz) java.util.zip.GZIPInputStream(entrada, 32 * 1024) else entrada
+        return flujo.bufferedReader(Charsets.UTF_8).useLines { s -> s.filter { it.isNotEmpty() }.toList() }
+    }
+
     /** Ejecuta en el hilo de guardado. */
     fun enFondo(tarea: () -> Unit) { hilo.execute { runCatching(tarea) } }
 }
@@ -57,8 +80,8 @@ class ArchivoAgrupado(private val archivo: File, private val esperaMs: Long = 40
 }
 
 /**
- * Capítulos conocidos de cada manga (para saber cuáles son nuevos al actualizar): un archivo pequeño por manga.
- * Antes iban todos juntos en las preferencias.
+ * Capítulos conocidos de cada manga (para saber cuáles son nuevos al actualizar): un archivo pequeño por manga,
+ * comprimido (con 600 mangas grandes pasaban de 100 MB en texto plano). Antes iban todos juntos en las preferencias.
  */
 class CapitulosConocidos(carpetaBase: File) {
     private val carpeta = File(carpetaBase, "conocidos").apply { mkdirs() }
@@ -70,19 +93,19 @@ class CapitulosConocidos(carpetaBase: File) {
 
     fun limpiar(conservar: Set<Pair<Long, String>>): Int {
         val nombres = conservar.mapTo(HashSet()) { archivo(it.first, it.second).name }
-        return carpeta.listFiles()?.count { it.isFile && it.name !in nombres && it.delete() } ?: 0
+        return carpeta.listFiles()?.count { it.isFile && !it.name.startsWith(".") && it.name !in nombres && it.delete() } ?: 0
     }
 
     /** null = nunca se registró (no es lo mismo que una lista vacía). */
     fun leer(fuenteId: Long, urlManga: String): Set<String>? {
         val f = archivo(fuenteId, urlManga)
-        return if (f.exists()) Persistencia.leerLineas(f).toHashSet() else null
+        return if (f.exists()) runCatching { Persistencia.leerLineasGzOTexto(f).toHashSet() }.getOrDefault(HashSet()) else null
     }
 
     fun guardar(fuenteId: Long, urlManga: String, urls: Set<String>) {
         val f = archivo(fuenteId, urlManga)
         val copia = urls.toList()
-        Persistencia.enFondo { Persistencia.escribirLineas(f, copia.asSequence()) }
+        Persistencia.enFondo { Persistencia.escribirLineasGz(f, copia.asSequence()) }
     }
 
     fun olvidar(fuenteId: Long, urlManga: String) {
@@ -90,9 +113,23 @@ class CapitulosConocidos(carpetaBase: File) {
         Persistencia.enFondo { f.delete() }
     }
 
+    /** Pasa a comprimidos los archivos que quedaron en texto plano (una sola vez: deja una marca en la carpeta). */
+    fun comprimirViejos() {
+        val marca = File(carpeta, ".comprimidos")
+        if (marca.exists()) return
+        carpeta.listFiles()?.forEach { f ->
+            if (!f.isFile || f.name.startsWith(".") || f.name.endsWith(".tmp")) return@forEach
+            runCatching {
+                val esGz = f.inputStream().use { it.read() == 0x1f && it.read() == 0x8b }
+                if (!esGz) Persistencia.escribirLineasGz(f, Persistencia.leerLineas(f).asSequence())
+            }
+        }
+        runCatching { marca.createNewFile() }
+    }
+
     /** Escritura inmediata (para la migración desde las preferencias). */
     fun guardarYa(fuenteId: Long, urlManga: String, urls: Collection<String>) =
-        Persistencia.escribirLineas(archivo(fuenteId, urlManga), urls.asSequence())
+        Persistencia.escribirLineasGz(archivo(fuenteId, urlManga), urls.asSequence())
 }
 
 /**

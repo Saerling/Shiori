@@ -32,6 +32,9 @@ object Portadas {
         memoria.remove(id)
     }
 
+    /** Suelta parte (o todas) las portadas decodificadas; se vuelven a leer del disco al hacer falta. */
+    fun recortarMemoria(todo: Boolean) { if (todo) memoria.evictAll() else memoria.trimToSize(memoria.maxSize() / 2) }
+
     suspend fun cargar(archivo: File, id: String, ladoMax: Int = 600): ImageBitmap? {
         memoria.get(id)?.let { return it }
         return withContext(Dispatchers.IO) {

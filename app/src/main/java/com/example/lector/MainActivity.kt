@@ -58,16 +58,27 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+    // Solo memoria: antes también borraba del disco todas las portadas descargadas (Imagenes.vaciar), y como Android
+    // avisa cada vez que la app pasa a segundo plano, al volver se descargaban otra vez todas por internet.
     private fun liberarMemoria() {
         runCatching { com.example.lector.ui.CacheVisor.vaciar() }
-        runCatching { com.example.lector.ui.Imagenes.vaciar() }
+        runCatching { com.example.lector.ui.Imagenes.recortarMemoria(todo = true) }
+        runCatching { Portadas.recortarMemoria(todo = true) }
     }
 
     // El sistema avisa de que falta memoria: se sueltan las cachés antes de que llegue a cerrar la app.
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) liberarMemoria()
+        when {
+            // La app acaba de pasar a segundo plano: se suelta la mitad de las portadas (ocupa menos mientras no se ve
+            // y es menos probable que Android la cierre); la página del lector se queda para volver al instante.
+            level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> {
+                runCatching { com.example.lector.ui.Imagenes.recortarMemoria(todo = false) }
+                runCatching { Portadas.recortarMemoria(todo = false) }
+            }
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> liberarMemoria()
+        }
     }
 
     private lateinit var almacen: Almacen

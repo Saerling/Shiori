@@ -1905,6 +1905,8 @@ class Almacen private constructor(private val contexto: Context) {
     init {
         runCatching { migrarDescargasViejas() }
         runCatching { migrarConocidos() }
+        // Capítulos conocidos guardados en texto plano por versiones anteriores: se comprimen una vez, en segundo plano.
+        Persistencia.enFondo { conocidos.comprimirViejos() }
         // Los cómics de antes no tenían fecha de añadido: se usa el orden en que estaban.
         runCatching {
             val l = cargar()
