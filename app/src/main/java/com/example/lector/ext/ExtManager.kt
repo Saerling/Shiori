@@ -341,6 +341,11 @@ class ExtManager private constructor(private val app: Context) {
     /** Fuentes de las extensiones instaladas y de confianza (las reales si ya se cargaron; si no, las del listado). */
     val fuentes: List<FuenteUI> get() = fuentesDerivadas.value
     private val fuentesDerivadas = androidx.compose.runtime.derivedStateOf { calcularFuentes() }
+    // Búsqueda por id en un mapa (antes cada portada de la biblioteca recorría la lista entera de fuentes al pintarse).
+    private val fuentesPorId = androidx.compose.runtime.derivedStateOf { fuentes.associateBy { it.id } }
+
+    /** La fuente con ese id (de las instaladas y de confianza), o null. */
+    fun fuente(id: Long): FuenteUI? = fuentesPorId.value[id]
 
     private fun calcularFuentes(): List<FuenteUI> =
         instaladas.filter { it.confiable && it.errorCarga == null }.flatMap { e ->
@@ -1016,7 +1021,7 @@ class ExtManager private constructor(private val app: Context) {
 
     /** ¿La fuente pertenece a una extensión en incógnito? (lo consulta el historial). */
     fun fuenteIncognita(fuenteId: Long): Boolean =
-        incognitas.isNotEmpty() && fuentes.firstOrNull { it.id == fuenteId }?.pkg?.let { it in incognitas } == true
+        incognitas.isNotEmpty() && fuente(fuenteId)?.pkg?.let { it in incognitas } == true
 
     fun alternarFijada(id: Long) {
         val s = id.toString()

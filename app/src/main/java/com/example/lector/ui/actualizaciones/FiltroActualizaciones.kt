@@ -110,7 +110,7 @@ fun HojaFiltroActualizaciones(lista: List<ActualizacionCap>, ext: ExtManager, on
     val f = FiltrosActualizaciones
     val fuentes = remember(lista, f.fuentesOcultas) { (lista.map { it.fuenteId }.distinct() + f.fuentesOcultas).distinct() }
     val nombres = remember(fuentes, ext.fuentes) {
-        fuentes.associateWith { id -> ext.fuentes.firstOrNull { it.id == id }?.nombre ?: "Fuente $id" }
+        fuentes.associateWith { id -> ext.fuente(id)?.nombre ?: "Fuente $id" }
     }
     HojaLector(onCerrar) {
         // La hoja limita el alto al 85 % de la pantalla: el contenido se desplaza dentro (y el arrastre de la hoja

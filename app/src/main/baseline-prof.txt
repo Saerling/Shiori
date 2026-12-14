@@ -1,0 +1,6 @@
+# Perfil de arranque y uso de Shiori (formato legible de ART). Android compila por adelantado (AOT) lo que aparece
+# aquí en cuanto instala o actualiza la app, en vez de interpretarlo y compilarlo poco a poco mientras se usa: la app
+# abre más rápido y no tropieza las primeras veces que se desplaza o se abre el lector tras cada actualización.
+# Las librerías (Compose, Material 3…) traen su propio perfil; esto cubre el código de la app.
+HSPLcom/example/lector/**;->**(**)**
+Lcom/example/lector/**;

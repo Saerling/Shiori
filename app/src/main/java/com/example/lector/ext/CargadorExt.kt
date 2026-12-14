@@ -1,5 +1,7 @@
 package com.example.lector.ext
 
+import com.example.lector.aHex
+
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
@@ -40,7 +42,7 @@ object CargadorExt {
     fun esExtension(p: PackageInfo): Boolean = p.reqFeatures.orEmpty().any { it.name == CARACTERISTICA }
 
     private fun sha256(b: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
+        MessageDigest.getInstance("SHA-256").digest(b).aHex()
 
     /** Firmas del paquete (SHA-256 en hexadecimal), o lista vacía si no está firmado. */
     @Suppress("DEPRECATION")

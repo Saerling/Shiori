@@ -1763,7 +1763,7 @@ class Almacen private constructor(private val contexto: Context) {
     // lleva la URL del manga. Antes solo era fuente|capítulo y en fuentes cuyas URLs de capítulo se repiten entre
     // mangas, un capítulo bajado aparecía (y se leía) en todos los mangas de la fuente.
     private fun nombreHash(clave: String): String =
-        java.security.MessageDigest.getInstance("SHA-256").digest(clave.toByteArray()).joinToString("") { "%02x".format(it) }.take(32) + ".cbz"
+        java.security.MessageDigest.getInstance("SHA-256").digest(clave.toByteArray()).aHex().take(32) + ".cbz"
 
     /** Archivo de la descarga; si existe uno viejo (clave sin manga) que el índice asigna a este manga, se usa ese. */
     fun archivoDescarga(fuenteId: Long, urlManga: String, capUrl: String): File {

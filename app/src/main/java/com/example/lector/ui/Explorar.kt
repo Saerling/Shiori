@@ -1,5 +1,7 @@
 package com.example.lector.ui
 
+import com.example.lector.aHex
+
 import com.example.lector.ui.herramientas.heldBackdrop
 import com.example.lector.ui.herramientas.heldPicture
 
@@ -684,7 +686,7 @@ private fun OrdenarNovedades(ext: ExtManager) {
     ) {
         Text("Arrastra para cambiar el orden", style = TipoBase.bodySmall.copy(fontSize = 12.sp), color = Tonos.Secundario)
         orden.toList().forEach { id ->
-            val f = ext.fuentes.firstOrNull { it.id == id }
+            val f = ext.fuente(id)
             key(id) {
                 val levantada = arrastrando == id
                 val escala by animateFloatAsState(if (levantada && !Mov.reducido) 1.04f else 1f, Muelles.espacialRapido(), label = "levantar")
@@ -1444,7 +1446,7 @@ object Imagenes {
     private fun archivoDe(url: String): File? {
         val carpeta = disco ?: return null
         val h = java.security.MessageDigest.getInstance("SHA-1")
-            .digest(url.toByteArray()).joinToString("") { "%02x".format(it) }
+            .digest(url.toByteArray()).aHex()
         return File(carpeta, h)
     }
 

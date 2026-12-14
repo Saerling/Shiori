@@ -64,7 +64,7 @@ class CapitulosConocidos(carpetaBase: File) {
     private val carpeta = File(carpetaBase, "conocidos").apply { mkdirs() }
 
     private fun archivo(fuenteId: Long, urlManga: String): File {
-        val h = MessageDigest.getInstance("SHA-1").digest("$fuenteId|$urlManga".toByteArray()).joinToString("") { "%02x".format(it) }
+        val h = MessageDigest.getInstance("SHA-1").digest("$fuenteId|$urlManga".toByteArray()).aHex()
         return File(carpeta, h)
     }
 
@@ -217,4 +217,13 @@ class ArchivoConjuntoLargo(private val archivo: File, private val esperaMs: Long
         java.io.DataOutputStream(tmp.outputStream().buffered(64 * 1024)).use { o -> datos.forEach { o.writeLong(it) } }
         if (!tmp.renameTo(archivo)) { archivo.delete(); tmp.renameTo(archivo) }
     }
+}
+
+private val DIGITOS_HEX = "0123456789abcdef".toCharArray()
+
+/** Bytes en hexadecimal (para nombres de archivo de cachés). Sin String.format por byte: se llama en cada portada. */
+fun ByteArray.aHex(): String {
+    val r = CharArray(size * 2)
+    for (i in indices) { val v = this[i].toInt() and 0xFF; r[i * 2] = DIGITOS_HEX[v ushr 4]; r[i * 2 + 1] = DIGITOS_HEX[v and 0x0F] }
+    return String(r)
 }

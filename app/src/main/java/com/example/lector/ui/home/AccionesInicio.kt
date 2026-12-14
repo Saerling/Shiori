@@ -139,7 +139,7 @@ class AccionesInicio(
         scope.launch {
             var total = 0
             enLinea.forEach { c ->
-                val f = ext.fuentes.firstOrNull { it.id == c.fuenteId } ?: return@forEach
+                val f = ext.fuente(c.fuenteId) ?: return@forEach
                 runCatching { motor.ficha(f, MangaFuente(c.urlManga.orEmpty(), c.titulo, c.portadaUrl)) }.getOrNull()?.let { ficha ->
                     var caps = ficha.capitulos.asReversed().filter { !ext.esLeido(f.id, c.urlManga.orEmpty(), it.url) }
                     if (maximo != null) caps = caps.take(maximo)

@@ -467,7 +467,7 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
     }
 
     override suspend fun bytesImagen(fuenteId: Long, url: String): ByteArray? = withContext(Dispatchers.IO) {
-        val f = ext.fuentes.firstOrNull { it.id == fuenteId } ?: return@withContext null
+        val f = ext.fuente(fuenteId) ?: return@withContext null
         val src = runCatching { fuenteReal(f) as? HttpSource }.getOrNull() ?: return@withContext null
         val absoluta = if (url.startsWith("http")) url else src.baseUrl.trimEnd('/') + "/" + url.trimStart('/')
         val pedido = okhttp3.Request.Builder().url(absoluta).headers(src.headers)

@@ -603,7 +603,7 @@ fun Inicio(
                     ) { ruta = null }
                     Ruta.MigrarSerie -> {
                         val c = comics.firstOrNull { it.id == migrarId }
-                        val origen = c?.let { x -> ext.fuentes.firstOrNull { it.id == x.fuenteId } }
+                        val origen = c?.let { x -> ext.fuente(x.fuenteId) }
                         if (c == null || origen == null) {
                             // Sin su fuente: se abre su ficha, que enseña «Fuente no disponible» con la búsqueda en las demás.
                             LaunchedEffect(Unit) {
@@ -738,7 +738,7 @@ fun Inicio(
                     if (ultimoLinea != null && (ultimo == null || ultimoLinea.leido >= ultimo.leido)) {
                         val e = ultimoLinea
                         // Cargar la extensión tarda: se pide en segundo plano y, mientras, se usa lo que ya haya en caché.
-                        val fuenteMini = ext.fuentes.firstOrNull { it.id == e.fuenteId }
+                        val fuenteMini = ext.fuente(e.fuenteId)
                         val cabeceras by produceState(
                             initialValue = fuenteMini?.let { Motor.actual?.cabeceras(it) }.orEmpty(), fuenteMini?.id,
                         ) {

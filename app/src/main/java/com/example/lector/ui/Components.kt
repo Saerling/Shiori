@@ -98,7 +98,7 @@ fun ComicCover(comic: Comic, almacen: Almacen, modifier: Modifier = Modifier, sh
 fun rememberCabeceras(fuenteId: Long): Map<String, String> {
     val ctx = LocalContext.current
     val ext = remember { ExtManager.obtener(ctx) }
-    val f = ext.fuentes.firstOrNull { it.id == fuenteId }
+    val f = ext.fuente(fuenteId)
     val inicial = remember(fuenteId, f) { f?.let { Motor.actual?.cabeceras(it) }.orEmpty() }
     val cab by produceState(inicial, fuenteId, f) {
         if (f != null) value = Motor.actual?.cabecerasCargando(f).orEmpty()

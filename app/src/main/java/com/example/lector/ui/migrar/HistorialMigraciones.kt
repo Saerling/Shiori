@@ -86,7 +86,7 @@ object HistorialMigraciones {
 
     /** Nombre legible de una fuente aunque ya no esté instalada (del listado si lo ofrece). */
     fun nombreFuente(ext: ExtManager, id: Long): String =
-        ext.fuentes.firstOrNull { it.id == id }?.let { "${it.nombre} (${it.lang.uppercase()})" }
+        ext.fuente(id)?.let { "${it.nombre} (${it.lang.uppercase()})" }
             ?: ext.extensionDeFuente(id).second?.fuentes?.firstOrNull { it.id == id }?.let { "${it.nombre} (${it.lang.uppercase()})" }
             ?: "Fuente $id"
 

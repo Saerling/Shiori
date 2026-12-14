@@ -443,7 +443,7 @@ fun FuenteDetalleScreen(
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val f = ext.fuentes.firstOrNull { it.id == fuenteId }
+    val f = ext.fuente(fuenteId)
     val motor = Motor.actual
     LaunchedEffect(fuenteId) { f?.let { ext.marcarReciente(it.id) } }
 

@@ -87,7 +87,7 @@ fun DialogoDuplicado(ext: ExtManager, almacen: Almacen, alRecargar: () -> Unit, 
             Alignment.Center,
         ) {
             val d = ultimo ?: return@Box
-            val nombreViejo = ext.fuentes.firstOrNull { it.id == d.existente.fuenteId }?.nombre ?: "otra fuente"
+            val nombreViejo = ext.fuente(d.existente.fuenteId)?.nombre ?: "otra fuente"
             AnimatedVisibility(
                 visible = p != null,
                 enter = scaleIn(tween(260, easing = EnfasisEasing), initialScale = 0.94f) + fadeIn(tween(180)) +

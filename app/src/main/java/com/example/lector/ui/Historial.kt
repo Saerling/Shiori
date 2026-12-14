@@ -250,7 +250,7 @@ private fun FilaHistorial(item: ItemHistorial, almacen: Almacen, hora: String, a
                     AccionGesto.ANTERIORES -> ext.marcarLeido(e.fuenteId, e.urlManga, e.capUrl)
                     AccionGesto.MARCA -> ext.alternarMarcado(e.fuenteId, e.urlManga, e.capUrl)
                     AccionGesto.DESCARGA -> {
-                        val f = ext.fuentes.firstOrNull { it.id == e.fuenteId }
+                        val f = ext.fuente(e.fuenteId)
                         when {
                             descargado -> { almacen.borrarDescarga(e.fuenteId, e.urlManga, e.capUrl); com.example.lector.Descargas.version.value++ }
                             f == null -> Avisos.mostrar("Esa fuente no está disponible ahora")

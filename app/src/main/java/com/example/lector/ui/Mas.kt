@@ -158,7 +158,7 @@ fun EstadisticasScreen(comics: List<Comic>, almacen: Almacen, ext: ExtManager, o
     val descargas = remember(almacen.version) { almacen.totalDescargas() to almacen.bytesDescargas() }
     val porFuente = remember(comics, ext.fuentes) {
         comics.filter { it.enLinea }.groupingBy { it.fuenteId }.eachCount().entries.sortedByDescending { it.value }.take(6)
-            .map { (id, n) -> (ext.fuentes.firstOrNull { it.id == id }?.nombre ?: "Fuente $id") to n }
+            .map { (id, n) -> (ext.fuente(id)?.nombre ?: "Fuente $id") to n }
     }
     // Replay: subpantalla propia, sin ruta nueva.
     var verReplay by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }

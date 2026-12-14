@@ -326,7 +326,7 @@ fun ActualizacionesScreen(
                 AccionBarra(Iconos.Descargar, "Descargar") {
                     var n = 0
                     seleccionadas().groupBy { it.fuenteId to it.urlManga }.forEach { (k, filas) ->
-                        val f = ext.fuentes.firstOrNull { it.id == k.first } ?: return@forEach
+                        val f = ext.fuente(k.first) ?: return@forEach
                         n += Descargas.encolar(
                             ctx, f, k.second, filas.first().titulo,
                             filas.map { com.example.lector.CacheFichas.conMemo(it.fuenteId, it.urlManga, CapituloFuente(it.capUrl, it.capNombre, it.capFecha, it.scanlator, it.capNumero)) }.asReversed(),
@@ -501,7 +501,7 @@ private fun FilaActualizacion(
     val hora = remember(a.detectado) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(a.detectado)) }
 
     val descargar = {
-        val f = ext.fuentes.firstOrNull { it.id == a.fuenteId }
+        val f = ext.fuente(a.fuenteId)
         when {
             estado is EstadoDescarga.Descargando -> Descargas.cancelar(ctx, k)
             estado is EstadoDescarga.Listo -> { almacen.borrarDescarga(a.fuenteId, a.urlManga, a.capUrl); Descargas.version.value++ }

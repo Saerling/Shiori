@@ -345,10 +345,11 @@ object Programador {
         }
 
         if (alm.revisarExtensiones) {
+            // Sin gastar batería cuando queda poca (como la revisión de la biblioteca).
             val req = PeriodicWorkRequestBuilder<TrabajoExtensiones>(12, TimeUnit.HOURS)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).setRequiresBatteryNotLow(true).build())
                 .build()
-            wm.enqueueUniquePeriodicWork(EXTENSIONES, ExistingPeriodicWorkPolicy.KEEP, req)
+            wm.enqueueUniquePeriodicWork(EXTENSIONES, ExistingPeriodicWorkPolicy.UPDATE, req)
         } else {
             wm.cancelUniqueWork(EXTENSIONES)
         }
@@ -356,7 +357,7 @@ object Programador {
         val dias = alm.copiaAutoDias
         if (dias > 0) {
             val req = PeriodicWorkRequestBuilder<TrabajoCopia>(dias.toLong(), TimeUnit.DAYS)
-                .setConstraints(Constraints.Builder().setRequiresStorageNotLow(true).build())
+                .setConstraints(Constraints.Builder().setRequiresStorageNotLow(true).setRequiresBatteryNotLow(true).build())
                 .build()
             wm.enqueueUniquePeriodicWork(COPIA, ExistingPeriodicWorkPolicy.UPDATE, req)
         } else {

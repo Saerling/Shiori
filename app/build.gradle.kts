@@ -88,6 +88,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.core:core-ktx:1.13.1")
+    // Instala el perfil de baseline-prof.txt aunque la app no venga de Play Store (APK de GitHub / actualización interna).
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     // WebView: quitar la cabecera X-Requested-With (Cloudflare y los captchas la usan para detectar apps)
     implementation("androidx.webkit:webkit:1.12.1")
     // Trabajos en segundo plano: buscar capítulos nuevos, descargas, revisar extensiones y copias automáticas.

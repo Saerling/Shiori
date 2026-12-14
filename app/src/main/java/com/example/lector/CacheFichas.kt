@@ -39,7 +39,7 @@ object CacheFichas {
 
     private fun archivo(fuenteId: Long, url: String): File? {
         val c = carpeta ?: return null
-        val h = MessageDigest.getInstance("SHA-1").digest(clave(fuenteId, url).toByteArray()).joinToString("") { "%02x".format(it) }
+        val h = MessageDigest.getInstance("SHA-1").digest(clave(fuenteId, url).toByteArray()).aHex()
         return File(c, "$h.json.gz")
     }
 

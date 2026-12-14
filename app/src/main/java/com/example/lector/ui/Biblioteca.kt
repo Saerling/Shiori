@@ -155,7 +155,7 @@ fun BibliotecaScreen(
     val fuentes = ext.fuentes
     // Idioma por fuente, calculado una vez (antes se buscaba en toda la lista por cada manga en cada repintado).
     val idiomaDe = remember(fuentes) { fuentes.associate { it.id to it.lang } }
-    fun nombreFuente(c: Comic) = if (!c.enLinea) "Local" else fuentes.firstOrNull { it.id == c.fuenteId }?.nombre ?: "Fuente ${c.fuenteId}"
+    fun nombreFuente(c: Comic) = if (!c.enLinea) "Local" else ext.fuente(c.fuenteId)?.nombre ?: "Fuente ${c.fuenteId}"
     fun descargasDe(c: Comic) = if (!c.enLinea) 0 else descargas["${c.fuenteId}|${c.urlManga}"] ?: 0
 
     // ---- Qué se ve ----
@@ -216,7 +216,7 @@ fun BibliotecaScreen(
                 }
             }
             Agrupar.FUENTE -> filtrados.groupBy { if (it.enLinea) it.fuenteId else 0L }.map { (id, l) ->
-                GrupoBiblioteca("f$id", if (id == 0L) "Local" else fuentes.firstOrNull { it.id == id }?.nombre ?: "Fuente $id", ordenar(l), null)
+                GrupoBiblioteca("f$id", if (id == 0L) "Local" else ext.fuente(id)?.nombre ?: "Fuente $id", ordenar(l), null)
             }.sortedBy { it.nombre.lowercase() }
             Agrupar.ESTADO -> filtrados.groupBy { if (it.enLinea) estadoPublicacion(it.estado) else "Local" }.map { (n, l) ->
                 GrupoBiblioteca("e$n", n, ordenar(l), null)
@@ -270,7 +270,7 @@ fun BibliotecaScreen(
         scope.launch {
             var total = 0
             enLinea.forEach { c ->
-                val f = ext.fuentes.firstOrNull { it.id == c.fuenteId } ?: return@forEach
+                val f = ext.fuente(c.fuenteId) ?: return@forEach
                 runCatching { motor.ficha(f, MangaFuente(c.urlManga.orEmpty(), c.titulo, c.portadaUrl)) }.getOrNull()?.let { ficha ->
                     var caps = ficha.capitulos.asReversed().filter { !soloNoLeidos || !ext.esLeido(f.id, c.urlManga.orEmpty(), it.url) }
                     if (maximo != null) caps = caps.take(maximo)

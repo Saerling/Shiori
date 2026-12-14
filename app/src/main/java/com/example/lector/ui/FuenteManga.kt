@@ -161,7 +161,7 @@ fun FichaMangaScreen(
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val f = ext.fuentes.firstOrNull { it.id == fuenteId }
+    val f = ext.fuente(fuenteId)
     val motor = Motor.actual
 
     var ficha by remember { mutableStateOf<FichaManga?>(null) }
@@ -633,7 +633,7 @@ fun FichaMangaScreen(
                                 grupo.forEach { k ->
                                     val fid = k.substringBefore('|').toLongOrNull() ?: return@forEach
                                     val url = k.substringAfter('|')
-                                    val fu = ext.fuentes.firstOrNull { it.id == fid }
+                                    val fu = ext.fuente(fid)
                                     ChipSel(fu?.nombre ?: "Fuente no instalada", k == esta, onLongClick = {
                                         if (k != principal) { ext.separar(principal, k); Avisos.mostrar("Separada: vuelve a la biblioteca") }
                                     }) {
@@ -1119,7 +1119,7 @@ fun FichaMangaScreen(
         DialogoShiori("Combinar «$tituloFicha» con…", { combinando = false }) {
             Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) { CampoBusqueda(q, { q = it }, "Buscar en tu biblioteca") }
             candidatas.forEach { c ->
-                val nombre = ext.fuentes.firstOrNull { it.id == c.fuenteId }?.nombre ?: "otra fuente"
+                val nombre = ext.fuente(c.fuenteId)?.nombre ?: "otra fuente"
                 OpcionPildora("${c.titulo} · $nombre", false) {
                     ext.fusionar(principal, "${c.fuenteId}|${c.urlManga}")
                     Tacto.confirmar(); Avisos.mostrar("Combinadas: en la biblioteca queda una sola entrada")
@@ -1309,7 +1309,7 @@ fun LeerOnlineScreen(
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val f = ext.fuentes.firstOrNull { it.id == fuenteId }
+    val f = ext.fuente(fuenteId)
     val motor = Motor.actual
     if (f == null || motor == null || capitulos.isEmpty()) {
         Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
