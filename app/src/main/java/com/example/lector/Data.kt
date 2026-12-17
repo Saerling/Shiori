@@ -371,6 +371,7 @@ class Almacen private constructor(private val contexto: Context) {
     var marcarDuplicadosNuevos by prefBool(prefs, "marcar_dup_nuevos", false)
     var borrarAlMarcar by prefBool(prefs, "borrar_al_marcar", false)
     var segAlMarcar by prefBool(prefs, "seg_al_marcar", true)
+    var segTraerAlAbrir by prefBool(prefs, "seg_traer_al_abrir", false)
     var rotarAnchas by prefBool(prefs, "rotar_anchas", false)
     fun idsDe(lista: String): Set<String> = lista.split(',').filter { it.isNotBlank() }.toSet()
 

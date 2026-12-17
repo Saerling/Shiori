@@ -121,6 +121,7 @@ class MainActivity : ComponentActivity() {
         com.example.lector.ui.Aspecto.iniciar(applicationContext)
         com.example.lector.ui.CacheBytes.iniciar(applicationContext)
         if (savedInstanceState == null) fallo = Fallos.recoger(applicationContext)
+        if (savedInstanceState == null) Thread { Atajos.publicar(applicationContext) }.apply { priority = Thread.MIN_PRIORITY }.start()
         almacen = Almacen.obtener(applicationContext)
         aplicarBarras(oscuro = almacen.modoTema != ModoTema.CLARO)
         com.example.lector.ui.Imagenes.iniciar(applicationContext)

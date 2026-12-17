@@ -414,6 +414,7 @@ fun AjSeguimientoScreen(almacen: Almacen, onBack: () -> Unit) {
     var clientId by remember { mutableStateOf(almacen.anilistClientId) }
     PaginaAjustes("Seguimiento", onBack) {
         FilaSwitch("Subir el progreso al marcar como leído", "También al marcar capítulos a mano, no solo al leerlos", almacen.segAlMarcar) { almacen.segAlMarcar = it }
+        FilaSwitch("Traer el progreso al abrir la ficha", "Si un servicio va más adelante que la app, marca esos capítulos como leídos (sincronización en dos sentidos)", almacen.segTraerAlAbrir) { almacen.segTraerAlAbrir = it }
         Divisor()
         TituloSeccion("Otros servicios")
         CuentasSeguimiento()

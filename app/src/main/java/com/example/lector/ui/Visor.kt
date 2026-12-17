@@ -1114,7 +1114,9 @@ private fun PaginaPaginada(
                 }
             ) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
-                    p.partes.forEach { Image(it, null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth, colorFilter = filtro) }
+                    val anim = p.animada
+                    if (anim != null) ImagenAnimada(anim, p.muestra, p.partes[0], filtro, Modifier.fillMaxWidth().aspectRatio(1f / p.proporcion), ajustarAncho = true)
+                    else p.partes.forEach { Image(it, null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth, colorFilter = filtro) }
                 }
             }
         }
@@ -1182,13 +1184,13 @@ private fun ZoomPagina(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Image(
-            bitmap = p.partes[0], contentDescription = null, contentScale = contentScale, colorFilter = filtro,
-            modifier = Modifier.fillMaxSize().graphicsLayer {
-                scaleX = escala; scaleY = escala
-                translationX = desplazamiento.x; translationY = desplazamiento.y
-            },
-        )
+        val capa = Modifier.fillMaxSize().graphicsLayer {
+            scaleX = escala; scaleY = escala
+            translationX = desplazamiento.x; translationY = desplazamiento.y
+        }
+        val anim = p.animada
+        if (anim != null) ImagenAnimada(anim, p.muestra, p.partes[0], filtro, capa)
+        else Image(bitmap = p.partes[0], contentDescription = null, contentScale = contentScale, colorFilter = filtro, modifier = capa)
     }
 }
 
@@ -1346,7 +1348,9 @@ private fun PaginaTira(origen: OrigenPaginas, indice: Int, anchoMax: Int, recort
     val p = pag
     if (p != null) {
         Column(Modifier.fillMaxWidth()) {
-            p.partes.forEach { Image(it, null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth, colorFilter = filtro) }
+            val anim = p.animada
+            if (anim != null) ImagenAnimada(anim, p.muestra, p.partes[0], filtro, Modifier.fillMaxWidth().aspectRatio(1f / p.proporcion), ajustarAncho = true)
+            else p.partes.forEach { Image(it, null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth, colorFilter = filtro) }
         }
     } else {
         Box(

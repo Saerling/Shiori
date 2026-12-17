@@ -6,7 +6,10 @@ import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
 import android.os.Build
 import android.util.LruCache
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import com.example.lector.Almacen
 import com.example.lector.Cbz
@@ -113,10 +116,16 @@ object CacheBytes {
 }
 
 /** Una página ya decodificada. Las muy altas (webtoon) vienen partidas en tiras que la GPU sí puede dibujar. */
-class PaginaLista(val partes: List<ImageBitmap>, val anchoOriginal: Int, val altoOriginal: Int) {
+class PaginaLista(
+    val partes: List<ImageBitmap>, val anchoOriginal: Int, val altoOriginal: Int,
+    /** Bytes de un GIF o WebP animado (Android 9+): se dibuja moviéndose con [ImagenAnimada]; partes[0] es el primer fotograma. */
+    val animada: ByteArray? = null,
+    /** Reducción con la que se decodifica la animación (la misma que el primer fotograma). */
+    val muestra: Int = 1,
+) {
     val ancha: Boolean get() = anchoOriginal > altoOriginal * 1.1f
     val proporcion: Float get() = if (anchoOriginal > 0) altoOriginal.toFloat() / anchoOriginal else 1.45f
-    val bytesMemoria: Int get() = partes.sumOf { it.width * it.height * 4 }
+    val bytesMemoria: Int get() = partes.sumOf { it.width * it.height * 4 } + (animada?.size ?: 0)
 }
 
 private const val ALTO_TIRA = 4096
@@ -190,6 +199,12 @@ suspend fun decodificar(
 
     val altoFinal = rh / muestra
     val alta = altoFinal > ALTO_TIRA
+
+    // GIF y WebP animados (Komikku los mueve; antes aquí salían quietos). Se guarda el primer fotograma para medir.
+    if (mitad == 0 && !alta && android.os.Build.VERSION.SDK_INT >= 28 && esAnimada(bytes) && variosFotogramas(bytes)) {
+        val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = muestra })
+        if (b != null) return@withContext PaginaLista(listOf(b.asImageBitmap()), w, h, animada = bytes, muestra = muestra)
+    }
 
     // «Girar las páginas anchas» de Mihon (mitad 3): entera y girada 90° para que ocupe la pantalla en vertical.
     if (mitad == 3) {
@@ -280,4 +295,68 @@ internal class TareasCompartidas<T>(private val scope: CoroutineScope) {
             if (cancelar) e.tarea.cancel()
         }
     }
+}
+
+
+/** GIF (cabecera «GIF8») o WebP con la marca de animación en su bloque VP8X. */
+fun esAnimada(b: ByteArray): Boolean {
+    if (b.size > 6 && b[0] == 'G'.code.toByte() && b[1] == 'I'.code.toByte() && b[2] == 'F'.code.toByte() && b[3] == '8'.code.toByte()) return true
+    if (b.size < 21) return false
+    fun en(i: Int, t: String) = t.indices.all { b[i + it] == t[it].code.toByte() }
+    return en(0, "RIFF") && en(8, "WEBP") && en(12, "VP8X") && (b[20].toInt() and 0x02) != 0
+}
+
+/** Un GIF de un solo fotograma sigue el camino normal (recorte de bordes y bitmap de hardware). */
+private fun variosFotogramas(b: ByteArray): Boolean {
+    if (b[0] != 'G'.code.toByte()) return true // WebP: ya se miró la marca de animación
+    if (android.os.Build.VERSION.SDK_INT < 28) return false
+    return runCatching {
+        android.graphics.ImageDecoder.decodeDrawable(android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(b))) { d, info, _ ->
+            d.setTargetSize((info.size.width / 8).coerceAtLeast(1), (info.size.height / 8).coerceAtLeast(1))
+        } is android.graphics.drawable.AnimatedImageDrawable
+    }.getOrDefault(false)
+}
+
+/** Dibuja una imagen animada con AnimatedImageDrawable (Android 9+), con el filtro de color del visor. */
+@androidx.compose.runtime.Composable
+fun ImagenAnimada(
+    bytes: ByteArray,
+    muestra: Int,
+    primerFotograma: androidx.compose.ui.graphics.ImageBitmap,
+    filtro: androidx.compose.ui.graphics.ColorFilter?,
+    modifier: androidx.compose.ui.Modifier,
+    ajustarAncho: Boolean = false,
+) {
+    if (android.os.Build.VERSION.SDK_INT < 28) return
+    var dib by androidx.compose.runtime.remember(bytes) { androidx.compose.runtime.mutableStateOf<android.graphics.drawable.Drawable?>(null) }
+    androidx.compose.runtime.LaunchedEffect(bytes) {
+        dib = withContext(Dispatchers.Default) {
+            runCatching {
+                android.graphics.ImageDecoder.decodeDrawable(android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes))) { d, info, _ ->
+                    if (muestra > 1) d.setTargetSize((info.size.width / muestra).coerceAtLeast(1), (info.size.height / muestra).coerceAtLeast(1))
+                }
+            }.getOrNull()
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(dib) {
+        (dib as? android.graphics.drawable.AnimatedImageDrawable)?.start()
+        onDispose { (dib as? android.graphics.drawable.AnimatedImageDrawable)?.stop() }
+    }
+    // Mientras se prepara la animación se ve el primer fotograma (sin parpadeo).
+    if (dib == null) {
+        androidx.compose.foundation.Image(
+            primerFotograma, null, modifier,
+            contentScale = if (ajustarAncho) androidx.compose.ui.layout.ContentScale.FillWidth else androidx.compose.ui.layout.ContentScale.Fit,
+            colorFilter = filtro,
+        )
+        return
+    }
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { c -> android.widget.ImageView(c).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER; adjustViewBounds = ajustarAncho } },
+        update = { v ->
+            if (v.drawable !== dib) v.setImageDrawable(dib)
+            v.colorFilter = filtro?.asAndroidColorFilter()
+        },
+        modifier = modifier,
+    )
 }

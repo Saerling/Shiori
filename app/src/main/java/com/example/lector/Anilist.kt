@@ -143,4 +143,52 @@ object Anilist {
             JSONObject().put("id", mediaId).put("n", numero).put("st", estadoNuevo),
         )
     }
+
+    // ── Hoja de seguimiento completa (estado, nota, fechas y progreso), como Komikku ──
+    private val estados = mapOf(
+        "CURRENT" to Seguidores.EstadoLista.LEYENDO, "COMPLETED" to Seguidores.EstadoLista.COMPLETADO,
+        "PAUSED" to Seguidores.EstadoLista.PAUSADO, "DROPPED" to Seguidores.EstadoLista.ABANDONADO,
+        "PLANNING" to Seguidores.EstadoLista.PLANEADO, "REPEATING" to Seguidores.EstadoLista.RELEYENDO,
+    )
+    private fun fecha(o: JSONObject?): String? {
+        if (o == null || o.isNull("year")) return null
+        val m = if (o.isNull("month")) 1 else o.optInt("month", 1)
+        val d = if (o.isNull("day")) 1 else o.optInt("day", 1)
+        return String.format(java.util.Locale.ROOT, "%04d-%02d-%02d", o.optInt("year"), m, d)
+    }
+    private fun fechaJson(f: String?): Any = f?.split("-")?.takeIf { it.size == 3 }?.let {
+        JSONObject().put("year", it[0].toInt()).put("month", it[1].toInt()).put("day", it[2].toInt())
+    } ?: JSONObject().put("year", JSONObject.NULL).put("month", JSONObject.NULL).put("day", JSONObject.NULL)
+
+    fun leerEntrada(token: String, mediaId: Int, volumenes: Boolean): Seguidores.Entrada {
+        val m = consulta(
+            token,
+            "query(\$id: Int) { Media(id: \$id) { chapters volumes mediaListEntry { status scoreRaw: score(format: POINT_100) " +
+                "progress progressVolumes startedAt { year month day } completedAt { year month day } } } }",
+            JSONObject().put("id", mediaId),
+        ).getJSONObject("Media")
+        val total = m.optInt(if (volumenes) "volumes" else "chapters").takeIf { it > 0 }
+        val e = m.optJSONObject("mediaListEntry") ?: return Seguidores.Entrada(total = total)
+        return Seguidores.Entrada(
+            capitulo = e.optInt(if (volumenes) "progressVolumes" else "progress"), total = total,
+            estado = estados[e.optString("status")],
+            puntuacion = e.optInt("scoreRaw").takeIf { it > 0 }?.let { ((it + 5) / 10).coerceIn(1, 10) },
+            puntuacionLeida = e.optInt("scoreRaw").takeIf { it > 0 }?.let { ((it + 5) / 10).coerceIn(1, 10) },
+            inicio = fecha(e.optJSONObject("startedAt")), fin = fecha(e.optJSONObject("completedAt")),
+        )
+    }
+
+    fun guardarEntrada(token: String, mediaId: Int, volumenes: Boolean, e: Seguidores.Entrada) {
+        val st = estados.entries.firstOrNull { it.value == e.estado }?.key ?: "CURRENT"
+        val campo = if (volumenes) "progressVolumes" else "progress"
+        val conNota = e.puntuacion != e.puntuacionLeida
+        consulta(
+            token,
+            "mutation(\$id: Int, \$n: Int, \$st: MediaListStatus, \$sc: Int, \$ini: FuzzyDateInput, \$fin: FuzzyDateInput) " +
+                "{ SaveMediaListEntry(mediaId: \$id, $campo: \$n, status: \$st" + (if (conNota) ", scoreRaw: \$sc" else "") +
+                ", startedAt: \$ini, completedAt: \$fin) { id } }",
+            JSONObject().put("id", mediaId).put("n", e.capitulo).put("st", st).put("sc", (e.puntuacion ?: 0) * 10)
+                .put("ini", fechaJson(e.inicio)).put("fin", fechaJson(e.fin)),
+        )
+    }
 }

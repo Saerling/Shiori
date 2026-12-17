@@ -450,6 +450,24 @@ fun FichaMangaScreen(
         val caps = fi?.capitulos ?: return
         almacen.actualizarProgresoEnLinea(f.id, manga.url, caps.count { ext.esLeido(f.id, manga.url, it.url) }, caps.size)
     }
+    // Número del último capítulo leído en la app (para comparar con el seguimiento).
+    fun leidoHasta(): Int = fi?.capitulos.orEmpty().filter { it.numero > 0f && ext.esLeido(f.id, manga.url, it.url) }.maxOfOrNull { it.numero }?.toInt() ?: 0
+    // Traer el progreso del seguimiento (Komikku: sincronización en dos sentidos): marca leídos hasta ese número.
+    fun traerProgreso(n: Int) {
+        val urls = fi?.capitulos.orEmpty().filter { it.numero > 0f && it.numero <= n && !ext.esLeido(f.id, manga.url, it.url) }.map { it.url }
+        if (urls.isEmpty()) return
+        ext.marcarLeidos(f.id, manga.url, urls)
+        progreso()
+        Avisos.mostrar("Marcados ${urls.size} capítulos como leídos")
+    }
+    // Al abrir la ficha, si está activado: trae el progreso más alto de los servicios vinculados.
+    LaunchedEffect(fi != null, enBiblioteca?.id) {
+        val cid = enBiblioteca?.id
+        if (fi == null || cid == null || !almacen.segTraerAlAbrir) return@LaunchedEffect
+        val remoto = progresoRemoto(ctx, almacen, cid) ?: return@LaunchedEffect
+        kotlinx.coroutines.yield()
+        if (remoto > leidoHasta()) traerProgreso(remoto)
+    }
     // Marcado a mano (Komikku): borra las descargas y sube el progreso al seguimiento, según los ajustes.
     fun trasMarcarLeidos(urls: Collection<String>) {
         if (urls.isEmpty()) return
@@ -601,8 +619,12 @@ fun FichaMangaScreen(
                         ConAcento(acento) {
                             if (comic != null) {
                                 val vinculado = remember(almacen.version) { almacen.seguimientoDe(comic.id) != null }
-                                ChipSel(if (vinculado) "AniList" else "Seguimiento", vinculado) { seguimiento = true }
-                                ChipSel("MAL · Kitsu · MU", false) { otrosSeguimientos = true }
+                                val vinculos = remember(almacen.version, otrosSeguimientos) {
+                                    com.example.lector.Seguidores.todos.count { it.conectado(ctx) && com.example.lector.Seguidores.vinculo(ctx, it, comic.id) != null } +
+                                        (if (vinculado && almacen.anilistToken != null) 1 else 0)
+                                }
+                                ChipSel(if (vinculos > 0) "Seguimiento · $vinculos" else "Seguimiento", vinculos > 0) { otrosSeguimientos = true }
+                                ChipSel(if (vinculado) "AniList" else "Vincular AniList", vinculado) { seguimiento = true }
                                 ChipSel("Editar información", editado) { editarInfo = true }
                                 ChipSel("Migrar", false) { migrando = true }
                             }
@@ -1103,7 +1125,10 @@ fun FichaMangaScreen(
     }
 
     if (seguimiento && comic != null) DialogoSeguimientoComic(comic, almacen) { seguimiento = false }
-    if (otrosSeguimientos && comic != null) DialogoServicios(comic.id, tituloFicha) { otrosSeguimientos = false }
+    if (otrosSeguimientos && comic != null) DialogoServicios(
+        comic.id, tituloFicha, { otrosSeguimientos = false }, almacen,
+        leidoLocal = leidoHasta(), alTraer = { n -> traerProgreso(n) },
+    )
     // Combinar con otra entrada de la biblioteca (de otra fuente): primero las de título parecido.
     if (combinando && f != null) {
         val esta = "${f.id}|${manga.url}"
