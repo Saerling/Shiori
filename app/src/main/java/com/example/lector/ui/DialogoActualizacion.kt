@@ -25,7 +25,11 @@ fun DialogoActualizacion() {
         Paso.DESCARGANDO -> "Descargando… ${NuevaVersion.porcentaje} %"
         Paso.INSTALANDO -> "Confirma la instalación en la ventana de Android. La app se cerrará y se abrirá ya actualizada."
         Paso.ERROR -> NuevaVersion.error ?: "No se pudo instalar Shiori ${v.nombre}."
-        Paso.LISTO -> "Tienes la ${NuevaVersion.nombreActual(ctx)}."
+        // Misma versión con otra compilación: se dice la compilación, porque «Tienes la 0.82» frente a «0.82» confundía.
+        Paso.LISTO -> NuevaVersion.nombreActual(ctx).let { actual ->
+            if (actual.removeSuffix("-silencio") == v.nombre) "Tienes la $actual (compilación ${NuevaVersion.codigoActual(ctx)}). Esta trae arreglos y cambios nuevos."
+            else "Tienes la $actual."
+        }
     }
     HojaLector(cerrar) {
         Column(Modifier.padding(horizontal = MargenLateral).padding(bottom = 16.dp)) {

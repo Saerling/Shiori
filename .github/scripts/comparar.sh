@@ -42,7 +42,10 @@ adb shell appops set $PKG REQUEST_INSTALL_PACKAGES allow 2>/dev/null
 lanzar; cap bienvenida
 # Bienvenida: tema → carpeta (selector del sistema) → permisos → guías
 tocar "Next"; cap tema
-tocar "Select a folder"; sleep 3; dump; tocar_en "Use this folder|USE THIS FOLDER"; sleep 2; dump; tocar_en "Allow|ALLOW"; sleep 3; cap carpeta
+tocar "Select a folder"; sleep 3
+# La raíz no se puede elegir: se crea una carpeta «Komikku» y se usa esa.
+dump; tocar_en "Create new folder|CREATE NEW FOLDER|New folder"; sleep 2; adb shell input text Komikku; sleep 1; dump; tocar_en "OK"; sleep 3
+dump; tocar_en "Use this folder|USE THIS FOLDER"; sleep 2; dump; tocar_en "Allow|ALLOW"; sleep 3; cap carpeta
 tocar "Next"; tocar "Next"; cap permisos; tocar "Get started|Next"; sleep 4; dump; tocar_en "Get started" ; sleep 3
 dump; tocar_en "Close|OK|Dismiss|Cancel"; cap inicio
 for t in "Library" "Updates" "History" "Browse" "More"; do tocar "$t" && cap "tab-$t"; done
@@ -67,8 +70,8 @@ adb install -r shiori.apk >/dev/null && echo "[$APP] instalado ($PKG)" >> $R
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null
 adb shell appops set $PKG REQUEST_INSTALL_PACKAGES allow 2>/dev/null
 adb logcat -c
-lanzar; sleep 4; dump; tocar_en "Permitir|Allow|Aceptar|Entendido|Cerrar"; cap inicio
-for t in "Biblioteca" "Explorar" "Novedades" "Historial" "Actualizaciones" "Más"; do tocar "$t" && cap "tab-$t"; done
+lanzar; sleep 4; dump; tocar_en "Más tarde"; dump; tocar_en "Permitir|Allow|Aceptar|Entendido|Cerrar"; cap inicio
+for t in "Biblioteca" "Explorar" "Novedades" "Historial" "Más"; do tocar "$t" && cap "tab-$t"; done
 tocar "Más"; tocar "Ajustes"; cap ajustes; bajar; cap ajustes-2
 for f in "Aspecto" "Biblioteca" "Visor" "Descargas" "Seguimiento" "Explorar" "Datos y almacenamiento" "Seguridad y privacidad" "Avanzado"; do
   dump; tocar_en "$f" || { adb shell input swipe 540 800 540 1700 300; tocar "$f"; } && { cap "aj-$f"; bajar; cap "aj-$f-2"; bajar; cap "aj-$f-3"; atras; }
