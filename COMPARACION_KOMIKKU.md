@@ -6,6 +6,27 @@ podría existir con otro nombre. No se compararon las pantallas a mano una por u
 
 Prioridad: 🔴 se nota a diario · 🟡 útil · ⚪ nicho.
 
+## Actualización 2026-12-17 (0.82, compilación 1257)
+
+**Medido en el mismo emulador** (Pixel 6, Android 14; `.github/workflows/comparar.yml`, último APK publicado de cada una):
+
+| | Shiori 0.82 | Komikku 1.14 |
+|---|---|---|
+| Arranque en frío | ~1,0 s | ~6,2 s (en su pantalla de bienvenida) |
+| Tamaño del APK | 13 MB | 78 MB |
+| Memoria (PSS) | ~51 MB | ~94 MB |
+
+El recorrido de Komikku no pasó de su bienvenida: el selector de carpeta del sistema y avisos del lanzador del emulador lo
+cortaron, así que sus pantallas se compararon por el código. Las capturas y cifras quedan en el borrador de versión «comparacion».
+
+**Hecho en esta tanda** (salen de las listas de abajo): hoja de seguimiento con estado, nota, fechas y progreso en AniList,
+MyAnimeList, Kitsu y MangaUpdates; «Marcar hasta el N en la app» y traer el progreso al abrir la ficha (sincronización en dos
+sentidos de Komikku); GIF y WebP animados en el lector (Android 9+); atajos del icono (Biblioteca, Actualizaciones, Historial, Explorar).
+
+**Lo que más falta ahora frente a Komikku**: páginas dobles lado a lado (tablet), dividir imágenes altas y `ComicInfo.xml`
+al descargar, Shikimori/Bangumi/Hikka/MangaBaka, widget, interfaz de tablet, fuente local, sincronización entre dispositivos y
+decodificador por teselas (AVIF/JXL). Sigue abierto: el catálogo de Eternal Mangas sale vacío en el emulador.
+
 ## 0. Hecho en 0.73 (salió de esta lista)
 Categoría por defecto al añadir · categorías que no se revisan / no se descargan solas · marcar leído el capítulo repetido ·
 borrar al marcar como leído · aviso de poco espacio (200 MB) · progreso de seguimiento al marcar a mano · girar páginas anchas ·
@@ -20,7 +41,6 @@ restablecer el modo de lectura por serie. (El tamaño de descargas y cachés ya 
 | Zona inicial del zoom (izquierda/derecha/centro/automática) | 🟡 | |
 | Ampliar solas las páginas apaisadas + desplazarlas («pan wide images») | 🟡 | |
 | Páginas dobles lado a lado (TachiyomiSY: «page layout») | 🟡 | Tablet Huawei: es donde más se nota. |
-| GIF/WebP animados | 🟡 | Hoy se ven quietos. |
 | Mostrar el modo de lectura y las zonas de toque al abrir | ⚪ | |
 | Destello para pantallas de tinta electrónica | ⚪ | |
 | Barra de avance vertical / para zurdos | ⚪ | |
@@ -61,9 +81,6 @@ Ya están: solo Wi‑Fi, fuentes a la vez, descargar adelante, descargar nuevos,
 ### Seguimiento
 | Opción | Prioridad | Nota |
 |---|---|---|
-| Abrir el seguimiento al añadir a la biblioteca | 🟡 | |
-| Traer el progreso desde el servicio (sincronizar hacia la app) | 🟡 | |
-| Puntuación, estado y fechas en la hoja de seguimiento | 🟡 | La búsqueda no encontró puntuación. |
 | Shikimori, Bangumi | ⚪ | |
 | Komga, Kavita, Suwayomi (seguimiento «mejorado») | ⚪ | |
 | MangaDex (MDList, seguir, similares) | ⚪ | |
@@ -85,7 +102,6 @@ Ya están: bloqueo, pantalla segura, incógnito, DoH, cookies, datos de WebView 
 | Formato de fecha y fechas relativas configurables | ⚪ | |
 | Interfaz para tablet (dos paneles) | 🟡 | Por la tablet Huawei. |
 | Widget de inicio con las actualizaciones | ⚪ | |
-| Atajos de la app (mantener pulsado el icono) | ⚪ | |
 | Imágenes en la descripción del manga | ⚪ | |
 | Discord Rich Presence | ⚪ | |
 | Integración E‑Hentai/ExHentai | ⚪ | |
