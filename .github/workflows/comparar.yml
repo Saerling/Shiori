@@ -1,0 +1,58 @@
+name: Comparar con Komikku
+
+# Instala el último APK publicado de Shiori y de Komikku en el mismo emulador, recorre las dos y las mide
+# (.github/scripts/comparar.sh). Las capturas y cifras quedan en el borrador de versión «comparacion» (no es público).
+on:
+  workflow_dispatch:
+  push:
+    branches: ['main']
+    paths: ['.github/scripts/comparar.sh', '.github/workflows/comparar.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  comparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bajar los APK
+        run: |
+          gh release download -R komikku-app/komikku --pattern '*.apk' --dir kmk
+          ls kmk
+          # Preferir la variante universal/foss estándar; si no, la primera.
+          k=$(ls kmk/*.apk | grep -viE 'arm|x86|beta|preview|debug' | head -1); [ -z "$k" ] && k=$(ls kmk/*.apk | grep -i x86_64 | head -1); [ -z "$k" ] && k=$(ls kmk/*.apk | head -1)
+          cp "$k" komikku.apk; echo "Komikku: $k"
+          tag=$(gh release list -R ${{ github.repository }} --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')
+          gh release download "$tag" -R ${{ github.repository }} --pattern '*.apk' --output shiori.apk; echo "Shiori: $tag"
+          echo "$(ls -d $ANDROID_HOME/build-tools/* | tail -1)" >> $GITHUB_PATH
+      - name: Activar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulador
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash .github/scripts/comparar.sh
+      - name: Resultado
+        if: always()
+        run: |
+          echo '```' >> "$GITHUB_STEP_SUMMARY"; cat comparacion.txt >> "$GITHUB_STEP_SUMMARY" || true; echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat comparacion.txt || true
+      - name: Subir al borrador «comparacion»
+        if: always()
+        run: |
+          zip -q -9 comparacion.zip cmp-*.png comparacion.txt || true
+          gh release view comparacion -R ${{ github.repository }} >/dev/null 2>&1 || \
+            gh release create comparacion -R ${{ github.repository }} --draft --title "Comparación con Komikku (capturas)" --notes "Borrador interno: capturas del emulador."
+          gh release upload comparacion comparacion.zip comparacion.txt -R ${{ github.repository }} --clobber
