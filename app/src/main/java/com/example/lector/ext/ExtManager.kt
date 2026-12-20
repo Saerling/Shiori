@@ -128,7 +128,13 @@ class ExtManager private constructor(private val app: Context) {
     private var disponiblesTodas by mutableStateOf<List<ExtDisponible>>(emptyList())
     var disponibles by mutableStateOf<List<ExtDisponible>>(emptyList()); private set
     // Fuentes reales leídas del código de cada extensión de confianza (como Komikku), y por qué no cargó alguna.
-    private val fuentesCargadas = mutableStateMapOf<String, List<FuenteInfo>>()
+    // Mapa inmutable dentro de un estado (no SnapshotStateMap): así su referencia sirve de clave para la caché de los
+    // hilos de fondo. Se escribe desde varios hilos a la vez, siempre con [cambiarFuentesCargadas].
+    private var fuentesCargadas by mutableStateOf<Map<String, List<FuenteInfo>>>(emptyMap())
+    private val candadoFuentes = Any()
+    private fun cambiarFuentesCargadas(f: (Map<String, List<FuenteInfo>>) -> Map<String, List<FuenteInfo>>) {
+        synchronized(candadoFuentes) { fuentesCargadas = f(fuentesCargadas) }
+    }
     val erroresCarga = mutableStateMapOf<String, String>()
 
     private fun reducirDisponibles() {
@@ -298,8 +304,9 @@ class ExtManager private constructor(private val app: Context) {
         guardarRestos()
     }
 
-    private val confiadas: MutableSet<String> =
-        (prefs.getStringSet("confiadas", emptySet()) ?: emptySet()).toMutableSet()
+    // Conjunto inmutable que se reemplaza entero: se lee desde hilos de fondo (instaladas, copias) mientras se cambia.
+    @Volatile private var confiadas: Set<String> =
+        (prefs.getStringSet("confiadas", emptySet()) ?: emptySet()).toSet()
     private var confiadasVersion by mutableStateOf(0) // fuerza repintar al cambiar la confianza
 
     /**
@@ -310,8 +317,31 @@ class ExtManager private constructor(private val app: Context) {
      */
     // Calculadas una vez y en caché hasta que cambie algo de lo que dependen (antes se recalculaban en cada lectura,
     // decenas de veces por recomposición: mucho procesador con muchas extensiones).
-    val instaladas: List<ExtInstalada> get() = instaladasDerivadas.value
+    //
+    // OJO: un derivedStateOf solo se lee desde el hilo principal. Leído desde un hilo de fondo (Dispatchers.IO/Default)
+    // mientras el principal cambia estado, Compose lanza «Reading a state that was created after the snapshot was
+    // taken…» y cierra la app (Lector 0.82, ExtManager.cargarFuentesReales). Fuera del hilo principal se calcula
+    // con los estados simples y se guarda en una caché propia que se invalida cuando cambia alguna entrada.
+    val instaladas: List<ExtInstalada> get() =
+        if (enHiloPrincipal()) instaladasDerivadas.value
+        else deCache(memoInstaladas, listOf(instaladasRaw, disponibles, disponiblesTodas, repos, confiadasVersion, fuentesCargadas), ::calcularInstaladas) { memoInstaladas = it }
     private val instaladasDerivadas = androidx.compose.runtime.derivedStateOf { calcularInstaladas() }
+
+    private class Memo<T>(val claves: List<Any?>, val valor: T)
+    @Volatile private var memoInstaladas: Memo<List<ExtInstalada>>? = null
+    @Volatile private var memoFuentes: Memo<Pair<List<FuenteUI>, Map<Long, FuenteUI>>>? = null
+    private fun enHiloPrincipal() = android.os.Looper.getMainLooper().isCurrentThread
+    /** Valor de la caché si sus claves son las mismas (por referencia; los números por valor); si no, lo recalcula. */
+    private inline fun <T> deCache(m: Memo<T>?, claves: List<Any?>, calcular: () -> T, guardar: (Memo<T>) -> Unit): T {
+        if (m != null && m.claves.size == claves.size && m.claves.indices.all { i ->
+                val a = m.claves[i]; val b = claves[i]; a === b || (a is Number && a == b)
+            }) return m.valor
+        return calcular().also { guardar(Memo(claves, it)) }
+    }
+    private fun fuentesFondo(): Pair<List<FuenteUI>, Map<Long, FuenteUI>> {
+        val inst = instaladas // en fondo ya sale de su caché
+        return deCache(memoFuentes, listOf(inst, fuentesCargadas, disponibles), { calcularFuentes(inst).let { it to it.associateBy { f -> f.id } } }) { memoFuentes = it }
+    }
 
     private fun calcularInstaladas(): List<ExtInstalada>
         {
@@ -339,16 +369,16 @@ class ExtManager private constructor(private val app: Context) {
         }
 
     /** Fuentes de las extensiones instaladas y de confianza (las reales si ya se cargaron; si no, las del listado). */
-    val fuentes: List<FuenteUI> get() = fuentesDerivadas.value
-    private val fuentesDerivadas = androidx.compose.runtime.derivedStateOf { calcularFuentes() }
+    val fuentes: List<FuenteUI> get() = if (enHiloPrincipal()) fuentesDerivadas.value else fuentesFondo().first
+    private val fuentesDerivadas = androidx.compose.runtime.derivedStateOf { calcularFuentes(instaladas) }
     // Búsqueda por id en un mapa (antes cada portada de la biblioteca recorría la lista entera de fuentes al pintarse).
     private val fuentesPorId = androidx.compose.runtime.derivedStateOf { fuentes.associateBy { it.id } }
 
     /** La fuente con ese id (de las instaladas y de confianza), o null. */
-    fun fuente(id: Long): FuenteUI? = fuentesPorId.value[id]
+    fun fuente(id: Long): FuenteUI? = if (enHiloPrincipal()) fuentesPorId.value[id] else fuentesFondo().second[id]
 
-    private fun calcularFuentes(): List<FuenteUI> =
-        instaladas.filter { it.confiable && it.errorCarga == null }.flatMap { e ->
+    private fun calcularFuentes(inst: List<ExtInstalada>): List<FuenteUI> =
+        inst.filter { it.confiable && it.errorCarga == null }.flatMap { e ->
             val lista = fuentesCargadas[e.pkg]?.takeIf { it.isNotEmpty() }
                 ?: disponibles.firstOrNull { it.pkg == e.pkg }?.fuentes.orEmpty()
             val base = lista.ifEmpty {
@@ -400,9 +430,10 @@ class ExtManager private constructor(private val app: Context) {
                 async(Dispatchers.Default) {
                     runCatching { CargadorExt.fuentes(app, e) }
                         .onSuccess { src ->
-                            fuentesCargadas[e.pkg] = src.map {
+                            val info = src.map {
                                 FuenteInfo(it.id, it.name, it.lang, (it as? HttpSource)?.baseUrl.orEmpty(), e.pkg)
                             }
+                            cambiarFuentesCargadas { it + (e.pkg to info) }
                             erroresCarga.remove(e.pkg)
                         }
                         .onFailure {
@@ -753,7 +784,8 @@ class ExtManager private constructor(private val app: Context) {
         instaladasRaw = paquetes.values.mapNotNull { (p, priv) ->
             runCatching { CargadorExt.leer(pm, p, priv) }.getOrNull()
         }.sortedBy { it.nombre.lowercase() }
-        fuentesCargadas.keys.filter { k -> instaladasRaw.none { it.pkg == k } }.forEach { fuentesCargadas.remove(it) }
+        val pkgs = instaladasRaw.mapTo(HashSet()) { it.pkg }
+        cambiarFuentesCargadas { m -> if (m.keys.all { it in pkgs }) m else m.filterKeys { it in pkgs } }
         reducirDisponibles()
         sincronizarIdiomas()
     }
@@ -768,7 +800,7 @@ class ExtManager private constructor(private val app: Context) {
 
     /** Como «Revoke trusted unknown extensions» de Mihon. */
     fun revocarConfianza() {
-        confiadas.clear()
+        confiadas = emptySet()
         prefs.edit().putStringSet("confiadas", emptySet()).apply()
         confiadasVersion++
     }
