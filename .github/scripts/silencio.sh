@@ -38,7 +38,9 @@ tocar() { # toca el nodo; si no está, desplaza hacia abajo hasta 6 veces. Si es
   set -- $(echo $b | grep -oE '[0-9]+'); adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); sleep 2; return 0; }
 mantener() { dump; local b=$(centro "$1"); [ -z "$b" ] && { echo "  no encontré «$1» para mantener" >> $R; return 1; }
   set -- $(echo $b | grep -oE '[0-9]+'); local x=$(( ($1+$3)/2 )) y=$(( ($2+$4)/2 )); adb shell input swipe $x $y $x $y 900; sleep 2; }
-atras() { adb shell input keyevent 4; sleep 2; }
+atras() { # si la pantalla sigue igual, el emulador se tragó la tecla: se apunta y se repite (sin esto, el resto del recorrido se queda ahí)
+  dump; cp ui.xml antes.xml; adb shell input keyevent 4; sleep 2; dump
+  if cmp -s antes.xml ui.xml; then echo "  «atrás» no hizo nada, se repite" >> $R; adb shell input keyevent 4; sleep 2; fi; }
 arriba() { for k in 1 2 3; do adb shell input swipe 540 700 540 1800 200; done; sleep 1; }
 bajar() { adb shell input swipe 540 1700 540 700 400; sleep 2; }
 
