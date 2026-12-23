@@ -766,7 +766,7 @@ class Almacen private constructor(private val contexto: Context) {
         // Se escribe por partes: no se monta un texto gigante en memoria con toda la biblioteca.
         val tmp = File(archivoBiblioteca.path + ".tmp")
         java.io.FileOutputStream(tmp).use { fo ->
-            val w = fo.bufferedWriter(Charsets.UTF_8, 64 * 1024)
+            val w = java.io.BufferedWriter(java.io.OutputStreamWriter(fo, Charsets.UTF_8), 64 * 1024)
             w.write("[")
             lista.forEachIndexed { i, c -> if (i > 0) w.write(","); w.write(c.aJson().toString()) }
             w.write("]")
@@ -779,7 +779,8 @@ class Almacen private constructor(private val contexto: Context) {
             respaldoBiblioteca.delete()
             if (archivoBiblioteca.renameTo(respaldoBiblioteca)) respaldoBiblioteca.setLastModified(System.currentTimeMillis())
         }
-        bibliotecaDanada = false
+        // Recién recuperada del respaldo: ese respaldo se queda un día más.
+        if (bibliotecaDanada) { respaldoBiblioteca.setLastModified(System.currentTimeMillis()); bibliotecaDanada = false }
         if (!tmp.renameTo(archivoBiblioteca)) { archivoBiblioteca.delete(); tmp.renameTo(archivoBiblioteca) }
         if (prefs.contains("comics")) prefs.edit().remove("comics").apply() // ya migrada
     }
@@ -1482,9 +1483,11 @@ class Almacen private constructor(private val contexto: Context) {
         // Si el manga está en la biblioteca, también sube en "último leído".
         // Con precisión de un minuto: antes se reescribía la biblioteca entera en cada página.
         comicEnLinea(e.fuenteId, e.urlManga)?.let { c ->
-            if (e.leido - c.leido >= 60_000L) actualizarComic(c.id) { it.copy(leido = e.leido) }
+            if (e.leido - c.leido >= 60_000L || ultimoAnotado != c.id) actualizarComic(c.id) { it.copy(leido = e.leido) }
+            ultimoAnotado = c.id
         }
     }
+    private var ultimoAnotado: String? = null
 
     /** Escribe ya lo que esperaba turno (al salir de la app). */
     fun guardarPendiente() {

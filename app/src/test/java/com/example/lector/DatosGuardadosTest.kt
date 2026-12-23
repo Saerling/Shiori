@@ -63,6 +63,7 @@ class DatosGuardadosTest {
         assertEquals(2, alm.cargar().size)
         alm.actualizarComic("a") { it.copy(titulo = "Otro") }
         alm.guardarBibliotecaYa(); esperarEscrituras()
+        alm.guardarBibliotecaYa(); esperarEscrituras() // la segunda escritura tampoco debe pisar el respaldo
         assertEquals(listOf("Otro", "Manga b"), abrirAlmacen().cargar().map { it.titulo })
         assertEquals("[${manga("a")},${manga("b")}]", File(ctx.filesDir, "biblioteca.json.bak").readText())
     }

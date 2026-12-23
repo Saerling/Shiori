@@ -24,6 +24,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -156,7 +157,7 @@ object Descargas {
      * esperando se sustituye: así se aplican los ajustes de ahora (al quitar «Solo con Wi‑Fi» la cola seguía esperando
      * al Wi‑Fi) y no se acumulan trabajos vacíos en cada apertura de la app. [reiniciar] sustituye también al que corre.
      */
-    fun arrancar(ctx: Context, reiniciar: Boolean = false, encadenar: Boolean = false) {
+    fun arrancar(ctx: Context, reiniciar: Boolean = false, tras: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE) {
         cargar(ctx)
         if (!quedan()) return
         if (activos.get() > 0 && !reiniciar) return
@@ -169,16 +170,15 @@ object Descargas {
             )
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .build()
-        WorkManager.getInstance(ctx).enqueueUniqueWork(
-            TRABAJO, if (encadenar) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE, req,
-        )
+        WorkManager.getInstance(ctx).enqueueUniqueWork(TRABAJO, tras, req)
     }
 
     /** Al abrir la app: con la cola vacía nadie más pasaría a borrar restos de descargas. */
     fun limpiarSobras(ctx: Context) { cargar(ctx); if (activos.get() == 0) limpiarTemporales(ctx.applicationContext) }
 
     fun cancelar(ctx: Context, clave: String) {
-        trabajos.remove(clave)?.cancel()
+        // Lo retira él mismo al terminar de verdad: si no, volver a pedir el capítulo arrancaría otro sobre los mismos archivos.
+        trabajos[clave]?.cancel()
         progreso.remove(clave)
         errores.remove(clave)
         cola.removeAll { it.clave == clave }
@@ -189,7 +189,6 @@ object Descargas {
 
     fun cancelarTodo(ctx: Context) {
         trabajos.values.forEach { it.cancel() }
-        trabajos.clear()
         progreso.clear()
         errores.clear()
         cola.clear()
@@ -264,15 +263,17 @@ object Descargas {
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
+                            // Al pausar o cancelar, la petición cortada puede salir como error de red: no es un fallo del capítulo.
+                            if (!isActive) throw CancellationException("Cancelada")
                             errores[t.clave] = e.message ?: e.javaClass.simpleName
                         } finally {
                             tmp.delete()
                             progreso.remove(t.clave)
-                            trabajos.remove(t.clave)
                             version.value++
                         }
                     }
                     trabajos[t.clave] = job
+                    job.invokeOnCompletion { trabajos.remove(t.clave, job) } // también si se cancela antes de empezar
                     job.start()
                 }
                 val enCurso = cola.firstOrNull { trabajos.containsKey(it.clave) }
@@ -320,11 +321,11 @@ class TrabajoDescargas(ctx: Context, params: WorkerParameters) : CoroutineWorker
     override suspend fun getForegroundInfo(): ForegroundInfo = info("Descargando capítulos", "Preparando…", 0, 0)
 
     override suspend fun doWork(): Result {
-        Notificaciones.crearCanales(applicationContext)
-        runCatching { setForeground(getForegroundInfo()) }
-        var ultimo = 0L
-        Descargas.activos.incrementAndGet()
+        Descargas.activos.incrementAndGet() // lo primero: desde ya, quien llame a arrancar sabe que hay uno en marcha
         try {
+            Notificaciones.crearCanales(applicationContext)
+            runCatching { setForeground(getForegroundInfo()) }
+            var ultimo = 0L
             Descargas.procesar(applicationContext) { titulo, texto, hechas, total ->
                 val ahora = System.currentTimeMillis()
                 if (ahora - ultimo > 900) {
@@ -335,7 +336,7 @@ class TrabajoDescargas(ctx: Context, params: WorkerParameters) : CoroutineWorker
         } finally {
             // Algo entró en la cola justo cuando este trabajo terminaba (o se estaba cancelando): se encadena otro.
             if (Descargas.activos.decrementAndGet() == 0 && Descargas.quedan() && Motor.actual != null) {
-                Descargas.arrancar(applicationContext, encadenar = !isStopped)
+                Descargas.arrancar(applicationContext, tras = if (isStopped) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.APPEND_OR_REPLACE)
             }
         }
         Notificaciones.quitar(applicationContext, Notificaciones.ID_DESCARGAS)

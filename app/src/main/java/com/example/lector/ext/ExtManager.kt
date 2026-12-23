@@ -645,8 +645,12 @@ class ExtManager private constructor(private val app: Context) {
     }
 
     private suspend fun recargarLista() {
+        fun activos() = repos.filter { it.activo }.map { it.url }
+        val alEmpezar = activos()
         try {
             recargarListaSinProteger()
+            // Se añadió o cambió un listado mientras se bajaba: se repite para que salga ya.
+            if (activos() != alEmpezar) recargarListaSinProteger()
         } finally {
             // Pase lo que pase (error, cancelación), la lista deja de figurar "cargando".
             if (cargando) withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) { cargando = false }
