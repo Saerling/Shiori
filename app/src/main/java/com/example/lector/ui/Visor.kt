@@ -552,9 +552,17 @@ fun Visor(
     AjustesPantalla(almacen)
     val vista = LocalView.current
     // Tiempo de lectura (estadísticas).
+    @Suppress("DEPRECATION") val ciclo = androidx.compose.ui.platform.LocalLifecycleOwner.current
     DisposableEffect(Unit) {
-        val inicio = SystemClock.elapsedRealtime()
-        onDispose { almacen.sumarTiempoLectura(SystemClock.elapsedRealtime() - inicio) }
+        // Solo cuenta con la app a la vista: antes sumaba también las horas con el móvil bloqueado o en otra app.
+        var inicio = 0L
+        fun cerrar() { if (inicio != 0L) { almacen.sumarTiempoLectura(SystemClock.elapsedRealtime() - inicio); inicio = 0L } }
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { if (inicio == 0L) inicio = SystemClock.elapsedRealtime() }
+            else if (e == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) cerrar()
+        }
+        ciclo.lifecycle.addObserver(obs) // al añadirlo ya avisa del estado actual
+        onDispose { ciclo.lifecycle.removeObserver(obs); cerrar() }
     }
     BackHandler(enabled = barras || hoja) { if (hoja) hoja = false else barras = false }
 

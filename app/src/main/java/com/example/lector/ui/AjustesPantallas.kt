@@ -366,7 +366,10 @@ fun AjDescargasScreen(almacen: Almacen, onBack: () -> Unit, onRuta: (Ruta) -> Un
     PaginaAjustes("Descargas", onBack) {
         FilaAjuste(Iconos.Descargar, "Cola de descargas", "${com.example.lector.Descargas.cola.size} pendientes") { onRuta(Ruta.Descargas) }
         Divisor()
-        FilaSwitch("Solo con Wi‑Fi", "Las descargas esperan a tener Wi‑Fi", almacen.descSoloWifi) { almacen.descSoloWifi = it }
+        FilaSwitch("Solo con Wi‑Fi", "Las descargas esperan a tener Wi‑Fi", almacen.descSoloWifi) {
+            almacen.descSoloWifi = it
+            com.example.lector.Descargas.arrancar(ctx, reiniciar = true) // la cola en marcha pasa ya a la nueva condición
+        }
         TituloSeccion("Fuentes a la vez")
         FilaChips(listOf("1", "2", "3", "4"), (almacen.descParalelas - 1).coerceIn(0, 3)) { almacen.descParalelas = it + 1 }
         LText(

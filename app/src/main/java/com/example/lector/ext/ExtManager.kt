@@ -50,6 +50,7 @@ class ExtManager private constructor(private val app: Context) {
         }
         private const val ACCION_INSTALAR = "com.example.lector.EXT_INSTALAR"
         private const val CARACTERISTICA = "tachiyomi.extension"
+        private const val CADUCA_LISTA = 12L * 60 * 60 * 1000
     }
 
     private val prefs = app.getSharedPreferences("lector_ext", Context.MODE_PRIVATE)
@@ -65,7 +66,7 @@ class ExtManager private constructor(private val app: Context) {
     // y con «fuente|url» un capítulo nuevo de otro manga salía ya leído. Los archivos viejos se conservan sin tocar.
     private val archLeidosM = com.example.lector.ArchivoConjuntoLargo(java.io.File(carpetaEstado, "leidos_m.bin"))
     private val archMarcadosM = com.example.lector.ArchivoAgrupado(java.io.File(carpetaEstado, "marcados_m.txt"))
-    private val archPaginasM = com.example.lector.ArchivoAgrupado(java.io.File(carpetaEstado, "paginas_m.txt"))
+    private val archPaginasM = com.example.lector.ArchivoAgrupado(java.io.File(carpetaEstado, "paginas_m.txt"), 2_000)
     // Lo viejo («fuente|url») aún sin pasar a ningún manga, y los mangas ya pasados («fuente|urlManga»).
     private val archRestoLeidos = com.example.lector.ArchivoConjuntoLargo(java.io.File(carpetaEstado, "leidos_legado.bin"))
     private val archRestoMarcados = com.example.lector.ArchivoAgrupado(java.io.File(carpetaEstado, "marcados_legado.txt"))
@@ -197,7 +198,12 @@ class ExtManager private constructor(private val app: Context) {
     var marcados by mutableStateOf<Set<String>>(if (archMarcadosM.existe()) runCatching { archMarcadosM.leer().toHashSet() }.getOrDefault(HashSet()) else HashSet()); private set
 
     // Página por la que vas en cada capítulo SIN terminar ("fuenteId|url" -> página, desde 0).
-    private val paginasCap = mutableStateMapOf<String, Int>().also { m -> runCatching { if (archPaginasM.existe()) leerPaginas(archPaginasM, m) } }
+    private val paginasCap = mutableStateMapOf<String, Int>().also { m -> runCatching {
+        // Hasta la 0.83 se guardaban por error en el archivo viejo (paginas.txt) y al reabrir la app no se leían: se
+        // recuperan de ahí mientras no exista el nuevo.
+        if (archPaginasM.existe()) leerPaginas(archPaginasM, m)
+        else if (prefs.getBoolean("estado_por_manga", false) && archPaginas.existe()) leerPaginas(archPaginas, m)
+    } }
 
     // ---- Estado viejo («fuente|url») pendiente de pasar a su manga ----
     /** true cuando ya se hizo la migración general; antes, se consulta también lo viejo (comportamiento anterior). */
@@ -447,7 +453,17 @@ class ExtManager private constructor(private val app: Context) {
 
     // ---- Receptores ----
     private val receptorPaquetes = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) { refrescarInstaladas() }
+        override fun onReceive(c: Context, i: Intent) {
+            // Android avisa de CUALQUIER app que se instala o actualiza en el móvil: solo se vuelve a mirar todo si es
+            // una extensión (o lo era).
+            val pkg = i.data?.schemeSpecificPart
+            scope.launch {
+                val era = instaladasRaw.any { it.pkg == pkg }
+                @Suppress("DEPRECATION")
+                val es = pkg != null && runCatching { CargadorExt.esExtension(app.packageManager.getPackageInfo(pkg, PackageManager.GET_CONFIGURATIONS)) }.getOrDefault(false)
+                if (era || es || pkg == null) refrescarInstaladas()
+            }
+        }
     }
 
     private val receptorInstalacion = object : BroadcastReceiver() {
@@ -496,7 +512,11 @@ class ExtManager private constructor(private val app: Context) {
             try {
                 cargarCache()
                 leerInstaladas()
-                withContext(Dispatchers.Main) { actualizarLista() }
+                // El listado (≈1500 extensiones) se vuelve a bajar como mucho cada 12 h. Antes se bajaba, se leía y se
+                // reescribía en CADA apertura, y también en cada trabajo de fondo. «Actualizar lista» lo pide siempre.
+                if (disponibles.isEmpty() || System.currentTimeMillis() - prefs.getLong("lista_en", 0L) !in 0L..CADUCA_LISTA) {
+                    withContext(Dispatchers.Main) { actualizarLista() }
+                }
                 cargarFuentesReales()
             } finally {
                 listo.complete(Unit)
@@ -656,10 +676,13 @@ class ExtManager private constructor(private val app: Context) {
             // Una entrada por paquete y firma (si hay copias en varios listados con la misma firma, gana la versión más alta).
             // Una copia por listado, para poder elegir de cuál instalar cuando la misma extensión está en varios.
             val unicas = nuevas.groupBy { Triple(it.pkg, it.firma, it.repoUrl) }.values.map { g -> g.maxByOrNull { it.versionCode }!! }
+            // Aquí, en segundo plano: montar y escribir este JSON en el hilo principal congelaba la app al abrirla.
+            if (unicas.isNotEmpty() || errs.isEmpty()) guardarCache(unicas)
+            // Si algún listado falló, se vuelve a probar en una hora en vez de en doce.
+            if (unicas.isNotEmpty()) prefs.edit().putLong("lista_en", System.currentTimeMillis() - (if (errs.isEmpty()) 0L else CADUCA_LISTA - 3_600_000L)).apply()
             withContext(Dispatchers.Main) {
                 if (unicas.isNotEmpty() || errs.isEmpty()) {
                     disponiblesTodas = unicas
-                    guardarCache(unicas)
                     reducirDisponibles()
                     sincronizarIdiomas()
                 }
@@ -701,7 +724,9 @@ class ExtManager private constructor(private val app: Context) {
                     ),
             )
         }
-        archivoCache.writeText(a.toString())
+        val tmp = File(archivoCache.path + ".tmp")
+        tmp.writeText(a.toString())
+        if (!tmp.renameTo(archivoCache)) { archivoCache.delete(); tmp.renameTo(archivoCache) }
     }
 
     private fun cargarCache() {
@@ -1285,8 +1310,11 @@ class ExtManager private constructor(private val app: Context) {
 
     private fun guardarPaginasCap() {
         val copia = paginasCap.toMap()
-        archPaginas.guardar { copia.asSequence().map { (k, v) -> "$k\t$v" } }
+        archPaginasM.guardar { copia.asSequence().map { (k, v) -> "$k\t$v" } }
     }
+
+    /** Escribe ya lo que esperaba turno (al salir de la app). */
+    fun guardarPendiente() { archPaginasM.guardarYa(); archMarcadosM.guardarYa() }
 
     fun esLeido(fuenteId: Long, urlManga: String, url: String): Boolean {
         @Suppress("UNUSED_VARIABLE") val v = versionLeidos // para que Compose se entere de los cambios

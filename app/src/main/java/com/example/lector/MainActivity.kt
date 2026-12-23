@@ -105,9 +105,11 @@ class MainActivity : ComponentActivity() {
         // Al volver a la app se reescanean las extensiones, como mucho cada 3 min (instalar/quitar ya lo avisa el
         // sistema con su propio aviso; esto es solo para las privadas). Antes era en cada vuelta: mucha CPU.
         val ahora = android.os.SystemClock.elapsedRealtime()
-        if (ahora - ultimoEscaneo > 180_000L || ultimoEscaneo == 0L) {
-            ultimoEscaneo = ahora
-            com.example.lector.ext.ExtManager.obtener(applicationContext).refrescarInstaladas()
+        val ext = com.example.lector.ext.ExtManager.obtener(applicationContext)
+        when {
+            // Primera vez: ExtManager ya las lee al crearse (antes se escaneaban y cargaban dos veces a la vez al abrir).
+            ultimoEscaneo == 0L -> ultimoEscaneo = ahora
+            ahora - ultimoEscaneo > 180_000L -> { ultimoEscaneo = ahora; ext.refrescarInstaladas() }
         }
     }
 
@@ -162,6 +164,9 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) salioEn = System.currentTimeMillis()
+        // Lo leído hace un momento se escribe ya: en segundo plano Android puede cerrar la app sin avisar.
+        almacen.guardarPendiente()
+        com.example.lector.ext.ExtManager.obtener(applicationContext).guardarPendiente()
     }
 
     override fun onStart() {

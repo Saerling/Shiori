@@ -366,5 +366,6 @@ object Programador {
 
         // Descargas que quedaron pendientes (app cerrada a mitad).
         Descargas.arrancar(ctx)
+        Descargas.limpiarSobras(ctx)
     }
 }

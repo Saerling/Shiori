@@ -132,10 +132,34 @@ object Descargas {
         return nuevas.size
     }
 
-    /** Arranca (o encadena) el trabajo de fondo que procesa la cola. */
-    fun arrancar(ctx: Context) {
+    /** Cuántos trabajos están vaciando la cola ahora mismo (0 o 1; 2 un instante al relevarse). */
+    internal val activos = java.util.concurrent.atomic.AtomicInteger(0)
+
+    internal fun quedan() = !pausado && cola.any { it.clave !in errores }
+
+    /** Archivo temporal de un capítulo: siempre el mismo, así al reintentar o reanudar se aprovechan las páginas ya bajadas. */
+    private fun temporal(ctx: Context, clave: String) = File(
+        ctx.cacheDir,
+        "cap_" + java.security.MessageDigest.getInstance("SHA-1").digest(clave.toByteArray()).aHex().take(24) + ".cbz",
+    )
+
+    /** Borra páginas a medias de capítulos que ya no están en la cola (hasta la 0.83 se quedaban para siempre). */
+    private fun limpiarTemporales(ctx: Context) = Persistencia.enFondo {
+        val vivos = cola.toList().mapTo(HashSet()) { temporal(ctx, it.clave).name }
+        ctx.cacheDir.listFiles { f -> f.name.startsWith("cap_") }?.forEach { f ->
+            if (f.name.substringBefore(".cbz") + ".cbz" !in vivos) f.deleteRecursively()
+        }
+    }
+
+    /**
+     * Arranca el trabajo de fondo que procesa la cola. Si ya hay uno en marcha, él mismo recoge lo nuevo. Uno que siga
+     * esperando se sustituye: así se aplican los ajustes de ahora (al quitar «Solo con Wi‑Fi» la cola seguía esperando
+     * al Wi‑Fi) y no se acumulan trabajos vacíos en cada apertura de la app. [reiniciar] sustituye también al que corre.
+     */
+    fun arrancar(ctx: Context, reiniciar: Boolean = false, encadenar: Boolean = false) {
         cargar(ctx)
-        if (pausado || cola.none { it.clave !in errores }) return
+        if (!quedan()) return
+        if (activos.get() > 0 && !reiniciar) return
         val alm = Almacen.obtener(ctx)
         val req = OneTimeWorkRequestBuilder<TrabajoDescargas>()
             .setConstraints(
@@ -145,9 +169,13 @@ object Descargas {
             )
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .build()
-        // APPEND_OR_REPLACE: si ya hay uno trabajando, este va detrás (así nada se queda sin procesar).
-        WorkManager.getInstance(ctx).enqueueUniqueWork(TRABAJO, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
+        WorkManager.getInstance(ctx).enqueueUniqueWork(
+            TRABAJO, if (encadenar) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE, req,
+        )
     }
+
+    /** Al abrir la app: con la cola vacía nadie más pasaría a borrar restos de descargas. */
+    fun limpiarSobras(ctx: Context) { cargar(ctx); if (activos.get() == 0) limpiarTemporales(ctx.applicationContext) }
 
     fun cancelar(ctx: Context, clave: String) {
         trabajos.remove(clave)?.cancel()
@@ -155,6 +183,7 @@ object Descargas {
         errores.remove(clave)
         cola.removeAll { it.clave == clave }
         guardar(ctx)
+        limpiarTemporales(ctx)
         version.value++
     }
 
@@ -165,6 +194,7 @@ object Descargas {
         errores.clear()
         cola.clear()
         guardar(ctx)
+        limpiarTemporales(ctx)
         WorkManager.getInstance(ctx).cancelUniqueWork(TRABAJO)
         Notificaciones.quitar(ctx, Notificaciones.ID_DESCARGAS)
         version.value++
@@ -202,6 +232,7 @@ object Descargas {
         val alm = Almacen.obtener(ctx)
         val ext = ExtManager.obtener(ctx)
         ext.esperarListo()
+        limpiarTemporales(ctx)
         var hechas = 0
         var ultimaFirma = ""
         coroutineScope {
@@ -222,7 +253,7 @@ object Descargas {
                     // LAZY: el trabajo se registra ANTES de empezar (si no, uno muy rápido podría terminar antes y
                     // quedarse "registrado" para siempre).
                     val job = launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
-                        val tmp = File(ctx.cacheDir, "cap_${System.nanoTime()}.cbz")
+                        val tmp = temporal(ctx, t.clave)
                         try {
                             val f = ext.fuente(t.fuenteId) ?: error("La fuente ya no está disponible")
                             motor.descargarCbz(f, t.capitulo(), tmp, t.mangaUrl) { h, tot -> if (tot > 0) progreso[t.clave] = h.toFloat() / tot }
@@ -292,11 +323,19 @@ class TrabajoDescargas(ctx: Context, params: WorkerParameters) : CoroutineWorker
         Notificaciones.crearCanales(applicationContext)
         runCatching { setForeground(getForegroundInfo()) }
         var ultimo = 0L
-        Descargas.procesar(applicationContext) { titulo, texto, hechas, total ->
-            val ahora = System.currentTimeMillis()
-            if (ahora - ultimo > 900) {
-                ultimo = ahora
-                runCatching { setForeground(info(titulo, texto, hechas, total)) }
+        Descargas.activos.incrementAndGet()
+        try {
+            Descargas.procesar(applicationContext) { titulo, texto, hechas, total ->
+                val ahora = System.currentTimeMillis()
+                if (ahora - ultimo > 900) {
+                    ultimo = ahora
+                    runCatching { setForeground(info(titulo, texto, hechas, total)) }
+                }
+            }
+        } finally {
+            // Algo entró en la cola justo cuando este trabajo terminaba (o se estaba cancelando): se encadena otro.
+            if (Descargas.activos.decrementAndGet() == 0 && Descargas.quedan() && Motor.actual != null) {
+                Descargas.arrancar(applicationContext, encadenar = !isStopped)
             }
         }
         Notificaciones.quitar(applicationContext, Notificaciones.ID_DESCARGAS)

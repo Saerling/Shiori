@@ -83,7 +83,11 @@ object CacheBytes {
     private var raiz: File? = null
     private var escrituras = 0
 
-    fun iniciar(ctx: android.content.Context) { if (raiz == null) raiz = File(ctx.cacheDir, "paginas").apply { mkdirs() } }
+    fun iniciar(ctx: android.content.Context) {
+        if (raiz != null) return
+        raiz = File(ctx.cacheDir, "paginas").apply { mkdirs() }
+        com.example.lector.Persistencia.enFondo { recortar() }
+    }
 
     private fun carpeta(id: String): File? = raiz?.let {
         val h = java.security.MessageDigest.getInstance("SHA-1").digest(id.toByteArray()).joinToString("") { b -> "%02x".format(b) }.take(20)
@@ -104,7 +108,7 @@ object CacheBytes {
         if (++escrituras % 40 == 0) recortar()
     }
 
-    @Synchronized private fun recortar(max: Long = 400L * 1024 * 1024) {
+    @Synchronized private fun recortar(max: Long = 200L * 1024 * 1024) {
         val dirs = raiz?.listFiles()?.filter { it.isDirectory }?.sortedBy { it.lastModified() } ?: return
         var total = dirs.sumOf { d -> d.listFiles()?.sumOf { it.length() } ?: 0L }
         for (d in dirs) {

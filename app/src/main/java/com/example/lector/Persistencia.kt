@@ -60,22 +60,28 @@ object Persistencia {
  * y, al cabo de [esperaMs], se escribe la última versión. Varios cambios en ese rato = una sola escritura.
  */
 class ArchivoAgrupado(private val archivo: File, private val esperaMs: Long = 400) {
-    @Volatile private var pendiente: (() -> Sequence<String>)? = null
+    private val pendiente = java.util.concurrent.atomic.AtomicReference<(() -> Sequence<String>)?>(null)
     private val programado = AtomicBoolean(false)
 
     fun existe() = archivo.exists()
     fun leer(): List<String> = Persistencia.leerLineas(archivo)
 
     fun guardar(lineas: () -> Sequence<String>) {
-        pendiente = lineas
+        pendiente.set(lineas)
         if (programado.compareAndSet(false, true)) {
             Persistencia.hilo.schedule({
                 programado.set(false)
-                val p = pendiente
-                pendiente = null
-                if (p != null) runCatching { Persistencia.escribirLineas(archivo, p()) }
+                escribirPendiente()
             }, esperaMs, TimeUnit.MILLISECONDS)
         }
+    }
+
+    /** Escribe ya lo que estuviera esperando (al salir de la app: Android puede cerrarla en cualquier momento). */
+    fun guardarYa() { Persistencia.hilo.execute { escribirPendiente() } }
+
+    // Se retira y se lee en un solo paso: un cambio que llegue justo ahora queda para la siguiente escritura, no se pierde.
+    private fun escribirPendiente() {
+        pendiente.getAndSet(null)?.let { p -> runCatching { Persistencia.escribirLineas(archivo, p()) } }
     }
 }
 

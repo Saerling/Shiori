@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.util.Log
 import eu.kanade.tachiyomi.network.JavaScriptEngine
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceFactory
@@ -381,7 +382,10 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
         val total = conReintentos { paginasDe(fuente, capitulo, urlManga) }.size
         require(total > 0) { "El capítulo no tiene páginas" }
         val partes = File(destino.parentFile, destino.name + ".partes").apply { mkdirs() }
-        fun hecha(n: Int) = partes.listFiles()?.any { it.name.startsWith("%04d.".format(n + 1)) && !it.name.endsWith(".tmp") } == true
+        // Páginas ya bajadas en un intento anterior (y fuera las que sobren si el capítulo cambió en la web).
+        partes.listFiles()?.forEach { p -> if (p.name.endsWith(".tmp") || (p.name.substringBefore('.').toIntOrNull() ?: 0) !in 1..total) p.delete() }
+        val yaBajadas = partes.list().orEmpty().mapNotNullTo(HashSet()) { it.substringBefore('.').toIntOrNull()?.minus(1) }
+        fun hecha(n: Int) = n in yaBajadas
         // Mismo id que el visor (OrigenFuente): así se aprovechan las páginas ya leídas, y nunca las de otro manga.
         val idCap = "s:${fuente.id}|$urlManga|${capitulo.url}" + (capitulo.memo?.let { "|" + it.hashCode() } ?: "")
         val hechas = java.util.concurrent.atomic.AtomicInteger((0 until total).count { hecha(it) })
@@ -479,10 +483,12 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
         // 2) Si no da una imagen de verdad, el cliente de la extensión (por si sus interceptores hacen falta).
         // 3) Si tampoco, el WebView (ver [ExtractorWeb.imagen]): portadas tras Cloudflare o que exigen JS/cookies.
         val general = clienteGeneral()?.let { cli ->
-            runCatching { cli.newCall(pedido).execute().use { r -> if (r.isSuccessful) r.body.bytes() else null } }.getOrNull()
+            // await: si la portada sale de la pantalla se corta la petición (antes seguía bajando para nada).
+            runCatching { cli.newCall(pedido).await().use { r -> if (r.isSuccessful) r.body.bytes() else null } }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
         }
         if (general != null && esImagen(general)) return@withContext general
-        val propio = runCatching { src.client.newCall(pedido).execute().use { r -> if (r.isSuccessful) r.body.bytes() else null } }
+        val propio = runCatching { src.client.newCall(pedido).await().use { r -> if (r.isSuccessful) r.body.bytes() else null } }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
         if (propio != null && esImagen(propio)) return@withContext propio
         ExtractorWeb.imagen(ctx, absoluta, src.baseUrl)?.takeIf { esImagen(it) }

@@ -29,7 +29,7 @@ class ReceptorNotificaciones : BroadcastReceiver() {
                         val ext = com.example.lector.ext.ExtManager.obtener(app)
                         ext.marcarLeidos(f, u, caps)
                         val alm = Almacen.obtener(app)
-                        alm.quitarActualizaciones(caps.map { "$f|$it" }.toSet())
+                        alm.quitarActualizaciones(caps.map { "$f|$u|$it" }.toSet())
                     }
                     Notificaciones.quitar(app, i.getIntExtra("id_notif", 0))
                     r.finish()

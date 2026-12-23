@@ -24,6 +24,9 @@ jobs:
         with:
           gradle-version: 8.9
 
+      - name: Pruebas de datos guardados
+        run: gradle testDebugUnitTest --tests '*DatosGuardadosTest' --stacktrace
+
       - name: Compilar APK (debug)
         run: |
           set -o pipefail
@@ -98,7 +101,8 @@ jobs:
       # Cada compilación de las ramas principales se publica como versión. La app mira la última («latest») y, si su
       # número (lo que va tras el último guion de la etiqueta) es mayor que el suyo, ofrece descargarla e instalarla.
       - name: Publicar versión
-        if: steps.release.outcome == 'success' && (github.ref_name == 'claude/komikku' || github.ref_name == 'main')
+        # Un commit con «[sin publicar]» en el mensaje compila y se prueba, pero no saca versión.
+        if: steps.release.outcome == 'success' && (github.ref_name == 'claude/komikku' || github.ref_name == 'main') && !contains(github.event.head_commit.message, '[sin publicar]')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

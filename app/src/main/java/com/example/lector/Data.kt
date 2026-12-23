@@ -724,8 +724,10 @@ class Almacen private constructor(private val contexto: Context) {
     private val archivoBiblioteca = File(contexto.filesDir, "biblioteca.json")
     private val guardadoProgramado = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    private fun textoBiblioteca(): String =
-        if (archivoBiblioteca.exists()) archivoBiblioteca.readText() else prefs.getString("comics", "[]") ?: "[]"
+    /** La biblioteca de hace un día o más: si el archivo bueno se daña (batería agotada a mitad de escritura), se recupera de aquí. */
+    private val respaldoBiblioteca = File(contexto.filesDir, "biblioteca.json.bak")
+    /** true si al abrir no se pudo leer el archivo: no se guarda el dañado encima del respaldo. */
+    @Volatile private var bibliotecaDanada = false
 
     /** Escribe la biblioteca en segundo plano, agrupando los cambios seguidos en una sola escritura. */
     private fun programarGuardado() {
@@ -763,42 +765,103 @@ class Almacen private constructor(private val contexto: Context) {
         val lista = synchronized(this) { cacheComics } ?: return
         // Se escribe por partes: no se monta un texto gigante en memoria con toda la biblioteca.
         val tmp = File(archivoBiblioteca.path + ".tmp")
-        tmp.bufferedWriter(Charsets.UTF_8, 64 * 1024).use { w ->
+        java.io.FileOutputStream(tmp).use { fo ->
+            val w = fo.bufferedWriter(Charsets.UTF_8, 64 * 1024)
             w.write("[")
             lista.forEachIndexed { i, c -> if (i > 0) w.write(","); w.write(c.aJson().toString()) }
             w.write("]")
+            w.flush()
+            runCatching { fo.fd.sync() } // en el disco de verdad antes de renombrar: un apagón no deja el archivo vacío
         }
+        if (!bibliotecaDanada && archivoBiblioteca.length() > 2 &&
+            System.currentTimeMillis() - respaldoBiblioteca.lastModified() > 24L * 60 * 60 * 1000
+        ) {
+            respaldoBiblioteca.delete()
+            if (archivoBiblioteca.renameTo(respaldoBiblioteca)) respaldoBiblioteca.setLastModified(System.currentTimeMillis())
+        }
+        bibliotecaDanada = false
         if (!tmp.renameTo(archivoBiblioteca)) { archivoBiblioteca.delete(); tmp.renameTo(archivoBiblioteca) }
         if (prefs.contains("comics")) prefs.edit().remove("comics").apply() // ya migrada
     }
 
-    private fun leerComics(): List<Comic> = runCatching {
-        val json = JSONArray(textoBiblioteca())
-        List(json.length()) { i ->
-            val o = json.getJSONObject(i)
-            Comic(
-                o.getString("id"),
-                o.getString("titulo"),
-                o.getInt("paginas"),
-                o.getInt("ultima"),
-                o.optLong("leido", 0L),
-                fuenteId = o.optLong("fuente", 0L),
-                urlManga = o.optString("url_manga").ifBlank { null },
-                portadaUrl = o.optString("portada_url").ifBlank { null },
-                anadido = o.optLong("anadido", 0L),
-                autor = o.optString("autor").ifBlank { null },
-                estado = o.optInt("estado", 0),
-                generos = o.optJSONArray("generos").aLista(),
-                descripcion = o.optString("descripcion").ifBlank { null },
-                ultimaRevision = o.optLong("ult_revision", 0L),
-                ultimoCapitulo = o.optLong("ult_cap", 0L),
-                editado = o.optBoolean("editado", false),
-                portadaPropia = o.optBoolean("portada_propia", false),
-                soloUnaVez = o.optBoolean("una_vez", false),
-                proximaRevision = o.optLong("prox_rev", 0L),
+    /**
+     * Lee la biblioteca. Antes, si el archivo estaba dañado (o fallaba UN solo manga) salía vacía y el siguiente cambio
+     * la guardaba así: se perdía entera. Ahora un manga ilegible solo se salta a sí mismo, y con el archivo roto se
+     * vuelve al respaldo (el dañado se conserva como «biblioteca.json.danada»).
+     */
+    private fun leerComics(): List<Comic> {
+        if (archivoBiblioteca.exists()) {
+            runCatching { archivoBiblioteca.bufferedReader().use { parsearComics(it) } }
+                .onSuccess { return it }
+                .onFailure {
+                    android.util.Log.e("Lector", "biblioteca.json no se puede leer", it)
+                    bibliotecaDanada = true
+                    runCatching { archivoBiblioteca.copyTo(File(archivoBiblioteca.path + ".danada"), overwrite = true) }
+                }
+        } else prefs.getString("comics", null)?.let { t ->
+            runCatching { parsearComics(java.io.StringReader(t)) }.onSuccess { return it }
+        }
+        return runCatching { respaldoBiblioteca.bufferedReader().use { parsearComics(it) } }.getOrDefault(emptyList())
+    }
+
+    // En flujo: no monta en memoria el texto entero y además su árbol JSON (con miles de mangas eran decenas de MB al abrir).
+    private fun parsearComics(entrada: java.io.Reader): List<Comic> {
+        val r = android.util.JsonReader(entrada)
+        fun texto(): String = when (r.peek()) {
+            android.util.JsonToken.STRING, android.util.JsonToken.NUMBER -> r.nextString()
+            android.util.JsonToken.BOOLEAN -> r.nextBoolean().toString()
+            else -> { r.skipValue(); "" }
+        }
+        fun largo(): Long = texto().let { t -> t.toLongOrNull() ?: t.toDoubleOrNull()?.toLong() ?: 0L }
+        val lista = ArrayList<Comic>()
+        r.beginArray()
+        while (r.hasNext()) {
+            if (r.peek() != android.util.JsonToken.BEGIN_OBJECT) { r.skipValue(); continue }
+            var id = ""; var titulo = ""; var paginas = 0; var ultima = 0; var leido = 0L; var fuente = 0L
+            var urlManga: String? = null; var portada: String? = null; var anadido = 0L; var autor: String? = null
+            var estado = 0; var generos: List<String> = emptyList(); var descripcion: String? = null
+            var ultRevision = 0L; var ultCapitulo = 0L; var proxima = 0L
+            var editado = false; var portadaPropia = false; var unaVez = false
+            r.beginObject()
+            while (r.hasNext()) when (r.nextName()) {
+                "id" -> id = texto()
+                "titulo" -> titulo = texto()
+                "paginas" -> paginas = largo().toInt()
+                "ultima" -> ultima = largo().toInt()
+                "leido" -> leido = largo()
+                "fuente" -> fuente = largo()
+                "url_manga" -> urlManga = texto().ifBlank { null }
+                "portada_url" -> portada = texto().ifBlank { null }
+                "anadido" -> anadido = largo()
+                "autor" -> autor = texto().ifBlank { null }
+                "estado" -> estado = largo().toInt()
+                "generos" -> if (r.peek() != android.util.JsonToken.BEGIN_ARRAY) r.skipValue() else {
+                    val g = ArrayList<String>()
+                    r.beginArray()
+                    while (r.hasNext()) { val t = texto(); if (t.isNotBlank()) g += t }
+                    r.endArray()
+                    generos = g
+                }
+                "descripcion" -> descripcion = texto().ifBlank { null }
+                "ult_revision" -> ultRevision = largo()
+                "ult_cap" -> ultCapitulo = largo()
+                "editado" -> editado = texto() == "true"
+                "portada_propia" -> portadaPropia = texto() == "true"
+                "una_vez" -> unaVez = texto() == "true"
+                "prox_rev" -> proxima = largo()
+                else -> r.skipValue()
+            }
+            r.endObject()
+            if (id.isNotEmpty()) lista += Comic(
+                id, titulo, paginas, ultima, leido, fuenteId = fuente, urlManga = urlManga, portadaUrl = portada,
+                anadido = anadido, autor = autor, estado = estado, generos = generos, descripcion = descripcion,
+                ultimaRevision = ultRevision, ultimoCapitulo = ultCapitulo, editado = editado,
+                portadaPropia = portadaPropia, soloUnaVez = unaVez, proximaRevision = proxima,
             )
         }
-    }.getOrDefault(emptyList())
+        r.endArray()
+        return lista
+    }
 
     private fun Comic.aJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -1367,6 +1430,8 @@ class Almacen private constructor(private val contexto: Context) {
     }
 
     // ---- Historial de lectura online (mangas de fuentes; estén o no en la biblioteca) ----
+    // En su propio archivo: dentro de las preferencias se reescribían TODOS los ajustes de la app en cada página leída.
+    private val archHistorial = ArchivoAgrupado(File(contexto.filesDir, "historial_linea.txt"), 3_000)
     var historialLinea by mutableStateOf(leerHistorialLinea())
         private set
 
@@ -1393,15 +1458,15 @@ class Almacen private constructor(private val contexto: Context) {
         .put("total", it.total)
         .put("leido", it.leido)
 
-    private fun leerHistorialLinea(): List<EntradaHistorial> = runCatching {
+    private fun leerHistorialLinea(): List<EntradaHistorial> = if (archHistorial.existe()) runCatching {
+        archHistorial.leer().mapNotNull { l -> runCatching { jsonAEntrada(JSONObject(l)) }.getOrNull() }
+    }.getOrDefault(emptyList()) else runCatching {
         val a = JSONArray(prefs.getString("historial_linea", "[]"))
         List(a.length()) { i -> jsonAEntrada(a.getJSONObject(i)) }
     }.getOrDefault(emptyList())
 
     private fun guardarHistorialLinea(lista: List<EntradaHistorial>) {
-        val a = JSONArray()
-        lista.forEach { a.put(entradaAJson(it)) }
-        prefs.edit().putString("historial_linea", a.toString()).apply()
+        archHistorial.guardar { lista.asSequence().map { entradaAJson(it).toString() } }
     }
 
     // Anota (o actualiza) el capítulo que se está leyendo. Un manga ocupa una sola fila: la más reciente.
@@ -1415,9 +1480,16 @@ class Almacen private constructor(private val contexto: Context) {
         historialLinea = nueva
         guardarHistorialLinea(nueva)
         // Si el manga está en la biblioteca, también sube en "último leído".
+        // Con precisión de un minuto: antes se reescribía la biblioteca entera en cada página.
         comicEnLinea(e.fuenteId, e.urlManga)?.let { c ->
-            modificar { l -> l.map { if (it.id == c.id) it.copy(leido = e.leido) else it } }
+            if (e.leido - c.leido >= 60_000L) actualizarComic(c.id) { it.copy(leido = e.leido) }
         }
+    }
+
+    /** Escribe ya lo que esperaba turno (al salir de la app). */
+    fun guardarPendiente() {
+        archHistorial.guardarYa()
+        if (guardadoProgramado.get()) guardarBibliotecaYa()
     }
 
     @Synchronized
@@ -1719,7 +1791,7 @@ class Almacen private constructor(private val contexto: Context) {
         val entradas = nuevos.map {
             ActualizacionCap(fuenteId, urlManga, titulo, portadaUrl, it.url, it.nombre, it.numero, it.fecha, it.scanlator, ahora)
         }
-        val lista = (entradas + actualizaciones).distinctBy { it.fuenteId to it.capUrl }.take(500)
+        val lista = (entradas + actualizaciones).distinctBy { Triple(it.fuenteId, it.urlManga, it.capUrl) }.take(500)
         actualizaciones = lista
         guardarActualizaciones(lista)
         return nuevos
@@ -1746,8 +1818,9 @@ class Almacen private constructor(private val contexto: Context) {
         guardarActualizaciones(emptyList())
     }
 
+    /** Claves «fuente|urlManga|urlCapítulo» (las de la pantalla Novedades). */
     fun quitarActualizaciones(claves: Set<String>) {
-        val lista = actualizaciones.filterNot { "${it.fuenteId}|${it.capUrl}" in claves }
+        val lista = actualizaciones.filterNot { "${it.fuenteId}|${it.urlManga}|${it.capUrl}" in claves }
         actualizaciones = lista
         guardarActualizaciones(lista)
     }
@@ -1825,7 +1898,13 @@ class Almacen private constructor(private val contexto: Context) {
         val destino = File(carpetaDescargas, nombreHash("$fuenteId|$urlManga|$capUrl"))
         destino.delete()
         if (!origen.renameTo(destino)) {
-            origen.copyTo(destino, overwrite = true)
+            // Otra unidad (tarjeta o carpeta elegida): se copia con otro nombre y se renombra al acabar, para que un corte
+            // a mitad no deje un capítulo a medias que figure como descargado.
+            val parcial = File(destino.path + ".parcial")
+            try {
+                origen.copyTo(parcial, overwrite = true)
+                check(parcial.renameTo(destino)) { "No se pudo guardar la descarga" }
+            } finally { parcial.delete() }
             origen.delete()
         }
         synchronized(this) {
@@ -1906,6 +1985,13 @@ class Almacen private constructor(private val contexto: Context) {
     init {
         runCatching { migrarDescargasViejas() }
         runCatching { migrarConocidos() }
+        // El historial que quedaba en las preferencias pasa a su archivo (una vez).
+        if (prefs.contains("historial_linea")) historialLinea.let { h ->
+            Persistencia.enFondo {
+                if (!archHistorial.existe()) Persistencia.escribirLineas(File(contexto.filesDir, "historial_linea.txt"), h.asSequence().map { entradaAJson(it).toString() })
+                if (archHistorial.existe()) prefs.edit().remove("historial_linea").apply()
+            }
+        }
         // Capítulos conocidos guardados en texto plano por versiones anteriores: se comprimen una vez, en segundo plano.
         Persistencia.enFondo { conocidos.comprimirViejos() }
         // Los cómics de antes no tenían fecha de añadido: se usa el orden en que estaban.

@@ -909,8 +909,17 @@ private fun NavegarFuente(
                                 Icon(Icons.Rounded.Search, null, tint = acento, modifier = Modifier.size(44.dp))
                             }
                             Spacer(Modifier.height(16.dp))
-                            Text("Sin resultados", style = EstiloFilaTitulo.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = LectorColors.Text)
-                            Text("Prueba con otra búsqueda o quita filtros", style = EstiloFilaSub, color = LectorColors.Muted)
+                            // Sin buscar nada, un catálogo vacío no es culpa de la búsqueda: casi siempre la web pide una verificación.
+                            val vacioDeLaWeb = modo != 2
+                            Text(if (vacioDeLaWeb) "La fuente no devolvió nada" else "Sin resultados", style = EstiloFilaTitulo.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = LectorColors.Text)
+                            Text(
+                                if (vacioDeLaWeb) "Puede que su web pida una verificación. Ábrela, pásala y vuelve." else "Prueba con otra búsqueda o quita filtros",
+                                style = EstiloFilaSub, color = LectorColors.Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                            if (vacioDeLaWeb && f.baseUrl.isNotBlank()) {
+                                Spacer(Modifier.height(14.dp))
+                                BotonLeer("Abrir en WebView", icono = Icons.Rounded.ArrowForward, onClick = { webAbierta = true })
+                            }
                         }
                     }
                 }
