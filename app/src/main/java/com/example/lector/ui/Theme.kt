@@ -55,7 +55,7 @@ object LectorColors {
     val GlassBorderBrush: Brush get() = Brush.verticalGradient(listOf(Linea, Linea))
     val Text: Color get() = m(0xFF141311, 0xFFDCDDDE, 0xFFF2F2F2, 0xFF0B0B0C, 0xFFF5F7FF)
     val Muted: Color get() = m(0xFF6B665C, 0xFF999999, 0xFF8E8E93, 0xFF2F3A5C, 0xFFC2CDEB)
-    val Pista: Color get() = m(0xFF928B7E, 0xFF6E6E6E, 0xFF636366, 0xFF3C4768, 0xFFA9B6DC)
+    val Pista: Color get() = m(0xFF928B7E, 0xFF6E6E6E, 0xFF636366, 0xFF3C4768, 0xFFBDC9EA)
     val PillFill: Color get() = CardHigh
     /** Línea finísima (estilo Obsidian). */
     val Linea: Color get() = m(0xFFE2DBCC, 0xFF363636, 0xFF262626, 0x1F0B1430, 0x1FFFFFFF)
@@ -65,7 +65,7 @@ object LectorColors {
     val IconoFila: Color get() = CardHigh
     val IconoFilaGlifo: Color get() = Text
     val Aviso: Color get() = c(0xFF111113, 0xFF303030, 0xFF222222)
-    val Error: Color get() = if (Muestra.forma == 0) Color(0xFFE5534B) else if (o) Color(0xFFFF9C95) else Color(0xFFA31F1A)
+    val Error: Color get() = if (Muestra.forma == 0) Color(0xFFE5534B) else if (o) Color(0xFFFF9C95) else Color(0xFF7A0F0D)
 }
 
 /** Tipografía de Silencio: Inter, títulos grandes y apretados; metadatos en monoespaciada. */
@@ -89,9 +89,12 @@ object Muestra {
     fun legible(c: Color): Color {
         if (!prueba || forma == 0) return c
         var r = c; val meta = if (TemaActual.oscuro) Color.White else Color.Black
-        fun ok() = r.luminanciaM().let { if (TemaActual.oscuro) it >= 0.5f else it <= 0.055f }
-        var k = 0; while (!ok() && k++ < 30) r = androidx.compose.ui.graphics.lerp(r, meta, 0.08f)
+        repeat(30) {
+            val l = r.luminanciaM()
+            if (if (TemaActual.oscuro) l < 0.5f else l > 0.052f) r = androidx.compose.ui.graphics.lerp(r, meta, 0.08f)
+        }
         return r
     }
-    private fun Color.luminanciaM(): Float { fun f(v: Float) = if (v <= .03928f) v / 12.92f else Math.pow(((v + .055f) / 1.055f).toDouble(), 2.4).toFloat(); return .2126f * f(red) + .7152f * f(green) + .0722f * f(blue) }
+    private fun canal(v: Float): Float = Math.pow(((v + 0.055f) / 1.055f).toDouble(), 2.4).toFloat()
+    private fun Color.luminanciaM(): Float = 0.2126f * canal(red) + 0.7152f * canal(green) + 0.0722f * canal(blue)
 }

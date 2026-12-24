@@ -398,7 +398,7 @@ private fun HeroeSangre(
         }
         cabecera()
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = MargenLateral).padding(bottom = 10.dp)) {
-            LText(h.reason + " · " + h.comic.textoPagina(), EstiloDatos.copy(fontSize = 13.sp), color = LectorColors.Text.copy(alpha = 0.78f), maxLines = 1)
+            LText(h.reason + " · " + h.comic.textoPagina(), EstiloDatos.copy(fontSize = 13.sp), color = LectorColors.Text.copy(alpha = if (Muestra.forma > 0) 1f else 0.78f), maxLines = 1)
             Spacer(Modifier.height(2.dp))
             LText(h.comic.titulo, LectorType.Display.copy(fontSize = 27.sp, lineHeight = 31.sp), maxLines = 2)
             Spacer(Modifier.height(14.dp))

@@ -76,7 +76,7 @@ class MuestraFondoTest(private val id: String) {
         val comics = datos(almacen, ext)
         ArranqueRevelado.lista = true
         almacen.ultimoAbierto = "ej0"
-        val acento = when { Muestra.forma == 0 -> if (TemaActual.oscuro) Luz.Acento else Luz.AcentoClaro; TemaActual.oscuro -> Color(0xFFBCD2FF); else -> Color(0xFF1F33A0) }
+        val acento = when { Muestra.forma == 0 -> if (TemaActual.oscuro) Luz.Acento else Luz.AcentoClaro; TemaActual.oscuro -> Color(0xFFBCD2FF); else -> Color(0xFF1B2E93) }
         rule.mainClock.autoAdvance = false
         rule.setContent {
             LectorTheme(acento = acento, oscuro = TemaActual.oscuro) {
