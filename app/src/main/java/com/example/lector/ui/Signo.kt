@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -40,9 +41,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.example.lector.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -67,7 +71,16 @@ object Luz {
     val Acento = Color(0xFF93B8FF)
     val AcentoClaro = Color(0xFF1B2E93)
 
-    private var teja: ImageBitmap? = null
+    /** Teja de grano (se hace una vez): cada punto aclara u oscurece un poco. */
+    private val teja: Bitmap by lazy {
+        val n = 96
+        val azar = java.util.Random(7)
+        val px = IntArray(n * n) {
+            val v = (azar.nextFloat() - 0.5f) * 0.15f
+            android.graphics.Color.argb((kotlin.math.abs(v) * 255).roundToInt(), if (v > 0) 255 else 0, if (v > 0) 255 else 0, if (v > 0) 255 else 0)
+        }
+        Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888)
+    }
     private var pincel: PincelLuz? = null
     private var pincelNoche = false
 
@@ -75,28 +88,31 @@ object Luz {
     internal fun pincel(noche: Boolean, densidad: Float, recursos: android.content.res.Resources): PincelLuz {
         pincel?.let { if (pincelNoche == noche) return it }
         val imagen = ImageBitmap.imageResource(recursos, if (noche) R.drawable.luz_noche else R.drawable.luz)
-        val brocha = ShaderBrush(ImageShader(grano((densidad / 2f).roundToInt().coerceAtLeast(1)), TileMode.Repeated, TileMode.Repeated))
-        return PincelLuz(imagen, brocha, if (noche) 0.45f else 1f).also { pincel = it; pincelNoche = noche }
+        val lado = (densidad / 2f).roundToInt().coerceAtLeast(1)
+        val grande = if (lado > 1) Bitmap.createScaledBitmap(teja, teja.width * lado, teja.height * lado, false) else teja
+        val brocha = ShaderBrush(ImageShader(grande.asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
+        return PincelLuz(imagen, teja, brocha, if (noche) 0.45f else 1f).also { pincel = it; pincelNoche = noche }
     }
-
-    /** Teja de grano (se hace una vez): cada punto aclara u oscurece un poco. */
-    internal fun grano(lado: Int): ImageBitmap = teja ?: run {
-        val n = 96
-        val azar = java.util.Random(7)
-        val px = IntArray(n * n) {
-            val v = (azar.nextFloat() - 0.5f) * 0.15f
-            android.graphics.Color.argb((kotlin.math.abs(v) * 255).roundToInt(), if (v > 0) 255 else 0, if (v > 0) 255 else 0, if (v > 0) 255 else 0)
-        }
-        val b = Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888)
-        (if (lado > 1) Bitmap.createScaledBitmap(b, n * lado, n * lado, false) else b).asImageBitmap()
-    }.also { teja = it }
 }
 
-/** La luz lista para pintar: la imagen y su grano. */
+/**
+ * La luz lista para pintar: la imagen y su grano. Son dos pasadas a toda la pantalla; como es el fondo de toda la app, en cuanto
+ * se sabe el tamaño de la pantalla se funden en segundo plano en una sola imagen opaca (a media resolución, unos 2,5 MB) y desde
+ * entonces es una pasada.
+ */
 @Stable
-class PincelLuz(private val imagen: ImageBitmap, private val grano: ShaderBrush, private val fuerzaGrano: Float) {
+class PincelLuz(private val imagen: ImageBitmap, private val teja: Bitmap, private val brocha: ShaderBrush, private val fuerzaGrano: Float) {
+    private class Hecha(val tam: IntSize, val imagen: ImageBitmap)
+    private var hecha by mutableStateOf<Hecha?>(null)
+    private var pedida = IntSize.Zero
+
     /** Cubre [tam] sin deformarse; [zoom] ≥ 1 la acerca. */
     fun DrawScope.pintar(tam: Size = size, zoom: Float = 1f, alfa: Float = 1f) {
+        val entero = IntSize(tam.width.roundToInt(), tam.height.roundToInt())
+        if (zoom == 1f) {
+            hecha?.takeIf { it.tam == entero }?.let { drawImage(it.imagen, dstSize = entero, alpha = alfa); return }
+            fundir(entero)
+        }
         val e = max(tam.width / imagen.width, tam.height / imagen.height) * zoom
         val w = (imagen.width * e).roundToInt(); val h = (imagen.height * e).roundToInt()
         // Recortada a [tam]: al cubrir, la imagen se sale por los lados o por arriba y abajo.
@@ -106,7 +122,30 @@ class PincelLuz(private val imagen: ImageBitmap, private val grano: ShaderBrush,
                 IntOffset(((tam.width - w) / 2f).roundToInt(), ((tam.height - h) / 2f).roundToInt()), IntSize(w, h), alpha = alfa,
             )
         }
-        drawRect(grano, size = tam, alpha = alfa * fuerzaGrano)
+        drawRect(brocha, size = tam, alpha = alfa * fuerzaGrano)
+    }
+
+    /** Solo para el tamaño mayor (la pantalla): si dos tamaños se turnaran, se rehacería sin parar. */
+    private fun fundir(tam: IntSize) {
+        if (tam == pedida || tam.width < 2 || tam.height < 2 || tam.width.toLong() * tam.height < pedida.width.toLong() * pedida.height) return
+        pedida = tam
+        CoroutineScope(Dispatchers.Default).launch {
+            val w = tam.width / 2; val h = tam.height / 2
+            val b = runCatching { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return@launch
+            val lienzo = android.graphics.Canvas(b)
+            val e = max(w.toFloat() / imagen.width, h.toFloat() / imagen.height)
+            val iw = imagen.width * e; val ih = imagen.height * e
+            lienzo.drawBitmap(
+                imagen.asAndroidBitmap(), null, android.graphics.RectF((w - iw) / 2f, (h - ih) / 2f, (w + iw) / 2f, (h + ih) / 2f),
+                android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
+            )
+            lienzo.drawPaint(android.graphics.Paint().apply {
+                shader = android.graphics.BitmapShader(teja, android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT)
+                alpha = (255 * fuerzaGrano).roundToInt()
+            })
+            b.setHasAlpha(false); b.prepareToDraw()
+            withContext(Dispatchers.Main) { if (pedida == tam) hecha = Hecha(tam, b.asImageBitmap()) }
+        }
     }
 }
 
