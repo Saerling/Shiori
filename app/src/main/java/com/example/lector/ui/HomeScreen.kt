@@ -76,7 +76,7 @@ fun HomeScreen(
     ext: com.example.lector.ext.ExtManager? = null,
     onEliminar: ((Comic) -> Unit)? = null,
     onNovedades: () -> Unit = {},
-    onSeguir: () -> Unit = {},
+    onSeguir: (com.example.lector.EntradaHistorial) -> Unit = {},
 ) {
     if (comics.isEmpty()) {
         InicioVacio(onAdd, modifier)
@@ -122,8 +122,8 @@ fun HomeScreen(
     val lazylistState = rememberLazyListState()
     // ---- La portada: luz, signo y un dato. Debajo empieza Inicio ----
     val vistaAntes = remember { Aspecto.portadaVistaAntes() }
-    val reposo = remember(todos, almacen.historialLinea, almacen.ultimoAbierto) { datoEnReposo(todos, almacen) }
-    val novedad = remember(todos, almacen.actualizaciones, almacen.version) { datoNovedad(todos, almacen, ext, vistaAntes) }
+    val reposo = remember(comics, almacen.historialLinea, almacen.ultimoAbierto) { datoEnReposo(comics, almacen) }
+    val novedad = remember(comics, almacen.actualizaciones, almacen.version, ext?.versionLeidos) { datoNovedad(comics, almacen, ext, vistaAntes) }
     val dato = novedad ?: reposo
     val bajado: () -> Float = remember(lazylistState) { { if (lazylistState.firstVisibleItemIndex == 0) lazylistState.firstVisibleItemScrollOffset.toFloat() else Float.MAX_VALUE } }
     val ambitoPortada = rememberCoroutineScope()
@@ -165,19 +165,23 @@ fun HomeScreen(
         // En pantallas anchas una portada de 2:3 a sangre se recorta demasiado: ahí van todas en tarjetas.
         val aSangre = maxWidth < 600.dp
         val enTarjetas = if (aSangre) heroe.drop(1) else heroe
-        LuzDebajo(lazylistState, altoPx)
+        LuzDebajo(lazylistState, altoPx, enSeleccion)
         // La portada no se queda a medias: al soltar, vuelve o deja paso al contenido.
         LaunchedEffect(lazylistState, altoPx) {
             snapshotFlow { lazylistState.isScrollInProgress }.collect { moviendo ->
                 if (!moviendo && lazylistState.firstVisibleItemIndex == 0) {
                     val y = lazylistState.firstVisibleItemScrollOffset
-                    if (y > 0) irA(y > altoPx * 0.2f)
+                    // Cada sentido con su umbral: con un gesto corto hacia arriba o hacia abajo basta.
+                    if (y > 0) irA(if (lazylistState.lastScrolledBackward) y > altoPx * 0.85f else y > altoPx * 0.2f)
                 }
             }
         }
         LazyColumn(state = lazylistState, contentPadding = PaddingValues(bottom = 190.dp)) {
             item(key = "portada", contentType = "portada") {
-                Portada(dato, alto, bajado, onDato = { if (dato.aviso) onNovedades() else onSeguir() }, onBajar = { irA(true) })
+                Portada(
+                    dato, alto, bajado, onBajar = { irA(true) },
+                    onDato = { val l = dato.linea; val c = dato.comic; if (dato.aviso) onNovedades() else if (l != null) onSeguir(l) else if (c != null) onOpen(c) else irA(true) },
+                )
             }
             item(key = "cabecera", contentType = "cabecera") {
                 val hoy = remember { java.text.SimpleDateFormat("EEEE d MMM", java.util.Locale("es")).format(java.util.Date()).replaceFirstChar { it.titlecase() } }
@@ -363,12 +367,12 @@ private fun LazyListScope.seccionEnFilas(
 
 /** Le dice a la barra, al mini lector y a los iconos del sistema si tienen la luz debajo (solo cambia al cruzar). */
 @Composable
-private fun LuzDebajo(estado: androidx.compose.foundation.lazy.LazyListState, altoPx: Float) {
+private fun LuzDebajo(estado: androidx.compose.foundation.lazy.LazyListState, altoPx: Float, enSeleccion: Boolean) {
     val margen = with(LocalDensity.current) { 40.dp.toPx() }
     val arriba by remember(estado, altoPx) { derivedStateOf { estado.firstVisibleItemIndex == 0 && estado.firstVisibleItemScrollOffset < altoPx * 0.86f } }
     val abajo by remember(estado, altoPx) { derivedStateOf { estado.firstVisibleItemIndex == 0 && estado.firstVisibleItemScrollOffset < margen } }
     // Se leen aquí, no dentro del efecto: es lo que hace que esto se repita al cruzar.
-    val a = arriba; val b = abajo
+    val a = arriba && !enSeleccion; val b = abajo
     SideEffect { SobreLuz.arriba = a; SobreLuz.abajo = b }
     DisposableEffect(Unit) { onDispose { SobreLuz.arriba = false; SobreLuz.abajo = false } }
 }

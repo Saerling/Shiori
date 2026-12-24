@@ -1085,7 +1085,7 @@ fun FichaMangaScreen(
     if (hojaCaps) {
         HojaLector({ hojaCaps = false }) {
             PestanasPildora(listOf("Filtro", "Ordenar", "Mostrar"), pestanaHoja, { pestanaHoja = it })
-            Column(Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
                 when (pestanaHoja) {
                     0 -> {
                         FilaTri("No leídos", filtroCaps.noLeidos) { cambiarFiltroCaps(filtroCaps.copy(noLeidos = it)) }

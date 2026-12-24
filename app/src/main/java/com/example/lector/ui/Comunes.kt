@@ -301,7 +301,7 @@ private fun PanelFlotante(panel: PanelAbierto) {
         val alto = c.maxHeight; val ancho = c.maxWidth
         val util = (alto - arribaPx - abajoPx - margen * 2).coerceAtLeast(0)
         val w = (ancho - 44.dp.roundToPx()).coerceAtMost(400.dp.roundToPx()).coerceAtLeast(0)
-        val p = medibles[0].measure(androidx.compose.ui.unit.Constraints(minWidth = w, maxWidth = w, maxHeight = minOf(util, (alto * 0.72f).roundToInt())))
+        val p = medibles[0].measure(androidx.compose.ui.unit.Constraints(minWidth = w, maxWidth = w, maxHeight = if (alto < 600.dp.roundToPx()) util else minOf(util, (alto * 0.72f).roundToInt())))
         val libre = origen.isSpecified
         val px = if (libre) origen.x else ancho / 2f
         val py = if (libre) origen.y else alto / 2f

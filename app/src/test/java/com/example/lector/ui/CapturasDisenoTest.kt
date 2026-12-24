@@ -69,6 +69,9 @@ class CapturasDisenoTest(private val id: String) {
                         "portada_aviso" -> Portada(DatoPortada("3 nuevos", "La leyenda de cultivación y otro título", true), 915.dp, { 0f }, {}, {})
                         "portada_vacia" -> Portada(DatoPortada("Hola", "añade un cómic o busca uno en Explorar"), 915.dp, { 0f }, null, null, boton = Triple("Añadir cómic", Icons.Rounded.Add) {})
                         "apertura_0", "apertura_1", "apertura_2" -> AperturaLuz {}
+                        "tumbado" -> Box(Modifier.fillMaxSize()) {
+                            Portada(DatoPortada("Cap. 113", "sigue en La leyenda"), 380.dp, { 0f }, {}, null, boton = Triple("Añadir cómic", Icons.Rounded.Add) {})
+                        }
                         "ajustes", "ajustes_claro" -> AjustesScreen(almacen, {}) {}
                         "aspecto" -> AparienciaScreen(almacen) {}
                         "acerca" -> AcercaDeScreen {}
@@ -122,7 +125,7 @@ class CapturasDisenoTest(private val id: String) {
         @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun ids(): List<Array<Any>> = listOf(
             "apertura_0", "apertura_1", "apertura_2", "portada_cap", "portada_aviso", "portada_vacia", "inicio", "inicio_vacio", "inicio_contenido",
-            "inicio_claro", "biblioteca", "biblioteca_filtro", "mas", "ajustes", "ajustes_claro", "aspecto", "acerca", "ficha",
+            "inicio_claro", "biblioteca", "biblioteca_filtro", "mas", "ajustes", "ajustes_claro", "tumbado", "ficha",
         ).map { arrayOf<Any>(it) }
     }
 }

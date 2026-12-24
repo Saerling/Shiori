@@ -24,8 +24,16 @@ jobs:
         with:
           gradle-version: 8.9
 
+      # Robolectric baja Android de Maven al correr: se guarda entre compilaciones y, si la red falla, se repite una vez.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.14.1
+
       - name: Pruebas de datos guardados
-        run: gradle testDebugUnitTest --tests '*DatosGuardadosTest' --stacktrace
+        run: |
+          p() { gradle testDebugUnitTest --tests '*DatosGuardadosTest' --stacktrace; }
+          p || { sleep 20; p; }
 
       - name: Compilar APK (debug)
         run: |

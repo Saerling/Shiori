@@ -184,7 +184,7 @@ fun DownloadManagerSheet(onCerrar: () -> Unit, onVerCola: () -> Unit) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp)) {
             items(activas, key = { it.clave }) { t ->
                 DownloadManagerRow(t, Descargas.progreso[t.clave]) { Descargas.cancelar(ctx, t.clave) }
             }

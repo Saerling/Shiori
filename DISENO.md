@@ -30,7 +30,7 @@ Reglas de Juan para todas sus apps: https://claude.ai/artifact/2LCLEfdwu1UX2dgBh
   «Inicio» estando en Inicio va y viene. Sobre la luz, la barra y el mini lector pasan a tinta (`SobreLuz.cromo`) y los iconos del
   sistema también (`SobreLuz.barraEstado`).
 - **Apertura**: la pantalla de inicio del sistema (color `luz_media` + signo), `AperturaLuz` y la portada comparten sitio y tamaño
-  del signo (`RADIO_SISTEMA`, `radioSigno`, `ALTURA_SIGNO`): si cambias uno, cambia los tres.
+  del signo (`RADIO_SISTEMA`, `radioSigno`, `alturaSigno`): si cambias uno, cambia los tres.
 - **Paneles** (`HojaLector`): lo corto crece donde tocaste y vive en `PanelesHost` (raíz de la app, sin ventana aparte); los avisos
   que salen solos van `centrado`; la hoja de abajo (`abajo = true`) queda solo para los ajustes del lector.
 - **Listas de ajustes**: una tarjeta por fila (`FilaSilencio`), como en Más.

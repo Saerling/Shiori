@@ -24,7 +24,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -63,6 +64,8 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.example.lector.Almacen
 import com.example.lector.Comic
+import com.example.lector.EntradaHistorial
+import com.example.lector.ModoContenido
 import com.example.lector.R
 import com.example.lector.ext.ExtManager
 import com.example.lector.ext.ReconocerCapitulo
@@ -75,7 +78,16 @@ import kotlinx.coroutines.launch
 private val Serif = FontFamily(Font(R.font.instrument_serif, FontWeight.Normal))
 
 /** Lo que dice la portada: un dato grande y su frase. [aviso]: pasó algo (el signo se cierra y abre los ojos). */
-data class DatoPortada(val cifra: String, val frase: String, val aviso: Boolean = false)
+data class DatoPortada(
+    val cifra: String, val frase: String, val aviso: Boolean = false,
+    /** Lo que se abre al tocarlo. */
+    val linea: EntradaHistorial? = null, val comic: Comic? = null,
+) {
+    val clave: String get() = "$cifra|$frase"
+}
+
+/** El último aviso que el signo ya contó: no lo repite cada vez que la portada vuelve a verse. */
+private var contado: String? = null
 
 private fun capituloCorto(titulo: String, nombre: String): String {
     val n = ReconocerCapitulo.numero(titulo, nombre)
@@ -88,11 +100,12 @@ fun datoEnReposo(comics: List<Comic>, almacen: Almacen): DatoPortada {
     val local = comics.firstOrNull { it.id == almacen.ultimoAbierto }
     val linea = almacen.historialLinea.firstOrNull()?.takeIf { e ->
         val c = almacen.comicEnLinea(e.fuenteId, e.urlManga)
-        c == null || comics.any { it.id == c.id }
+        // Sin añadir a la biblioteca no se sabe si es +18: con el modo SFW no sale en grande.
+        if (c == null) ModoContenido.modo != ModoContenido.Modo.SFW else comics.any { it.id == c.id }
     }
     return when {
-        linea != null && (local == null || linea.leido >= local.leido) -> DatoPortada(capituloCorto(linea.titulo, linea.capNombre), "sigue en ${linea.titulo}")
-        local != null && !local.enLinea && local.leido > 0 -> DatoPortada("Pág. ${local.ultimaPagina + 1}", "sigue en ${local.titulo}")
+        linea != null && (local == null || linea.leido >= local.leido) -> DatoPortada(capituloCorto(linea.titulo, linea.capNombre), "sigue en ${linea.titulo}", linea = linea)
+        local != null && !local.enLinea && local.leido > 0 -> DatoPortada("Pág. ${local.ultimaPagina + 1}", "sigue en ${local.titulo}", comic = local)
         comics.isEmpty() -> DatoPortada("Hola", "añade un cómic o busca uno en Explorar")
         else -> DatoPortada("${comics.size}", if (comics.size == 1) "título en tu biblioteca" else "títulos en tu biblioteca")
     }
@@ -116,8 +129,10 @@ fun datoNovedad(comics: List<Comic>, almacen: Almacen, ext: ExtManager?, desde: 
 }
 
 /** Medidas compartidas por la portada y la apertura: el signo cae en el mismo píxel en las dos. */
-private fun radioSigno(ancho: Float, alto: Float) = minOf(ancho * 0.24f, alto * 0.13f)
-private const val ALTURA_SIGNO = 0.32f
+private fun radioSigno(ancho: Float, alto: Float, bajo: Boolean) = minOf(ancho * 0.24f, alto * if (bajo) 0.11f else 0.13f)
+/** Pantallas bajas (móvil tumbado): todo sube para dejar sitio a la barra. */
+private fun esBaja(alto: Dp) = alto < 520.dp
+private fun alturaSigno(bajo: Boolean) = if (bajo) 0.2f else 0.32f
 
 /** Cuánto sigue la portada por debajo de la pantalla para fundirse con lo que viene. */
 private val COLA = 150.dp
@@ -140,12 +155,16 @@ fun Portada(
     val densidad = LocalDensity.current
     val altoPx = with(densidad) { alto.toPx() }
     val conCola = onBajar != null
+    val baja = esBaja(alto)
 
     // Pasó algo: con la apertura ya fuera, el signo se cierra, abre los ojos, parpadea dos veces y vuelve al reposo.
-    LaunchedEffect(dato, ArranqueRevelado.lista) {
-        if (!dato.aviso || !ArranqueRevelado.lista) return@LaunchedEffect
+    LaunchedEffect(dato.clave, ArranqueRevelado.lista, SobreLuz.tapada) {
+        if (!dato.aviso) { signo.ojos.snapTo(0f); signo.junto.snapTo(0f) }
+        if (!dato.aviso || !ArranqueRevelado.lista || SobreLuz.tapada) return@LaunchedEffect
         if (MovimientoReducido.activo) { signo.junto.snapTo(1f); signo.ojos.snapTo(1f); return@LaunchedEffect }
+        if (contado == dato.clave) { signo.ojos.snapTo(0f); signo.junto.snapTo(0f); return@LaunchedEffect }
         delay(260); Tacto.tic()
+        contado = dato.clave
         signo.despertar(0f, 0.8f)
         delay(900); signo.parpadear(); delay(1300); signo.parpadear(); delay(500)
         signo.reposar()
@@ -173,7 +192,7 @@ fun Portada(
                     Tacto.tic()
                     saludo[0]?.cancel()
                     saludo[0] = ambito.launch {
-                        signo.despertar((p.x / size.width - 0.5f) * 2f, ((p.y / altoPx) - ALTURA_SIGNO) * 2.4f)
+                        signo.despertar((p.x / size.width - 0.5f) * 2f, ((p.y / altoPx) - alturaSigno(baja)) * 2.4f)
                         delay(700); signo.parpadear(); delay(500); signo.reposar()
                     }
                 }
@@ -186,18 +205,18 @@ fun Portada(
             alpha = (1f - y / (altoPx * 0.45f)).coerceIn(0f, 1f)
         }
         Canvas(Modifier.fillMaxWidth().height(alto).then(alejar)) {
-            with(signo) { pintar(size.width / 2f, size.height * ALTURA_SIGNO, radioSigno(anchoPx, altoPx)) }
+            with(signo) { pintar(size.width / 2f, size.height * alturaSigno(baja), radioSigno(anchoPx, altoPx, baja)) }
         }
         // La figura no crece con el tamaño de letra del sistema: ya es enorme. La frase sí.
         val figura = minOf(96f, alto.value * 0.13f) * minOf(1f, 8f / dato.cifra.length.coerceAtLeast(1)) * minOf(1f, maxWidth.value / 360f)
         val fuente = remember { MutableInteractionSource() }
         Column(
-            Modifier.fillMaxWidth().then(alejar).offset(y = alto * 0.59f - 116.dp).padding(horizontal = 28.dp).align(Alignment.TopCenter)
+            Modifier.fillMaxWidth().then(alejar).offset(y = alto * (if (baja) 0.47f else 0.59f) - 116.dp).padding(horizontal = 28.dp).align(Alignment.TopCenter)
                 .then(if (onDato != null) Modifier.respuestaFlexible(fuente, 0.96f).clickable(fuente, null, role = Role.Button) { Tacto.tic(); onDato() } else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             AnimatedContent(
-                dato, label = "dato",
+                dato, label = "dato", contentKey = { it.clave },
                 transitionSpec = {
                     (fadeIn(tween(220, 80)) + slideInVertically(spring(0.7f, 260f)) { it / 3 }) togetherWith (fadeOut(tween(120)) + slideOutVertically(tween(160)) { -it / 4 })
                 },
@@ -209,14 +228,14 @@ fun Portada(
                             color = Luz.Tinta, maxLines = 1,
                         )
                     }
-                    LText(d.frase, TextStyle(fontFamily = Serif, fontSize = 25.sp, lineHeight = 29.sp, textAlign = TextAlign.Center, lineBreak = LineBreak.Heading), Modifier.widthIn(max = 300.dp), color = Luz.Tinta, maxLines = 2)
+                    LText(d.frase, TextStyle(fontFamily = Serif, fontSize = 25.sp, lineHeight = 29.sp, textAlign = TextAlign.Center, lineBreak = LineBreak.Heading), Modifier.widthIn(max = if (baja) 520.dp else 300.dp), color = Luz.Tinta, maxLines = 2)
                 }
             }
         }
         if (boton != null) {
             val f = remember { MutableInteractionSource() }
             Row(
-                Modifier.align(Alignment.TopCenter).offset(y = alto * 0.75f).height(48.dp).respuestaFlexible(f, 0.95f).clip(CircleShape).background(Luz.Tinta)
+                Modifier.align(Alignment.TopCenter).offset(y = alto * if (baja) 0.565f else 0.75f).height(48.dp).respuestaFlexible(f, 0.95f).clip(CircleShape).background(Luz.Tinta)
                     .clickable(f, null, role = Role.Button) { Tacto.tic(); boton.third() }.padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
@@ -225,9 +244,10 @@ fun Portada(
                 LText(boton.first, EstiloPildora, color = Color.White, maxLines = 1)
             }
         }
+        val pie = with(densidad) { WindowInsets.navigationBars.getBottom(this).toDp() }
         // «Hay más abajo»: una flecha quieta, encima del mini lector.
         if (onBajar != null && alto >= 700.dp) Box(
-            Modifier.align(Alignment.TopCenter).offset(y = alto - 216.dp).navigationBarsPadding().then(alejar).size(48.dp).clip(CircleShape)
+            Modifier.align(Alignment.TopCenter).offset(y = alto - 192.dp - pie).then(alejar).size(48.dp).clip(CircleShape)
                 .clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { Tacto.tic(); onBajar() },
             contentAlignment = Alignment.Center,
         ) { Icon(Iconos.Abajo, "Seguir hacia abajo", tint = Luz.Tinta.copy(alpha = 0.8f), modifier = Modifier.size(26.dp)) }
@@ -264,8 +284,9 @@ fun AperturaLuz(alTerminar: () -> Unit) {
         with(luz) { pintar(Size(size.width, size.height + COLA.toPx()), zoom = 1f + 0.22f * (1f - e), alfa = e) }
         val s = subir.value
         val r0 = RADIO_SISTEMA.dp.toPx()
-        val r = r0 + (radioSigno(size.width, size.height) - r0) * s
-        val y = size.height * (0.5f + (ALTURA_SIGNO - 0.5f) * s)
+        val baja = esBaja(size.height.toDp())
+        val r = r0 + (radioSigno(size.width, size.height, baja) - r0) * s
+        val y = size.height * (0.5f + (alturaSigno(baja) - 0.5f) * s)
         with(signo) { pintar(size.width / 2f, y, r) }
     }
 }

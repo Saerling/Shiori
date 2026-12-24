@@ -288,7 +288,7 @@ fun App(
     // Sobre la luz de la portada, los iconos del sistema van en tinta oscura también de noche.
     val iconosClaros = oscuro && (bloqueada || !com.example.lector.ui.SobreLuz.barraEstado)
     LaunchedEffect(iconosClaros) { alCambiarTema(iconosClaros) }
-    LaunchedEffect(arranque) { com.example.lector.ui.ArranqueRevelado.lista = !arranque }
+    LaunchedEffect(arranque, bloqueada) { com.example.lector.ui.ArranqueRevelado.lista = !arranque && !bloqueada }
     LectorTheme(acento = colorDePaleta(almacen.paleta, oscuro), oscuro = oscuro, puro = puro) {
       // Sin ripple de Material en toda la app: cada componente da su propia
       // respuesta al toque (pressable, resaltable, pressBounce).

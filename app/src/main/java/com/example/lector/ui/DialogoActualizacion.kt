@@ -32,7 +32,7 @@ fun DialogoActualizacion() {
         }
     }
     HojaLector(cerrar, centrado = true) {
-        Column(Modifier.padding(horizontal = MargenLateral).padding(bottom = 16.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = MargenLateral).padding(bottom = 16.dp)) {
             LText("Versión nueva", EstiloDatos, color = LectorColors.Muted)
             LText("Shiori ${v.nombre}", LectorType.Display)
             Spacer(Modifier.height(4.dp))

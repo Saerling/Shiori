@@ -301,7 +301,7 @@ fun Inicio(
         if (destino != null) alConsumirDestino()
     }
     val hayCapa = ruta != null || detalleId != null
-    SideEffect { SobreLuz.tapada = hayCapa || !activo }
+    SideEffect { SobreLuz.tapada = hayCapa || !activo || tab != LectorTab.Home }
     // Tocar «Inicio» estando en Inicio: baja de la portada al contenido o vuelve a la portada.
     val elegirPestana: (LectorTab) -> Unit = { t -> if (t == LectorTab.Home && tab == LectorTab.Home) SobreLuz.alternar++; onTab(t) }
     // Tablet en horizontal (≥ 840 dp): la barra pasa a un riel vertical a la izquierda.
@@ -449,11 +449,7 @@ fun Inicio(
                 LectorTab.Home -> HomeScreen(
                     visibles, almacen, onOpen = abrirDetalle, onRead = leerComic, onAdd = alAnadir, ext = ext, onEliminar = alEliminar,
                     onNovedades = { onTab(LectorTab.Updates) },
-                    onSeguir = {
-                        val e = ultimoLinea
-                        if (e != null && (ultimo == null || e.leido >= ultimo.leido)) abrirEnLinea(e.fuenteId, e.urlManga, e.titulo, e.portadaUrl, null)
-                        else ultimo?.let(abrirDetalle)
-                    },
+                    onSeguir = { e -> abrirEnLinea(e.fuenteId, e.urlManga, e.titulo, e.portadaUrl, null) },
                 )
                 LectorTab.Search -> ExplorarScreen(
                     ext = ext,

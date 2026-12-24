@@ -919,3 +919,9 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - Descargas: temporal fijo por capítulo (`cap_<sha1>.cbz.partes`), limpieza de restos y un solo trabajo (`Descargas.activos`); «Solo con Wi‑Fi» relanza la cola.
 - Listado de extensiones cada 12 h (`lista_en`) y fuera del hilo principal. Caché de páginas: 200 MB.
 - `DatosGuardadosTest` corre en `build.yml`. Un commit con «[sin publicar]» compila y se prueba, pero no saca versión.
+
+## 2ci. PASO 87 (0.85) — La filosofía de diseño de Juan
+- Reglas: https://claude.ai/artifact/2LCLEfdwu1UX2dgBhcPBEx · resumen de cómo quedó en `DISENO.md` («Portada, luz y paneles»).
+- Portada con luz y signo, icono y pantalla de inicio nuevos, Inicio a sangre, paneles que crecen donde tocas, tema claro crema, acento «Luz» por defecto (solo si no se había elegido otro) y Ajustes con una tarjeta por fila.
+- Explorar, Novedades, Historial, Más y los deslizamientos no se tocan. Las aperturas anteriores siguen en Aspecto → Al abrir.
+- Commit con «[capturas]»: solo pinta las pantallas (workflow «Capturas de diseño»), no corre el emulador.
