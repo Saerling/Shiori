@@ -175,7 +175,7 @@ fun Portada(
             .drawBehind {
                 val y = desplazado()
                 drawContext.canvas.save(); drawContext.canvas.translate(0f, y)
-                with(luz) { pintar(Size(size.width, altoPx + COLA.toPx())) }
+                if (Muestra.forma == 0) with(luz) { pintar(Size(size.width, altoPx + COLA.toPx())) }
                 drawContext.canvas.restore()
                 if (conCola) {
                     val f = FUNDIDO.toPx()

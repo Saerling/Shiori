@@ -11,7 +11,7 @@ jobs:
   diseno:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[capturas]')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -21,20 +21,30 @@ jobs:
       - name: Capturas
         run: |
           set -o pipefail
-          gradle testDebugUnitTest --tests '*CapturasDisenoTest' --continue 2>&1 | tee capturas.log | grep -E "^e: |FAILED|BUILD|tests completed|What went wrong|Exception|    at com.example" | head -60 || true
+          gradle testDebugUnitTest --tests '*MuestraFondoTest' --continue 2>&1 | tee capturas.log | grep -E "^e: |FAILED|BUILD|tests completed|What went wrong|Exception|    at com.example" | head -90 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: diseno, path: app/build/diseno/*.png }
       - name: Capturas en el registro
         if: always()
         run: |
-          pip install -q pillow
+          pip install -q pillow numpy
           python3 - <<'PY'
           import base64, glob, io, os
+          import numpy as np
           from PIL import Image
-          for f in sorted(glob.glob('app/build/diseno/*.png')):
-              im = Image.open(f).convert('RGB'); im = im.resize((412, round(im.height * 412 / im.width)), Image.LANCZOS)
-              b = io.BytesIO(); im.save(b, 'WEBP', quality=72, method=6); s = base64.b64encode(b.getvalue()).decode()
-              n = os.path.basename(f)[:-4]
-              for i in range(0, len(s), 4000): print(f'IMG|{n}|{i // 4000}|{s[i:i + 4000]}')
+          W = 618
+          def lee(f): im = Image.open(f).convert('RGB'); return im.resize((W, round(im.height * W / im.width)), Image.LANCZOS)
+          def sale(im, n, q):
+              b = io.BytesIO(); im.save(b, 'WEBP', quality=q, method=5, alpha_quality=90); s = base64.b64encode(b.getvalue()).decode()
+              for i in range(0, len(s), 6000): print(f'IMG|{n}|{i // 6000}|{s[i:i + 6000]}')
+          for f in sorted(glob.glob('app/build/diseno/*-0.png')): sale(lee(f), os.path.basename(f)[:-6], 80)
+          for f in sorted(glob.glob('app/build/diseno/*-1.png')):
+              g = f[:-5] + '2.png'
+              if not os.path.exists(g): print('FALTA', g); continue
+              # Lo que va encima del fondo: con el mismo dibujo sobre negro y sobre blanco se saca su color y su transparencia.
+              n, b = np.asarray(lee(f)).astype(float), np.asarray(lee(g)).astype(float)
+              a = np.clip(1 - (b - n).mean(2) / 255, 0, 1); a[a < .012] = 0; a[a > .985] = 1
+              c = np.where(a[..., None] > 0, n / np.maximum(a[..., None], 1e-3), 0)
+              sale(Image.fromarray(np.dstack([np.clip(c, 0, 255), a * 255]).round().astype('uint8'), 'RGBA'), os.path.basename(f)[:-6], 84)
           PY

@@ -367,7 +367,7 @@ class ExtManager private constructor(private val app: Context) {
                         else -> disp?.lang ?: e.lang
                     },
                     nsfw = e.nsfw || (disp?.nsfw == true),
-                    confiable = deListado || "${e.pkg}:${e.firma}" in confiadas,
+                    confiable = com.example.lector.ui.Muestra.clave >= 0 || deListado || "${e.pkg}:${e.firma}" in confiadas,
                     repoSigla = (candidato ?: disp)?.repoSigla,
                     actualizacion = candidato?.takeIf { it.versionCode > e.versionCode || it.libVersion > e.libVersion },
                 )

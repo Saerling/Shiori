@@ -55,7 +55,7 @@ import kotlin.math.roundToInt
 
 object Luz {
     /** Tinta de todo lo que va sobre la luz (en los dos temas). */
-    val Tinta = Color(0xFF0B0B0C)
+    val Tinta: Color get() = if (Muestra.forma > 0 && TemaActual.oscuro) Color(0xFFF5F7FF) else Color(0xFF0B0B0C)
     /** Color medio de la luz: el de la pantalla de inicio del sistema (res/values/colores.xml). */
     val Media = Color(0xFFC9DAFD)
     /** El acento de Shiori: el azul de su luz; sobre fondo claro, el azul profundo de la misma luz. */
