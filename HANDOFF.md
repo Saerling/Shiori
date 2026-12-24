@@ -926,3 +926,10 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - Explorar, Novedades, Historial, Más y los deslizamientos no se tocan. Las aperturas anteriores siguen en Aspecto → Al abrir.
 - Commit con «[capturas]»: solo pinta las pantallas (workflow «Capturas de diseño»), no corre el emulador.
 - Comprobado en el emulador antes de publicar: 84 pantallas sin cierres, 0 fotogramas en reposo, arranque en frío 4,7 s con la biblioteca vacía (la 0.84 dio 5,7 s) y 2,4 s con la real recién actualizada (2,2 s). «desplazar inicio» gasta la misma CPU que Biblioteca, pero sus peores fotogramas son más largos (p99 2,35 s en el emulador, sin GPU): mirarlo en el celular. Sin probar en el celular.
+
+## 2cj. PASO 88 (0.86) — «Todo sobre la luz»
+- La luz de la portada es el fondo de toda la app (`ui/Fondo.kt`, reglas en `DISENO.md`). Temas: Sistema, Día, Noche (nuevo, el de por defecto), Negro y Grafito.
+- Una sola vez, quien estaba en Negro o Grafito pasa a Noche (`luz_en_todo` en las preferencias); los dos siguen en Aspecto.
+- De noche la portada y la pantalla de inicio del sistema también son oscuras; en Android 12+ esta sigue el tema de la app (`decirAlSistema`), y la actividad ya no se recrea al cambiar de día a noche (`uiMode` en configChanges).
+- `CapturasDisenoTest` pinta las pantallas reales con datos inventados, de día, de noche y en Negro.
+- Muestra que eligió Juan: https://claude.ai/artifact/W4frJivyqNBTXhRm7x7YT1

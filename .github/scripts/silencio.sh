@@ -60,7 +60,7 @@ for fila in "Aspecto" "Biblioteca" "Visor" "Descargas" "Seguimiento" "Explorar" 
   arriba; tocar "$fila" && { sleep 2; cap "aj-$fila"; bajar; cap "aj-$fila-2"; bajar; cap "aj-$fila-3"; atras; }
 done
 # Tema claro y negro puro, para ver los tres.
-arriba; tocar "Aspecto" && { tocar "Claro"; cap aspecto-claro; tocar "Negro"; cap aspecto-negro; tocar "Grafito"; cap aspecto-grafito; atras; }
+arriba; tocar "Aspecto" && { tocar "Negro"; cap aspecto-negro; tocar "Grafito"; cap aspecto-grafito; tocar "Día"; cap aspecto-dia; tocar "Noche"; cap aspecto-noche; atras; }
 atras
 
 # ── Explorar: extensiones, fuentes, catálogo, ficha y lector

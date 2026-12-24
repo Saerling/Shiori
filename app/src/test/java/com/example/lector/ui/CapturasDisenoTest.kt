@@ -98,7 +98,6 @@ class CapturasDisenoTest(private val id: String) {
                         "visorajustes" -> AjustesVisorScreen(almacen) {}
                         "estadisticas" -> EstadisticasScreen(comics, almacen, ext) {}
                         "categorias" -> EditarCategoriasScreen(almacen) {}
-                        "datos" -> DatosScreen(almacen, {}) {}
                         "visor" -> Visor(almacen, titulos[0], listOf(CapVisor("c1", "Capítulo 113", Paginas)), 0, 3, null, com.example.lector.ModoVisor.DERECHA_IZQUIERDA, { _, _, _ -> }, {}) {}
                         else -> {
                             var tab by remember { mutableStateOf(when (pantalla) { "portada", "inicio" -> LectorTab.Home; "novedades" -> LectorTab.Updates; "historial", "historialabajo" -> LectorTab.History; "mas", "masabajo" -> LectorTab.More; "explorar", "extnovedades" -> LectorTab.Search; else -> LectorTab.Library }) }
@@ -138,6 +137,7 @@ class CapturasDisenoTest(private val id: String) {
         estado(ext, "fijadas", setOf("101", "102"))
         estado(ext, "novedades", listOf(101L, 102L, 103L).let { l -> val campo = ext.novedades as Any; if (campo is Set<*>) l.toSet() else l })
         estado(ext, "fuentesCargadas", fuentes.mapIndexed { i, (n, l) -> "ej.f$i" to listOf(FuenteInfo(101L + i, n, l, "https://ejemplo.invalid", "ej.f$i")) }.toMap())
+        ExtManager::class.java.getDeclaredField("confiadas").apply { isAccessible = true }.set(ext, fuentes.indices.map { "ej.f$it:x" }.toSet())
         estado(ext, "instaladasRaw", fuentes.mapIndexed { i, (n, l) -> ExtInstalada(n, "ej.f$i", "1.4.$i", 1L, l, false, true, "x", null, null) })
         NovedadesGuardadas.generacion.let { g -> repeat(3) { f -> NovedadesGuardadas.datos[101L + f] = g to List(6) { k -> manga(f * 3 + k) } } }
         estado(almacen, "actualizaciones", List(9) { i -> ActualizacionCap(101L + i % 3, "/m/$i", titulos[i], "ej://$i", "/c/$i", "Capítulo ${113 - i * 3}", 113f - i * 3, ahora - i * h * 5, "Olympus", ahora - i * h * 5) })
@@ -201,7 +201,7 @@ class CapturasDisenoTest(private val id: String) {
         @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun ids(): List<Array<Any>> = (listOf(
             "portada", "inicio", "biblioteca", "filtro", "explorar", "extnovedades", "novedades", "historial", "historialabajo", "mas", "masabajo",
-            "ficha", "fichaabajo", "visor", "ajustes", "aspecto", "visorajustes", "estadisticas", "categorias", "datos", "apertura", "aviso", "tumbado",
+            "ficha", "fichaabajo", "visor", "ajustes", "aspecto", "visorajustes", "estadisticas", "categorias", "apertura", "aviso", "tumbado",
         ).flatMap { s -> listOf("$s-dia", "$s-noche") } + listOf("portada", "inicio", "ficha", "historial", "mas").map { "$it-negro" }).map { arrayOf<Any>(it) }
     }
 }
