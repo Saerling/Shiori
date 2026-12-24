@@ -911,3 +911,11 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - `BonesHost` (Estilo.kt) pone un orbe sobre todos los esqueletos (catálogo, novedades, búsqueda global, portadas, capítulos; PlaylistTrackBones pasa por él).
 - Barras sin avance → orbe: carga de extensiones (Explorar), instalar extensión (Reencontrar), descarga que aún no empieza (ColaDescargas). Vacío de Actualizaciones mientras revisa e «Cargando lo guardado…» con orbe.
 - Se dejan las barras/anillos con porcentaje real (descargas, copias, WebView).
+
+## 2ch. PASO 86 (0.84) — Datos que no se pierden y menos consumo
+- `paginas_m.txt`: hasta la 0.83 la página de cada capítulo se escribía en `paginas.txt` y se leía de `paginas_m.txt` (se perdía al reabrir). Si no existe el nuevo, se recupera del viejo.
+- `biblioteca.json`: lectura en flujo y tolerante por manga, fsync, respaldo diario `.bak` y copia `.danada` si no se puede leer.
+- Historial en `historial_linea.txt` (escrituras agrupadas cada 3 s y al salir: `Almacen.guardarPendiente`, `ExtManager.guardarPendiente`).
+- Descargas: temporal fijo por capítulo (`cap_<sha1>.cbz.partes`), limpieza de restos y un solo trabajo (`Descargas.activos`); «Solo con Wi‑Fi» relanza la cola.
+- Listado de extensiones cada 12 h (`lista_en`) y fuera del hilo principal. Caché de páginas: 200 MB.
+- `DatosGuardadosTest` corre en `build.yml`. Un commit con «[sin publicar]» compila y se prueba, pero no saca versión.
