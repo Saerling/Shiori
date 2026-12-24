@@ -934,4 +934,7 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - `CapturasDisenoTest` pinta las pantallas reales con datos inventados, de día, de noche y en Negro.
 - Android 8 a 11: al arrancar no se sabe el tema de la app, así que `values/colores.xml` es el de Noche y los de día están en `values-v31`.
 - Auditor aparte: 13 hallazgos, corregidos (menos uno, un desajuste de píxeles durante el gesto atrás).
+- La luz se funde una vez, en segundo plano, en una imagen del tamaño de la pantalla (`PincelLuz`): una pasada por fotograma en vez de dos. Sin eso, deslizar costaba más.
+- Los cinco temas caben a la vista en Aspecto.
+- Medido en el emulador (sin GPU) contra la 0.85: 0 fotogramas en reposo; memoria 145 MB (150); Biblioteca, Novedades e Historial se deslizan parecido; Inicio gasta más CPU al deslizar (8,3 s contra 6,8 s) con peores fotogramas más cortos (p99 1,4 s contra 2,35 s). Recorrido de 85 pantallas sin cierres. Sin probar en el celular: mirar ahí batería y fluidez de Inicio.
 - Muestra que eligió Juan: https://claude.ai/artifact/W4frJivyqNBTXhRm7x7YT1
