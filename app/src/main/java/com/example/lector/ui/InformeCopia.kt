@@ -44,9 +44,9 @@ import androidx.compose.ui.unit.sp
 import com.example.lector.TareaCopia
 import kotlinx.coroutines.delay
 
-private val Verde = Color(0xFF5DD39E)
-private val Ambar = Color(0xFFF2C14E)
-private val Rojo = Color(0xFFEE5A52)
+private val Verde get() = legibleSobreLuz(Color(0xFF5DD39E))
+private val Ambar get() = legibleSobreLuz(Color(0xFFF2C14E))
+private val Rojo get() = legibleSobreLuz(Color(0xFFEE5A52))
 
 
 /** Panel con el informe de la última copia: lo que salió bien, avisos y errores. */

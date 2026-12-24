@@ -1069,7 +1069,7 @@ class Almacen private constructor(private val contexto: Context) {
 
     /** Ajustes que viajan en la copia (todo menos datos privados como el token de AniList). */
     private val clavesAjustes = listOf(
-        "paleta", "color_portada", "modo_tema", "zonas_toque", "teclas_volumen", "mantener_encendida", "modo_visor",
+        "paleta", "color_portada", "modo_tema", "luz_en_todo", "zonas_toque", "teclas_volumen", "mantener_encendida", "modo_visor",
         "zonas_visor", "invertir_zonas", "escala_pagina", "recortar_webtoon", "dividir_dobles", "invertir_division",
         "relleno_lateral", "animar_paginas", "mostrar_numero", "pantalla_completa", "invertir_volumen",
         "mostrar_transiciones", "precarga", "velocidad_auto", "doble_toque_zoom", "pasar_capitulo_solo", "saltar_duplicados", "saltar_leidos", "borrar_marcados", "marcar_dup_nuevos", "borrar_al_marcar", "seg_al_marcar", "rotar_anchas", "act_saltar_sin_leer", "act_saltar_no_empezados", "act_inteligente",
@@ -1110,6 +1110,8 @@ class Almacen private constructor(private val contexto: Context) {
                 "s" -> e.putString(k, x.optString("v"))
             }
         }
+        // Copia de antes de la 0.86: su Negro o Grafito pasa a Noche, como al actualizar.
+        if (!o.has("luz_en_todo") && o.optJSONObject("modo_tema")?.optString("v") in setOf("OSCURO_PURO", "OSCURO")) e.putString("modo_tema", "NOCHE")
         e.apply()
     }
 

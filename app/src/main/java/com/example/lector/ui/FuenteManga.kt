@@ -507,7 +507,8 @@ fun FichaMangaScreen(
         Imagenes.cargar(u, cabecerasImg, 160, f.id)?.let { if (conTema) paleta = temaDe(it) }
     }
 
-    Box(if (TemaActual.conLuz) Modifier.fillMaxSize().fondoPantalla() else Modifier.fillMaxSize().drawBehind { drawRect(fondoEstado.value) }) {
+    // Con la luz, el fondo ya lo pone la caja de la ruta (LectorApp): no se pinta dos veces.
+    Box(if (TemaActual.conLuz) Modifier.fillMaxSize() else Modifier.fillMaxSize().drawBehind { drawRect(fondoEstado.value) }) {
         // Deslizar hacia abajo: vuelve a pedir la ficha y los capítulos a la fuente (lo normal es usar lo guardado).
         val estadoTirar = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
@@ -1280,10 +1281,10 @@ private fun VisorPortada(
 
 
 private val TintaBtn = Color(0xFF0D0D18)
-private val ColorMarca = Color(0xFF2DBE6C)
+private val ColorMarca: Color get() = legibleSobreLuz(Color(0xFF2DBE6C))
 
 /** Tinta legible sobre un color de acento (los acentos de la portada pueden ser claros u oscuros). */
-private fun tintaSobre(c: Color): Color = if (c.luminance() > 0.55f) TintaBtn else Color.White
+private fun tintaSobre(c: Color): Color = if (c.luminance() > 0.4f) TintaBtn else Color.White
 
 /** Cambia el color de acento (MaterialTheme.primary) de lo que lleva dentro: botones de descarga, chips... */
 @Composable

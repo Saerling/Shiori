@@ -59,7 +59,7 @@ fun DetalleScreen(
     val deLaPortada = remember(comic.id, almacen.colorPortada) {
         if (almacen.colorPortada) ColorPortada.de(almacen.portadaDe(comic.id)) else null
     }
-    val acento = deLaPortada ?: MaterialTheme.colorScheme.primary
+    val acento = remember(deLaPortada, TemaActual.oscuro, TemaActual.luz) { deLaPortada?.let(::legibleSobreLuz) } ?: MaterialTheme.colorScheme.primary
 
     var version by remember { mutableStateOf(0) }
     val propias = remember(comic.id, version) {
@@ -92,7 +92,7 @@ fun DetalleScreen(
     val alto = altoPortadaFicha()
     val altoPx = with(androidx.compose.ui.platform.LocalDensity.current) { alto.toPx() }
     val pliegue = { (scroll.value / (altoPx * 0.8f)).coerceIn(0f, 1f) }
-    Box(Modifier.fillMaxSize().fondoPantalla()) {
+    Box(Modifier.fillMaxSize()) { // el fondo lo pone la caja de LectorApp
         FondoFicha({ m -> ComicCover(comic, almacen, m, RoundedCornerShape(0.dp)) }, alto, pliegue, fondo)
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 130.dp).graphicsLayer { alpha = t }) {
             CabeceraFichaS(

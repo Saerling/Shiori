@@ -276,7 +276,7 @@ private fun FichasFiltro(hijos: List<Filter<*>>, tick: Int, alCambiar: () -> Uni
 }
 
 private fun textoSobre(c: androidx.compose.ui.graphics.Color): androidx.compose.ui.graphics.Color =
-    if (c.luminance() > 0.55f) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
+    if (c.luminance() > 0.4f) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
 
 /**
  * Filtros de una fuente ↔ texto (para las búsquedas guardadas, como Komikku): se guarda el estado de cada filtro por

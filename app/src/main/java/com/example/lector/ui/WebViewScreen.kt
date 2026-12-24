@@ -235,7 +235,7 @@ fun WebViewScreen(url: String, tituloInicial: String, cabeceras: Map<String, Str
             }
             error?.let { msg ->
                 Column(
-                    Modifier.fillMaxSize().fondoPantalla().padding(32.dp),
+                    Modifier.fillMaxSize().fondoCabecera().padding(32.dp),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {

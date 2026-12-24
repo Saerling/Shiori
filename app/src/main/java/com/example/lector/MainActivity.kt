@@ -303,7 +303,8 @@ fun App(
           androidx.compose.material3.LocalRippleConfiguration provides null,
           androidx.compose.foundation.LocalIndication provides SinIndicacion,
       ) {
-        Box(Modifier.fillMaxSize().fondoPantalla()) {
+        // La luz la pinta la app de dentro (LectorApp); aquí basta un color.
+        Box(Modifier.fillMaxSize().background(com.example.lector.ui.LectorColors.Bg)) {
             // Mientras hay una hoja inferior abierta, la app se aleja (0,92) y redondea las esquinas (28 dp), como el
             // PopupSheetHost : se lee la presencia de la hoja al dibujar, así sigue al arrastre fotograma a fotograma.
             Box(
@@ -327,7 +328,7 @@ fun App(
     }
 }
 
-/** Android 12+: la pantalla de inicio del sistema (y las webs) siguen el tema elegido en la app, no el del móvil. */
+/** Android 12+: la pantalla de inicio del sistema sigue el tema elegido en la app, no el del móvil. */
 private fun ModoTema.decirAlSistema(ctx: Context) {
     if (Build.VERSION.SDK_INT < 31) return
     val ui = ctx.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager ?: return

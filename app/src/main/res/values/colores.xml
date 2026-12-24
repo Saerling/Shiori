@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Color medio de la luz de la portada (Luz.Media en ui/Signo.kt): fondo de la pantalla de inicio del sistema. -->
-    <color name="luz_media">#C9DAFD</color>
-    <color name="signo_tinta">#0B0B0C</color>
+    <!-- Android 8 a 11 no puede seguir el tema de la app al arrancar: va el de por defecto, Noche (los de día, en values-v31). -->
+    <!-- De noche, la misma luz apagada (luz_noche.webp) con el signo claro. -->
+    <color name="luz_media">#0F1630</color>
+    <color name="signo_tinta">#F5F7FF</color>
 </resources>

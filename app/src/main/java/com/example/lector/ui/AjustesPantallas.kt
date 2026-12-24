@@ -126,7 +126,7 @@ private val APARTADOS_AJUSTES = listOf(
 
 /** Lo que se puede buscar en Ajustes: (título, palabras clave, apartado donde está). */
 private val AJUSTES_BUSCABLES: List<Triple<String, String, Ruta>> = listOf(
-    Triple("Tema", "claro oscuro negro puro sistema", Ruta.Apariencia),
+    Triple("Tema", "claro oscuro día noche luz negro puro grafito sistema", Ruta.Apariencia),
     Triple("Color de acento", "color tema portada", Ruta.Apariencia),
     Triple("Animación al abrir", "portada órbitas agujero negro arranque inicio", Ruta.Apariencia),
     Triple("Gestos de capítulos", "deslizar leído marcar descargar", Ruta.Apariencia),
@@ -535,15 +535,15 @@ fun AjExplorarScreen(almacen: Almacen, ext: ExtManager, onBack: () -> Unit, onRu
 @Composable
 private fun TarjetaEspacio(almacen: com.example.lector.Almacen) {
     val ctx = LocalContext.current
-    var partes by remember { mutableStateOf<List<Triple<String, Long, Color>>?>(null) }
+    var partes by remember { mutableStateOf<List<Triple<String, Long, Float>>?>(null) }
     LaunchedEffect(almacen.version) {
         partes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             fun tam(f: java.io.File?): Long = f?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
             listOf(
-                Triple("Descargas", almacen.bytesDescargas(), Color(0xFFF2F2F2)),
-                Triple("Caché", tam(ctx.cacheDir), Color(0xFF9A9A9A)),
-                Triple("Base de datos", tam(ctx.getDatabasePath("x").parentFile) + tam(java.io.File(ctx.filesDir.parentFile, "shared_prefs")), Color(0xFF5A5A5A)),
-                Triple("Otros", tam(ctx.filesDir), Color(0xFF3A3A3A)),
+                Triple("Descargas", almacen.bytesDescargas(), 1f),
+                Triple("Caché", tam(ctx.cacheDir), 0.7f),
+                Triple("Base de datos", tam(ctx.getDatabasePath("x").parentFile) + tam(java.io.File(ctx.filesDir.parentFile, "shared_prefs")), 0.45f),
+                Triple("Otros", tam(ctx.filesDir), 0.25f),
             )
         }
     }
@@ -556,13 +556,13 @@ private fun TarjetaEspacio(almacen: com.example.lector.Almacen) {
             LText(" $uni", LectorType.Body, color = LectorColors.Muted, maxLines = 1)
         }
         Spacer(Modifier.height(12.dp))
-        BarraSegmentada(p.map { it.second.toFloat() to it.third })
+        BarraSegmentada(p.map { it.second.toFloat() to LectorColors.Text.copy(alpha = it.third) })
         Spacer(Modifier.height(12.dp))
         p.chunked(2).forEach { fila ->
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                 fila.forEach { (n, b, c) ->
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(c))
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(LectorColors.Text.copy(alpha = c)))
                         Spacer(Modifier.width(8.dp))
                         LText("$n · ${Formatter.formatShortFileSize(ctx, b)}", LectorType.Label, color = LectorColors.Muted, maxLines = 1)
                     }

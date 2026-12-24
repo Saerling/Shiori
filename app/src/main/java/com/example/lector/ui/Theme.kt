@@ -25,7 +25,7 @@ val LectorFont: FontFamily = com.example.lector.Inter
 object TemaActual {
     var oscuro by mutableStateOf(true)
     var puro by mutableStateOf(true)
-    /** El tema elegido lleva la luz (Claro, Noche y Sistema); Negro y Grafito, no. */
+    /** El tema elegido lleva la luz (Día, Noche y Sistema); Negro y Grafito, no. */
     var luz by mutableStateOf(true)
     /** La luz de la portada es el fondo de toda la app. */
     val conLuz: Boolean get() = luz || !oscuro

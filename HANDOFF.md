@@ -932,4 +932,6 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - Una sola vez, quien estaba en Negro o Grafito pasa a Noche (`luz_en_todo` en las preferencias); los dos siguen en Aspecto.
 - De noche la portada y la pantalla de inicio del sistema también son oscuras; en Android 12+ esta sigue el tema de la app (`decirAlSistema`), y la actividad ya no se recrea al cambiar de día a noche (`uiMode` en configChanges).
 - `CapturasDisenoTest` pinta las pantallas reales con datos inventados, de día, de noche y en Negro.
+- Android 8 a 11: al arrancar no se sabe el tema de la app, así que `values/colores.xml` es el de Noche y los de día están en `values-v31`.
+- Auditor aparte: 13 hallazgos, corregidos (menos uno, un desajuste de píxeles durante el gesto atrás).
 - Muestra que eligió Juan: https://claude.ai/artifact/W4frJivyqNBTXhRm7x7YT1

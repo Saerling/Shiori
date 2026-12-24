@@ -28,7 +28,7 @@ val Inter = FontFamily(
     Font(R.font.inter_bold, FontWeight.Bold),
 )
 
-// Una paleta es, en el fondo, un color de acento. El fondo sigue siendo negro puro.
+// Una paleta es, en el fondo, un color de acento. El fondo lo pone el tema.
 // La primera, «Luz», es el azul del icono: la de por defecto. «Musicfy» es monocroma (gris claro sobre negro).
 data class Paleta(val nombre: String, val color: Color)
 
@@ -67,7 +67,7 @@ fun colorDePaleta(nombre: String, oscuro: Boolean = true): Color {
     }
     // El gris claro de «Musicfy» no se vería sobre fondo claro: ahí es casi negro.
     if (nombre == Paletas.MONO && !oscuro) return Color(0xFF1C1C1E)
-    // El azul claro de la luz tampoco: sobre crema, el azul profundo de la misma luz.
+    // El azul claro de la luz tampoco: de día, el azul profundo de la misma luz.
     if ((nombre == Paletas.LUZ || Paletas.fijas.none { it.nombre == nombre }) && !oscuro) return com.example.lector.ui.Luz.AcentoClaro
     return (Paletas.fijas.firstOrNull { it.nombre == nombre } ?: Paletas.porDefecto).color
 }

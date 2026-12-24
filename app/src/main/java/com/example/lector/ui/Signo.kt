@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.contentDescription
@@ -67,6 +68,16 @@ object Luz {
     val AcentoClaro = Color(0xFF1B2E93)
 
     private var teja: ImageBitmap? = null
+    private var pincel: PincelLuz? = null
+    private var pincelNoche = false
+
+    /** La luz del tema en uso, decodificada una sola vez para todas las pantallas y cabeceras. */
+    internal fun pincel(noche: Boolean, densidad: Float, recursos: android.content.res.Resources): PincelLuz {
+        pincel?.let { if (pincelNoche == noche) return it }
+        val imagen = ImageBitmap.imageResource(recursos, if (noche) R.drawable.luz_noche else R.drawable.luz)
+        val brocha = ShaderBrush(ImageShader(grano((densidad / 2f).roundToInt().coerceAtLeast(1)), TileMode.Repeated, TileMode.Repeated))
+        return PincelLuz(imagen, brocha, if (noche) 0.45f else 1f).also { pincel = it; pincelNoche = noche }
+    }
 
     /** Teja de grano (se hace una vez): cada punto aclara u oscurece un poco. */
     internal fun grano(lado: Int): ImageBitmap = teja ?: run {
@@ -88,23 +99,19 @@ class PincelLuz(private val imagen: ImageBitmap, private val grano: ShaderBrush,
     fun DrawScope.pintar(tam: Size = size, zoom: Float = 1f, alfa: Float = 1f) {
         val e = max(tam.width / imagen.width, tam.height / imagen.height) * zoom
         val w = (imagen.width * e).roundToInt(); val h = (imagen.height * e).roundToInt()
-        drawImage(
-            imagen, IntOffset.Zero, IntSize(imagen.width, imagen.height),
-            IntOffset(((tam.width - w) / 2f).roundToInt(), ((tam.height - h) / 2f).roundToInt()), IntSize(w, h), alpha = alfa,
-        )
+        // Recortada a [tam]: al cubrir, la imagen se sale por los lados o por arriba y abajo.
+        clipRect(0f, 0f, tam.width, tam.height) {
+            drawImage(
+                imagen, IntOffset.Zero, IntSize(imagen.width, imagen.height),
+                IntOffset(((tam.width - w) / 2f).roundToInt(), ((tam.height - h) / 2f).roundToInt()), IntSize(w, h), alpha = alfa,
+            )
+        }
         drawRect(grano, size = tam, alpha = alfa * fuerzaGrano)
     }
 }
 
 @Composable
-fun rememberLuz(): PincelLuz {
-    val noche = TemaActual.oscuro
-    val imagen = ImageBitmap.imageResource(if (noche) R.drawable.luz_noche else R.drawable.luz)
-    val d = LocalDensity.current.density
-    return remember(imagen) {
-        PincelLuz(imagen, ShaderBrush(ImageShader(Luz.grano((d / 2f).roundToInt().coerceAtLeast(1)), TileMode.Repeated, TileMode.Repeated)), if (noche) 0.45f else 1f)
-    }
-}
+fun rememberLuz(): PincelLuz = Luz.pincel(TemaActual.oscuro, LocalDensity.current.density, androidx.compose.ui.platform.LocalContext.current.resources)
 
 /** Los trazos del signo, reutilizados entre fotogramas. */
 private class TrazosSigno {
