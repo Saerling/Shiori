@@ -59,7 +59,7 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
 
     val paso = with(LocalDensity.current) { (AltoFila + SeparacionFila).toPx() }
 
-    Box(Modifier.fillMaxSize().background(LectorColors.Bg)) {
+    Box(Modifier.fillMaxSize().fondoPantalla()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -90,7 +90,7 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
                                 .offset { IntOffset(0, if (moviendo) desplazamiento.roundToInt() else 0) }
                                 .shadow(if (moviendo) 10.dp else 0.dp, SuaveShape(20.dp))
                                 .clip(SuaveShape(20.dp))
-                                .background(if (moviendo) LectorColors.CardHigh else LectorColors.Card)
+                                .background(if (moviendo) LectorColors.Hoja else LectorColors.Card)
                                 .border(1.dp, LectorColors.GlassBorderBrush, SuaveShape(20.dp))
                                 .padding(start = 6.dp, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -212,7 +212,7 @@ fun DialogoAsignarCategorias(
 ) {
     var sel by remember { mutableStateOf(seleccionInicial) }
     Dialog(onDismissRequest = alCancelar) {
-        Surface(shape = SuaveShape(28.dp), color = LectorColors.CardHigh) {
+        Surface(shape = SuaveShape(28.dp), color = LectorColors.Hoja) {
             Column(Modifier.padding(top = 24.dp, bottom = 12.dp)) {
                 LText("Asignar categorías", LectorType.Display.copy(fontSize = 24.sp), Modifier.padding(horizontal = 24.dp))
                 Spacer(Modifier.height(12.dp))

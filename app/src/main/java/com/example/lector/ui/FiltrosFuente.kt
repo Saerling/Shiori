@@ -51,7 +51,7 @@ fun PanelFiltros(filtros: FilterList, onReset: () -> Unit, onFiltrar: () -> Unit
     // Los filtros no son estado de Compose: este contador obliga a repintar las filas tras cada cambio.
     var tick by remember { mutableIntStateOf(0) }
     Dialog(onDismissRequest = onCerrar, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(LectorColors.Bg).statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize().fondoPantalla().statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { onReset(); tick++ }) { Text("Restablecer") }
                 if (onMasReciente != null) TextButton(onClick = onMasReciente) { Text("Más reciente") }

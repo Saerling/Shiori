@@ -75,13 +75,13 @@ fun temaDe(img: ImageBitmap): TemaPortada? = runCatching {
 @Composable
 fun BarraSuperior(
     scroll: () -> Float, titulo: String, onBack: () -> Unit, modifier: Modifier = Modifier,
-    fondo: Color = LectorColors.Bg, trailing: (@Composable RowScope.() -> Unit)? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Box(modifier.fillMaxWidth()) {
         Box(
             Modifier.matchParentSize()
                 .graphicsLayer { alpha = (scroll() / 380f).coerceIn(0f, 1f) }
-                .background(fondo)
+                .fondoCabecera()
         )
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),

@@ -70,7 +70,7 @@ fun EtiquetaObsidian(texto: String, onClick: () -> Unit) {
     val a = MaterialTheme.colorScheme.primary
     LText(
         "#" + texto.trim().replace(' ', '-').lowercase(), LectorType.Label.copy(fontWeight = FontWeight.Medium),
-        Modifier.clip(RoundedCornerShape(8.dp)).background(a.copy(alpha = 0.14f)).pressable(onClick).padding(horizontal = 9.dp, vertical = 4.dp),
+        Modifier.clip(RoundedCornerShape(8.dp)).background(if (TemaActual.conLuz) LectorColors.Card else a.copy(alpha = 0.14f)).pressable(onClick).padding(horizontal = 9.dp, vertical = 4.dp),
         color = a, maxLines = 1,
     )
 }

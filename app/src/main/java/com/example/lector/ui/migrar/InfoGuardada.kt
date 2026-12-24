@@ -2,6 +2,8 @@
 // ExpandableMangaDescription) y ChapterHeader/MangaChapterListItem: cómo se ve un manga cuya fuente es un «stub».
 package com.example.lector.ui.migrar
 
+import com.example.lector.ui.fondoPantalla
+import com.example.lector.ui.fundir
 import com.example.lector.ui.*
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -115,17 +117,13 @@ fun InfoGuardada(
     val leidos = if (caps.isNotEmpty()) caps.count { ext.esLeido(fuenteId, mangaUrl, it.url) } else comic?.ultimaPagina ?: 0
     val total = if (caps.isNotEmpty()) caps.size else comic?.paginas ?: 0
 
-    Box(Modifier.fillMaxSize().background(LectorColors.Bg)) {
+    Box(Modifier.fillMaxSize().fondoPantalla()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
             item(key = "cabecera") {
                 Box(Modifier.fillMaxWidth()) {
                     // Fondo: la portada borrosa que se funde con el fondo (MangaInfoBox de Komikku).
-                    val fondo = LectorColors.Bg
                     Box(
-                        Modifier.matchParentSize().alpha(0.2f).blur(7.dp).drawWithContent {
-                            drawContent()
-                            drawRect(Brush.verticalGradient(listOf(Color.Transparent, fondo), startY = size.height / 2))
-                        },
+                        Modifier.matchParentSize().alpha(0.2f).fundir(0f to 0f, 0.5f to 0f, 1f to 1f).blur(7.dp),
                     ) {
                         if (comic != null) ComicCover(comic, almacen, Modifier.fillMaxSize(), SuaveShape(0.dp))
                         else ImagenRemota(portadaUrl, Modifier.fillMaxSize(), fuenteId = fuenteId)

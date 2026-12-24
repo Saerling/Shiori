@@ -1,5 +1,6 @@
 package com.example.lector.ui.migrar
 
+import com.example.lector.ui.tenue
 import com.example.lector.ui.*
 import android.content.Context
 import androidx.compose.foundation.background
@@ -99,7 +100,7 @@ fun TarjetaExtension(ext: ExtManager, fuenteId: Long, modifier: Modifier = Modif
 fun FilaExtPendiente(ext: ExtManager, e: ExtInstalada) {
     val fuentes = ext.disponibles.firstOrNull { it.pkg == e.pkg }?.fuentes.orEmpty()
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(SuaveShape(16.dp)).background(LectorColors.Card.copy(alpha = 0.35f))
+        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(SuaveShape(16.dp)).background(LectorColors.Card.tenue(0.5f))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

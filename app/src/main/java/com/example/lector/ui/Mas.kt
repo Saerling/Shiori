@@ -55,7 +55,7 @@ fun MasScreen(almacen: Almacen, onRuta: (Ruta) -> Unit, onAdd: () -> Unit, onAdd
     LaunchedEffect(Unit) { Descargas.cargar(ctx) }
     val acento = MaterialTheme.colorScheme.primary
     Column(
-        Modifier.fillMaxSize().background(LectorColors.Bg).verticalScroll(rememberScrollState()).padding(bottom = 110.dp)
+        Modifier.fillMaxSize().fondoPestana().verticalScroll(rememberScrollState()).padding(bottom = 110.dp)
     ) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = MargenLateral, end = 16.dp, top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             LText("Más", LectorType.Display, modifier = Modifier.weight(1f))

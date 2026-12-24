@@ -230,7 +230,7 @@ fun TituloSeccionS(
 /** Cabecera de grupo (Hoy, Ayer, una fecha) en monoespaciada, como una propiedad de Obsidian. */
 @Composable
 fun CabeceraGrupo(text: String, modifier: Modifier = Modifier, count: String? = null) {
-    Row(modifier.fillMaxWidth().background(LectorColors.Bg).padding(start = MargenLateral, end = MargenLateral, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().fondoCabecera().padding(start = MargenLateral, end = MargenLateral, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         LText(text, EstiloDatos.copy(fontWeight = FontWeight.Bold), Modifier.weight(1f), color = LectorColors.Muted, maxLines = 1)
         if (count != null) LText(count, EstiloDatos, color = LectorColors.Muted)
     }
@@ -409,7 +409,7 @@ fun CabeceraBusqueda(
     below: (@Composable () -> Unit)? = null, titleBlockHeight: Dp = AltoBloqueTitulo, field: @Composable () -> Unit,
 ) {
     val p = progressProvider()
-    Column(modifier.fillMaxWidth().background(LectorColors.Bg.copy(alpha = 0.94f + 0.06f * p)).statusBarsPadding()) {
+    Column(modifier.fillMaxWidth().fondoCabecera(0.94f + 0.06f * p).statusBarsPadding()) {
         if (title != null || titleContent != null) {
             val alto = AltoBloqueTitulo * (1f - p)
             Row(

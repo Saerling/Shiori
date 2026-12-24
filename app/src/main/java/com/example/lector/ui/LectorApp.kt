@@ -406,7 +406,7 @@ fun Inicio(
     }
 
     Box(
-        Modifier.fillMaxSize().background(LectorColors.Bg)
+        Modifier.fillMaxSize().fondoPantalla()
             // Dónde se tocó por última vez (sin consumir el toque): la ficha crece desde ahí, .
             .onSizeChanged { OrigenToque.tam = it }
             .pointerInput(Unit) {
@@ -573,7 +573,7 @@ fun Inicio(
                                 else tween(ContenedorCierreMs, easing = CierreEasing)
                             }, label = "contenedorLocal",
                         ) { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
-                        Box(Modifier.fillMaxSize().contenedor(rectD) { pD }.background(LectorColors.Bg)) {
+                        Box(Modifier.fillMaxSize().contenedor(rectD) { pD }.fondoPantalla()) {
                             DetalleScreen(
                                 comic = c, almacen = almacen,
                                 onBack = { detalleId = null },
@@ -582,7 +582,7 @@ fun Inicio(
                             )
                         }
                     } else {
-                        Box(Modifier.fillMaxSize().background(LectorColors.Bg))
+                        Box(Modifier.fillMaxSize().fondoPantalla())
                     }
                 }
                 else -> when (Ruta.valueOf(clave)) {
@@ -619,7 +619,7 @@ fun Inicio(
                                 if (c != null && c.enLinea) abrirEnLinea(c.fuenteId, c.urlManga.orEmpty(), c.titulo, c.portadaUrl, null)
                                 else ruta = null
                             }
-                            Box(Modifier.fillMaxSize().background(LectorColors.Bg))
+                            Box(Modifier.fillMaxSize().fondoPantalla())
                         } else MigrarScreen(
                             ext, almacen, c, origen, null,
                             alHecho = { d -> ruta = null; alRecargar(); Avisos.mostrar("Migrado a ${d.nombre}") },
@@ -670,7 +670,7 @@ fun Inicio(
                         }, label = "contenedor",
                     ) { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
                     // Fondo opaco y toques propios: la pantalla de debajo no se ve ni recibe toques.
-                    Box(Modifier.fillMaxSize().contenedor(rectOrigen) { p }.gestoAtras(r == ruta).background(LectorColors.Bg).pointerInput(Unit) { detectTapGestures { } }) {
+                    Box(Modifier.fillMaxSize().contenedor(rectOrigen) { p }.gestoAtras(r == ruta).fondoPantalla().pointerInput(Unit) { detectTapGestures { } }) {
                         when (r) {
                         Ruta.FuenteDetalle -> estadosPantallas.SaveableStateProvider("fuente_${fuenteId}") { FuenteDetalleScreen(
                             ext, fuenteId ?: 0L,
@@ -680,7 +680,7 @@ fun Inicio(
                         ) { ruta = null } }
                         Ruta.Ficha -> {
                             val m = mangaSel
-                            if (m == null) Box(Modifier.fillMaxSize().background(LectorColors.Bg))
+                            if (m == null) Box(Modifier.fillMaxSize().fondoPantalla())
                             // Una ficha por manga: al pasar a otro (o volver al anterior) se crea de nuevo, con su estado.
                             else androidx.compose.animation.AnimatedContent(
                                 targetState = (fuenteId ?: 0L) to m,

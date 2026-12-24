@@ -3,6 +3,7 @@
 // paginador y días con la portada del manga previsto.
 package com.example.lector.ui.actualizaciones
 
+import com.example.lector.ui.fondoPestana
 import com.example.lector.ui.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -183,7 +184,7 @@ fun ProximosScreen(almacen: Almacen, onVolver: () -> Unit, onAbrir: (Comic) -> U
     val primerDia = remember { WeekFields.of(Locale.getDefault()).firstDayOfWeek.value }
     val diasSemana = remember { (0 until DIAS_SEMANA).map { DayOfWeek.of((primerDia - 1 + it) % DIAS_SEMANA + 1) } }
 
-    Column(modifier.fillMaxSize().background(LectorColors.Bg)) {
+    Column(modifier.fillMaxSize().fondoPestana()) {
         Row(
             Modifier.fillMaxWidth().padding(start = MargenLateral, end = MargenLateral, top = 14.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,

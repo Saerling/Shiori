@@ -120,7 +120,7 @@ fun MigrarScreen(
         val globales = rememberResultadosGlobales(fuentes, enviada)
         val claves = remember(almacen.version) { almacen.clavesEnLinea() }
         BackHandler { eligiendo = true }
-        Column(Modifier.fillMaxSize().background(LectorColors.Bg).statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().fondoPantalla().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 BotonAtras({ eligiendo = true })
                 Spacer(Modifier.width(14.dp))
@@ -269,7 +269,7 @@ suspend fun migrarComic(
 private fun FilaFuenteSel(f: FuenteUI, elegida: Boolean, alTocar: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(SuaveShape(16.dp))
-            .background(if (elegida) LectorColors.Card else LectorColors.Card.copy(alpha = 0.5f))
+            .background(if (elegida) LectorColors.Card else LectorColors.Card.tenue(0.5f))
             .pressable(alTocar).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -319,7 +319,7 @@ internal fun SeleccionFuentes(ext: ExtManager, todas: List<FuenteUI>, inicial: S
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var elegidas by remember { mutableStateOf(inicial) }
     var filtro by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().background(LectorColors.Bg).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().fondoPantalla().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BotonAtras(onBack)
             Spacer(Modifier.width(14.dp))

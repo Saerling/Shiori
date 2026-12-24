@@ -68,11 +68,13 @@ fun FondoFicha(
         val e = 1f + 0.22f * estiron().coerceIn(0f, 1.5f)
         if (e > 1f) { transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f); scaleX = e; scaleY = e }
     }) {
-        portadaSuave(
+        val conLuz = TemaActual.conLuz
+        // Con la luz la portada se funde con ella; sin ella, con el tono de la portada.
+        Box(if (conLuz) Modifier.matchParentSize().fundir(0f to 0.2f, 0.55f to 0.8f, 0.85f to 1f, 1f to 1f) else Modifier.matchParentSize()) { portadaSuave(
             Modifier.matchParentSize().graphicsLayer { val r = resp.value; alpha = 0.5f + 0.15f * r; scaleX = 1.2f + 0.1f * r; scaleY = scaleX }
                 .then(if (Build.VERSION.SDK_INT >= 31) Modifier.blur(48.dp) else Modifier),
-        )
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to fondo.value.copy(alpha = 0.2f), 0.55f to fondo.value.copy(alpha = 0.8f), 0.85f to fondo.value, 1f to fondo.value)))
+        ) }
+        if (!conLuz) Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to fondo.value.copy(alpha = 0.2f), 0.55f to fondo.value.copy(alpha = 0.8f), 0.85f to fondo.value, 1f to fondo.value)))
     }
 }
 
@@ -147,7 +149,7 @@ fun BarraFicha(
 ) {
     val p = if (seleccion != null) 1f else progreso()
     Box(Modifier.fillMaxWidth()) {
-        Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.background(fondo.value.copy(alpha = 0.96f)))
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.then(if (TemaActual.conLuz) Modifier.fondoCabecera() else Modifier.background(fondo.value.copy(alpha = 0.96f))))
         if (p > 0.95f) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(0.6.dp).background(LectorColors.Linea))
         AnimatedContent(seleccion != null, label = "barraFicha") { eligiendo ->
             Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {

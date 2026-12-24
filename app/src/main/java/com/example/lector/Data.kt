@@ -125,7 +125,7 @@ enum class InvertirZonas { NO, HORIZONTAL, VERTICAL, AMBOS }
 enum class EscalaPagina { AJUSTAR, AJUSTAR_ANCHO, AJUSTAR_ALTO, ORIGINAL }
 
 /** Tema de la app. */
-enum class ModoTema { SISTEMA, OSCURO_PURO, OSCURO, CLARO }
+enum class ModoTema { SISTEMA, CLARO, NOCHE, OSCURO_PURO, OSCURO }
 
 /** Vista de las listas de una fuente (Explorar). */
 enum class VistaExplorar { CUADRICULA, LISTA, COMPACTA, PORTADAS }
@@ -177,7 +177,16 @@ class Almacen private constructor(private val contexto: Context) {
         prefs.edit().putBoolean("color_portada", valor).apply()
     }
 
-    var modoTema by prefEnum(prefs, "modo_tema", ModoTema.OSCURO_PURO)
+    init {
+        // 0.86: la luz pasa a ser el fondo de toda la app. Una sola vez, quien estaba en Negro (el de siempre) o Grafito pasa a
+        // Noche; los dos siguen en Aspecto.
+        if (!prefs.getBoolean("luz_en_todo", false)) {
+            val e = prefs.edit().putBoolean("luz_en_todo", true)
+            if (prefs.getString("modo_tema", null) in setOf("OSCURO_PURO", "OSCURO")) e.putString("modo_tema", "NOCHE")
+            e.apply()
+        }
+    }
+    var modoTema by prefEnum(prefs, "modo_tema", ModoTema.NOCHE)
 
     // ---- Ajustes del lector ----
     var zonasToque by mutableStateOf(prefs.getBoolean("zonas_toque", true))

@@ -96,7 +96,7 @@ fun DialogoDuplicado(ext: ExtManager, almacen: Almacen, alRecargar: () -> Unit, 
             ) {
                 Column(
                     Modifier.padding(24.dp).widthIn(max = 420.dp).fillMaxWidth().clip(SuaveShape(30.dp))
-                        .background(LectorColors.Card).pointerInput(Unit) { detectTapGestures { } }.padding(22.dp),
+                        .background(LectorColors.Hoja).pointerInput(Unit) { detectTapGestures { } }.padding(22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     // Las dos portadas: la que tienes → la nueva.

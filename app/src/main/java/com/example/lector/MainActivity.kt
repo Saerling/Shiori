@@ -1,5 +1,9 @@
 package com.example.lector
 
+import android.content.res.Configuration
+import android.content.Context
+import android.app.UiModeManager
+import com.example.lector.ui.fondoPantalla
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
@@ -126,7 +130,9 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) fallo = Fallos.recoger(applicationContext)
         if (savedInstanceState == null) Thread { Atajos.publicar(applicationContext) }.apply { priority = Thread.MIN_PRIORITY }.start()
         almacen = Almacen.obtener(applicationContext)
-        aplicarBarras(oscuro = almacen.modoTema != ModoTema.CLARO)
+        // Antes del primer fotograma: si no, abría un instante con los colores de otro tema.
+        TemaActual.fijar(almacen.modoTema, resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
+        aplicarBarras(oscuro = TemaActual.oscuro)
         com.example.lector.ui.Imagenes.iniciar(applicationContext)
         Notificaciones.crearCanales(applicationContext)
         Programador.programar(applicationContext)
@@ -284,12 +290,12 @@ fun App(
     }
     val puro = almacen.modoTema != ModoTema.OSCURO
     // Los colores de la app (LectorColors) se leen de aquí.
-    SideEffect { TemaActual.oscuro = oscuro; TemaActual.puro = puro }
-    // Sobre la luz de la portada, los iconos del sistema van en tinta oscura también de noche.
-    val iconosClaros = oscuro && (bloqueada || !com.example.lector.ui.SobreLuz.barraEstado)
-    LaunchedEffect(iconosClaros) { alCambiarTema(iconosClaros) }
+    SideEffect { TemaActual.fijar(almacen.modoTema, sistemaOscuro) }
+    LaunchedEffect(oscuro) { alCambiarTema(oscuro) }
+    val ctxTema = LocalContext.current
+    LaunchedEffect(almacen.modoTema) { almacen.modoTema.decirAlSistema(ctxTema) }
     LaunchedEffect(arranque, bloqueada) { com.example.lector.ui.ArranqueRevelado.lista = !arranque && !bloqueada }
-    LectorTheme(acento = colorDePaleta(almacen.paleta, oscuro), oscuro = oscuro, puro = puro) {
+    LectorTheme(acento = colorDePaleta(almacen.paleta, oscuro).let { c -> remember(c, TemaActual.oscuro, TemaActual.luz) { com.example.lector.ui.legibleSobreLuz(c) } }, oscuro = oscuro, puro = puro) {
       // Sin ripple de Material en toda la app: cada componente da su propia
       // respuesta al toque (pressable, resaltable, pressBounce).
       @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -297,7 +303,7 @@ fun App(
           androidx.compose.material3.LocalRippleConfiguration provides null,
           androidx.compose.foundation.LocalIndication provides SinIndicacion,
       ) {
-        Box(Modifier.fillMaxSize().background(com.example.lector.ui.LectorColors.Bg)) {
+        Box(Modifier.fillMaxSize().fondoPantalla()) {
             // Mientras hay una hoja inferior abierta, la app se aleja (0,92) y redondea las esquinas (28 dp), como el
             // PopupSheetHost : se lee la presencia de la hoja al dibujar, así sigue al arrastre fotograma a fotograma.
             Box(
@@ -321,6 +327,13 @@ fun App(
     }
 }
 
+/** Android 12+: la pantalla de inicio del sistema (y las webs) siguen el tema elegido en la app, no el del móvil. */
+private fun ModoTema.decirAlSistema(ctx: Context) {
+    if (Build.VERSION.SDK_INT < 31) return
+    val ui = ctx.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager ?: return
+    ui.setApplicationNightMode(when (this) { ModoTema.SISTEMA -> UiModeManager.MODE_NIGHT_AUTO; ModoTema.CLARO -> UiModeManager.MODE_NIGHT_NO; else -> UiModeManager.MODE_NIGHT_YES })
+}
+
 /** Indicación vacía: los clickable sin indicación propia no pintan nada (ni ripple ni velo). */
 private object SinIndicacion : androidx.compose.foundation.IndicationNodeFactory {
     override fun create(interactionSource: androidx.compose.foundation.interaction.InteractionSource): androidx.compose.ui.node.DelegatableNode =
@@ -334,7 +347,7 @@ private fun PantallaBloqueo(alDesbloquear: () -> Unit) {
     LaunchedEffect(Unit) { alDesbloquear() }
     BackHandler { }
     Box(
-        Modifier.fillMaxSize().background(com.example.lector.ui.LectorColors.Bg).pointerInput(Unit) { detectTapGestures { } },
+        Modifier.fillMaxSize().fondoPantalla().pointerInput(Unit) { detectTapGestures { } },
         Alignment.Center,
     ) {
         androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {

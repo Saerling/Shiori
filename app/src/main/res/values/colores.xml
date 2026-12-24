@@ -2,4 +2,5 @@
 <resources>
     <!-- Color medio de la luz de la portada (Luz.Media en ui/Signo.kt): fondo de la pantalla de inicio del sistema. -->
     <color name="luz_media">#C9DAFD</color>
+    <color name="signo_tinta">#0B0B0C</color>
 </resources>

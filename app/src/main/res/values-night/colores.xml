@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- De noche, la misma luz apagada (luz_noche.webp) con el signo claro. -->
+    <color name="luz_media">#0F1630</color>
+    <color name="signo_tinta">#F5F7FF</color>
+</resources>

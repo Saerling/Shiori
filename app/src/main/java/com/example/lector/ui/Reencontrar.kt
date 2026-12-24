@@ -98,7 +98,7 @@ fun FuenteNoDisponible(
     val claves = remember(almacen.version) { almacen.clavesEnLinea() }
     val (instalada, disponible) = ext.extensionDeFuente(fuenteId)
 
-    Column(Modifier.fillMaxSize().background(LectorColors.Bg).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().fondoPantalla().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BotonAtras(onBack)
             Spacer(Modifier.width(16.dp))

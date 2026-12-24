@@ -36,7 +36,7 @@ fun ColaDescargasScreen(almacen: Almacen, onBack: () -> Unit) {
         Formatter.formatShortFileSize(ctx, almacen.bytesDescargas()) + " en ${almacen.totalDescargas()} capítulos"
     }
 
-    Column(Modifier.fillMaxSize().background(LectorColors.Bg).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().fondoPantalla().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BotonAtras(onBack)
             Spacer(Modifier.width(14.dp))

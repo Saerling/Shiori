@@ -1,5 +1,6 @@
 package com.example.lector.ui.migrar
 
+import com.example.lector.ui.fondoPantalla
 import com.example.lector.ui.*
 import android.content.Context
 import androidx.activity.compose.BackHandler
@@ -160,7 +161,7 @@ fun MigracionesRecientesScreen(onAbrir: (Migracion) -> Unit, onBack: () -> Unit)
     var confirmar by remember { mutableStateOf(false) }
     val lista = HistorialMigraciones.lista
     val grupos = remember(lista) { lista.groupBy { diaDe(it.fecha) }.toList() }
-    Column(Modifier.fillMaxSize().background(LectorColors.Bg).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().fondoPantalla().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BotonAtras(onBack)
             Spacer(Modifier.width(14.dp))

@@ -594,7 +594,7 @@ fun Visor(
                     Text("Cargando capítulo…", style = LectorType.Label, color = GrisNeutro.copy(alpha = 0.7f))
                 }
                 else Column(
-                    Modifier.padding(24.dp).widthIn(max = 420.dp).fillMaxWidth().clip(FormaTarjeta).background(LectorColors.Card)
+                    Modifier.padding(24.dp).widthIn(max = 420.dp).fillMaxWidth().clip(FormaTarjeta).background(LectorColors.Hoja)
                         .border(1.dp, LectorColors.Linea, FormaTarjeta).padding(horizontal = 24.dp, vertical = 26.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -1009,7 +1009,7 @@ private fun EsqueletoPagina(numero: Int, modifier: Modifier) {
 @Composable
 private fun FalloPagina(numero: Int, mensaje: String, onReintentar: () -> Unit) {
     Column(
-        Modifier.padding(24.dp).widthIn(max = 380.dp).fillMaxWidth().clip(FormaTarjeta).background(LectorColors.Card)
+        Modifier.padding(24.dp).widthIn(max = 380.dp).fillMaxWidth().clip(FormaTarjeta).background(LectorColors.Hoja)
             .border(1.dp, LectorColors.Linea, FormaTarjeta).padding(horizontal = 22.dp, vertical = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -1032,7 +1032,7 @@ private fun TarjetaTransicion(siguiente: Boolean, actual: String, otro: String?,
     val acento = MaterialTheme.colorScheme.primary
     val nombre = LectorType.Section.copy(fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold)
     Column(
-        modifier.widthIn(max = 440.dp).fillMaxWidth().clip(FormaTarjeta).background(LectorColors.Card)
+        modifier.widthIn(max = 440.dp).fillMaxWidth().clip(FormaTarjeta).background(LectorColors.Hoja)
             .border(1.dp, LectorColors.Linea, FormaTarjeta).padding(horizontal = 24.dp, vertical = 24.dp),
     ) {
         Text(if (siguiente) "Finalizado" else "Actual", style = LectorType.Label, color = LectorColors.Muted)

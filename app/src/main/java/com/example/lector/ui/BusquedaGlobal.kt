@@ -87,7 +87,7 @@ fun BusquedaGlobalScreen(
     val alto = altoCabeceraBusqueda(withTitle = true, extra = 50.dp, titleBlockHeight = AltoBloqueTitulo)
     val abajo = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    Box(Modifier.fillMaxSize().background(LectorColors.Bg)) {
+    Box(Modifier.fillMaxSize().fondoPantalla()) {
         Box(
             Modifier.fillMaxSize()
         ) {

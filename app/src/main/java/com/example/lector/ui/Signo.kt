@@ -47,20 +47,24 @@ import kotlin.math.roundToInt
 
 /*
  * La luz y el signo de Shiori (reglas de diseño de Juan, diciembre 2026).
- *  - La luz: un campo azul con grano. Solo está en la portada y en el icono. Es una imagen quieta de 3 KB (res/drawable-nodpi/
+ *  - La luz: un campo azul con grano. Es el fondo de toda la app (ui/Fondo.kt) y del icono. Es una imagen quieta de 3 KB (res/drawable-nodpi/
  *    luz.webp) estirada, con un grano que se repite encima: no hay sombreador ni animación que gaste en reposo.
  *  - El signo: una cinta de lectura cortada en tres, siempre de una tinta. En reposo está cortada; cuando pasa algo se
  *    cierra, abre los ojos y mira.
  */
 
 object Luz {
-    /** Tinta de todo lo que va sobre la luz (en los dos temas). */
-    val Tinta = Color(0xFF0B0B0C)
-    /** Color medio de la luz: el de la pantalla de inicio del sistema (res/values/colores.xml). */
-    val Media = Color(0xFFC9DAFD)
+    /** Tinta de lo que va sobre la luz de la portada: oscura de día, clara de noche. */
+    val Tinta: Color get() = if (TemaActual.oscuro) Color(0xFFF5F7FF) else Color(0xFF0B0B0C)
+    /** Lo que se escribe sobre un botón lleno de [Tinta]. */
+    val SobreTinta: Color get() = if (TemaActual.oscuro) Color(0xFF141C36) else Color.White
+    /** Tinta del signo en el icono, que es siempre de día. */
+    val TintaIcono = Color(0xFF0B0B0C)
+    /** Color medio de la luz: el de la pantalla de inicio del sistema (res/values y values-night/colores.xml). */
+    val Media: Color get() = if (TemaActual.oscuro) Color(0xFF0F1630) else Color(0xFFC9DAFD)
     /** El acento de Shiori: el azul de su luz; sobre fondo claro, el azul profundo de la misma luz. */
     val Acento = Color(0xFF93B8FF)
-    val AcentoClaro = Color(0xFF2F46B8)
+    val AcentoClaro = Color(0xFF1B2E93)
 
     private var teja: ImageBitmap? = null
 
@@ -79,7 +83,7 @@ object Luz {
 
 /** La luz lista para pintar: la imagen y su grano. */
 @Stable
-class PincelLuz(private val imagen: ImageBitmap, private val grano: ShaderBrush) {
+class PincelLuz(private val imagen: ImageBitmap, private val grano: ShaderBrush, private val fuerzaGrano: Float) {
     /** Cubre [tam] sin deformarse; [zoom] ≥ 1 la acerca. */
     fun DrawScope.pintar(tam: Size = size, zoom: Float = 1f, alfa: Float = 1f) {
         val e = max(tam.width / imagen.width, tam.height / imagen.height) * zoom
@@ -88,16 +92,17 @@ class PincelLuz(private val imagen: ImageBitmap, private val grano: ShaderBrush)
             imagen, IntOffset.Zero, IntSize(imagen.width, imagen.height),
             IntOffset(((tam.width - w) / 2f).roundToInt(), ((tam.height - h) / 2f).roundToInt()), IntSize(w, h), alpha = alfa,
         )
-        drawRect(grano, size = tam, alpha = alfa)
+        drawRect(grano, size = tam, alpha = alfa * fuerzaGrano)
     }
 }
 
 @Composable
 fun rememberLuz(): PincelLuz {
-    val imagen = ImageBitmap.imageResource(R.drawable.luz)
+    val noche = TemaActual.oscuro
+    val imagen = ImageBitmap.imageResource(if (noche) R.drawable.luz_noche else R.drawable.luz)
     val d = LocalDensity.current.density
     return remember(imagen) {
-        PincelLuz(imagen, ShaderBrush(ImageShader(Luz.grano((d / 2f).roundToInt().coerceAtLeast(1)), TileMode.Repeated, TileMode.Repeated)))
+        PincelLuz(imagen, ShaderBrush(ImageShader(Luz.grano((d / 2f).roundToInt().coerceAtLeast(1)), TileMode.Repeated, TileMode.Repeated)), if (noche) 0.45f else 1f)
     }
 }
 
@@ -184,23 +189,16 @@ fun IconoShiori(tam: Dp, modifier: Modifier = Modifier) {
     val signo = remember { EstadoSigno() }
     Canvas(modifier.then(Modifier.semantics { contentDescription = "Shiori" }).size(tam).clip(SuaveShape(tam * 0.28f))) {
         drawImage(luz, IntOffset(luz.width / 6, luz.height / 6), IntSize(luz.width * 2 / 3, luz.height * 2 / 3), IntOffset.Zero, IntSize(size.width.roundToInt(), size.height.roundToInt()))
-        with(signo) { pintar(center.x, center.y, size.minDimension * 0.29f) }
+        with(signo) { pintar(center.x, center.y, size.minDimension * 0.29f, Luz.TintaIcono) }
     }
 }
 
-/**
- * Qué parte de la pantalla está sobre la luz. La barra, el mini lector y los iconos del sistema pasan a tinta mientras
- * la portada los tiene debajo.
- */
+/** La barra y el mini lector pasan a tinta mientras tienen debajo la portada de Inicio. */
 object SobreLuz {
-    /** La apertura (que es luz de lado a lado) está encima. */
-    var apertura by mutableStateOf(false)
-    /** La portada de Inicio llega hasta la barra de estado / hasta la barra de pestañas. */
-    var arriba by mutableStateOf(false)
+    /** La portada de Inicio llega hasta la barra de pestañas. */
     var abajo by mutableStateOf(false)
     /** Hay algo encima de Inicio (ficha, lector…). */
     var tapada by mutableStateOf(false)
-    val barraEstado: Boolean get() = apertura || (arriba && !tapada)
     val cromo: Boolean get() = abajo && !tapada
     /** Se toca «Inicio» estando en Inicio: de la portada al contenido, o del contenido a la portada. */
     var alternar by mutableIntStateOf(0)

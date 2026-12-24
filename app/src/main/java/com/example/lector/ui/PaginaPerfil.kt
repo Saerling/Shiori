@@ -37,15 +37,14 @@ fun PaginaPerfil(
     banner: @Composable BoxScope.() -> Unit, topActions: @Composable RowScope.() -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
-    Box(Modifier.fillMaxSize().background(LectorColors.Bg)) {
+    Box(Modifier.fillMaxSize().fondoPantalla()) {
         Box(Modifier.fillMaxWidth().height(bannerHeight).clipToBounds().graphicsLayer { alpha = 1f - scrollProgress.value; translationY = -scrollProgress.value * size.height * 0.3f }) {
-            banner()
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to LectorColors.Bg.copy(alpha = 0.2f), 1f to LectorColors.Bg)))
+            Box(Modifier.matchParentSize().fundir(0f to 0.2f, 1f to 1f)) { banner() }
         }
         content()
         val p = scrollProgress.value
         Box(Modifier.fillMaxWidth()) {
-            Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.background(LectorColors.Bg.copy(alpha = 0.96f)))
+            Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.fondoCabecera(0.96f))
             Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 BotonCirculo(Icons.Rounded.ArrowBack, "Atrás", onBack, relleno = LectorColors.Bg.copy(alpha = 0.6f))
                 Spacer(Modifier.width(12.dp))

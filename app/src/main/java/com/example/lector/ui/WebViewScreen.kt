@@ -99,7 +99,7 @@ fun WebViewScreen(url: String, tituloInicial: String, cabeceras: Map<String, Str
     val host = remember(actual) { runCatching { Uri.parse(actual).host?.removePrefix("www.") }.getOrNull() ?: actual }
     val seguro = actual.startsWith("https://")
 
-    Column(Modifier.fillMaxSize().background(LectorColors.Bg)) {
+    Column(Modifier.fillMaxSize().fondoPantalla()) {
         // Arriba: volver · título y dominio (con candado) · menú
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -235,7 +235,7 @@ fun WebViewScreen(url: String, tituloInicial: String, cabeceras: Map<String, Str
             }
             error?.let { msg ->
                 Column(
-                    Modifier.fillMaxSize().background(LectorColors.Bg).padding(32.dp),
+                    Modifier.fillMaxSize().fondoPantalla().padding(32.dp),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {

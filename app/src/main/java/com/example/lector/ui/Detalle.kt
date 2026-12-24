@@ -92,7 +92,7 @@ fun DetalleScreen(
     val alto = altoPortadaFicha()
     val altoPx = with(androidx.compose.ui.platform.LocalDensity.current) { alto.toPx() }
     val pliegue = { (scroll.value / (altoPx * 0.8f)).coerceIn(0f, 1f) }
-    Box(Modifier.fillMaxSize().background(LectorColors.Bg)) {
+    Box(Modifier.fillMaxSize().fondoPantalla()) {
         FondoFicha({ m -> ComicCover(comic, almacen, m, RoundedCornerShape(0.dp)) }, alto, pliegue, fondo)
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 130.dp).graphicsLayer { alpha = t }) {
             CabeceraFichaS(

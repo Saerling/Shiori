@@ -240,7 +240,7 @@ fun DialogoShiori(
                 androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)),
         ) {
             Column(
-                Modifier.padding(20.dp).fillMaxWidth().clip(SuaveShape(30.dp)).background(LectorColors.Card)
+                Modifier.padding(20.dp).fillMaxWidth().clip(SuaveShape(30.dp)).background(LectorColors.Hoja)
                     .border(1.dp, LectorColors.Linea, SuaveShape(30.dp)).padding(vertical = 22.dp),
             ) {
                 LText(titulo, LectorType.Section, Modifier.padding(horizontal = 24.dp))

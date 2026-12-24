@@ -417,7 +417,7 @@ private fun FilaFuente(f: FuenteUI, fijada: Boolean, ext: ExtManager, onFuente: 
 @Composable
 private fun BotonEstrella(fijada: Boolean, onClick: () -> Unit) {
     val acento = MaterialTheme.colorScheme.primary
-    val tinta by animateColorAsState(if (fijada) acento else Tonos.Secundario.copy(alpha = 0.55f), Muelles.efectos(), label = "estrellaTinta")
+    val tinta by animateColorAsState(if (fijada) acento else Tonos.Secundario.copy(alpha = 0.85f), Muelles.efectos(), label = "estrellaTinta")
     val escala by animateFloatAsState(
         if (fijada) 1f else 0.86f, if (Mov.reducido) tween(100) else spring(0.86f, 600f), label = "estrellaEscala"
     )
@@ -690,7 +690,7 @@ private fun OrdenarNovedades(ext: ExtManager) {
             key(id) {
                 val levantada = arrastrando == id
                 val escala by animateFloatAsState(if (levantada && !Mov.reducido) 1.04f else 1f, Muelles.espacialRapido(), label = "levantar")
-                val fondo by animateColorAsState(if (levantada) Tonos.FilaAlta else Tonos.Fila, Muelles.efectos(), label = "fondoOrden")
+                val fondo by animateColorAsState(if (levantada) LectorColors.Hoja else Tonos.Fila, Muelles.efectos(), label = "fondoOrden")
                 Row(
                     Modifier.fillMaxWidth().height(72.dp)
                         .zIndex(if (levantada) 1f else 0f)

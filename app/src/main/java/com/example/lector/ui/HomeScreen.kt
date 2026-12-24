@@ -159,13 +159,13 @@ fun HomeScreen(
     }
     val leerOSel: (Comic) -> Unit = { c -> if (enSeleccion) alternar(c) else onRead(c) }
 
-    BoxWithConstraints(modifier.fillMaxSize().background(LectorColors.Bg)) {
+    BoxWithConstraints(modifier.fillMaxSize().fondoPestana()) {
         val alto = maxHeight
         val altoPx = with(densidadPortada) { alto.toPx() }
         // En pantallas anchas una portada de 2:3 a sangre se recorta demasiado: ahí van todas en tarjetas.
         val aSangre = maxWidth < 600.dp
         val enTarjetas = if (aSangre) heroe.drop(1) else heroe
-        LuzDebajo(lazylistState, altoPx, enSeleccion)
+        LuzDebajo(lazylistState)
         // La portada no se queda a medias: al soltar, vuelve o deja paso al contenido.
         LaunchedEffect(lazylistState, altoPx) {
             snapshotFlow { lazylistState.isScrollInProgress }.collect { moviendo ->
@@ -272,7 +272,7 @@ fun HomeScreen(
         }
 
         if (enSeleccion) {
-            Box(Modifier.fillMaxWidth().align(Alignment.TopCenter).background(LectorColors.Bg).statusBarsPadding()) {
+            Box(Modifier.fillMaxWidth().align(Alignment.TopCenter).fondoCabecera().statusBarsPadding()) {
                 CabeceraSeleccion(
                     cantidad = seleccion.size,
                     onCerrar = { seleccion = emptySet() },
@@ -365,16 +365,15 @@ private fun LazyListScope.seccionEnFilas(
     }
 }
 
-/** Le dice a la barra, al mini lector y a los iconos del sistema si tienen la luz debajo (solo cambia al cruzar). */
+/** Le dice a la barra y al mini lector si tienen la portada debajo (solo cambia al cruzar). */
 @Composable
-private fun LuzDebajo(estado: androidx.compose.foundation.lazy.LazyListState, altoPx: Float, enSeleccion: Boolean) {
+private fun LuzDebajo(estado: androidx.compose.foundation.lazy.LazyListState) {
     val margen = with(LocalDensity.current) { 40.dp.toPx() }
-    val arriba by remember(estado, altoPx) { derivedStateOf { estado.firstVisibleItemIndex == 0 && estado.firstVisibleItemScrollOffset < altoPx * 0.86f } }
-    val abajo by remember(estado, altoPx) { derivedStateOf { estado.firstVisibleItemIndex == 0 && estado.firstVisibleItemScrollOffset < margen } }
-    // Se leen aquí, no dentro del efecto: es lo que hace que esto se repita al cruzar.
-    val a = arriba && !enSeleccion; val b = abajo
-    SideEffect { SobreLuz.arriba = a; SobreLuz.abajo = b }
-    DisposableEffect(Unit) { onDispose { SobreLuz.arriba = false; SobreLuz.abajo = false } }
+    val abajo by remember(estado) { derivedStateOf { estado.firstVisibleItemIndex == 0 && estado.firstVisibleItemScrollOffset < margen } }
+    // Se lee aquí, no dentro del efecto: es lo que hace que esto se repita al cruzar.
+    val b = abajo
+    SideEffect { SobreLuz.abajo = b }
+    DisposableEffect(Unit) { onDispose { SobreLuz.abajo = false } }
 }
 
 /** Lo último que lees, a sangre: la portada de lado a lado, que sale del final de la luz y se funde con la lista. */
@@ -384,21 +383,16 @@ private fun HeroeSangre(
     h: Destacado, almacen: Almacen, alto: androidx.compose.ui.unit.Dp, elegido: Boolean,
     onOpen: () -> Unit, onRead: () -> Unit, onLong: () -> Unit, cabecera: @Composable () -> Unit,
 ) {
-    val fondo = LectorColors.Bg
     Box(Modifier.fillMaxWidth().height(alto)) {
         Box(Modifier.matchParentSize().origenTransicion().combinedClickable(onClickLabel = "Ver ficha", onLongClick = onLong, onClick = onOpen)) {
-            ComicCover(h.comic, almacen, Modifier.fillMaxSize(), androidx.compose.ui.graphics.RectangleShape)
-            Box(
-                Modifier.matchParentSize().drawWithCache {
-                    val arriba = Brush.verticalGradient(0f to fondo, 0.16f to fondo.copy(alpha = 0.62f), 0.36f to fondo.copy(alpha = 0f))
-                    val abajo = Brush.verticalGradient(0.42f to fondo.copy(alpha = 0f), 0.78f to fondo.copy(alpha = 0.82f), 1f to fondo)
-                    onDrawBehind { drawRect(arriba); drawRect(abajo) }
-                },
+            ComicCover(
+                h.comic, almacen, Modifier.fillMaxSize().fundir(0f to 1f, 0.16f to 0.62f, 0.36f to 0f, 0.42f to 0f, 0.78f to 0.82f, 1f to 1f),
+                androidx.compose.ui.graphics.RectangleShape,
             )
         }
         cabecera()
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = MargenLateral).padding(bottom = 10.dp)) {
-            LText(h.reason + " · " + h.comic.textoPagina(), EstiloDatos.copy(fontSize = 13.sp), color = LectorColors.Text.copy(alpha = 0.78f), maxLines = 1)
+            LText(h.reason + " · " + h.comic.textoPagina(), EstiloDatos.copy(fontSize = 13.sp), color = LectorColors.Text, maxLines = 1)
             Spacer(Modifier.height(2.dp))
             LText(h.comic.titulo, LectorType.Display.copy(fontSize = 27.sp, lineHeight = 31.sp), maxLines = 2)
             Spacer(Modifier.height(14.dp))
@@ -420,8 +414,8 @@ private fun HeroeSangre(
 @Composable
 private fun InicioVacio(onAdd: () -> Unit, modifier: Modifier) {
     DisposableEffect(Unit) {
-        SobreLuz.arriba = true; SobreLuz.abajo = true
-        onDispose { SobreLuz.arriba = false; SobreLuz.abajo = false }
+        SobreLuz.abajo = true
+        onDispose { SobreLuz.abajo = false }
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
         Portada(

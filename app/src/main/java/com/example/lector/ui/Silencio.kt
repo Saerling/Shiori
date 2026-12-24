@@ -54,7 +54,7 @@ import androidx.compose.ui.unit.sp
 /** Vidrio dentro de las pantallas (barras de arriba): translúcido, con la intensidad elegida. */
 @Composable
 private fun FondoVidrio(modifier: Modifier = Modifier) =
-    Box(modifier.background(LectorColors.Bg.copy(alpha = 0.99f - 0.14f * Aspecto.vidrio)))
+    Box(modifier.fondoCabecera(if (TemaActual.conLuz) 1f else 0.99f - 0.14f * Aspecto.vidrio))
 
 /**
  * Barra de pestañas flotante (el «dock» de ColorOS 17): una cápsula de vidrio con las cinco pestañas y, aparte, la
@@ -143,7 +143,7 @@ private fun RowScope.PestanaBarra(t: LectorTab, activa: Boolean, abierta: Float,
     // Recogida: las demás pestañas se quedan sin ancho y se apagan; la activa ocupa la cápsula.
     val peso = if (activa) pesoBase else (pesoBase * abierta).coerceAtLeast(0.0001f)
     val luz by animateFloatAsState(if (activa) 1f else 0f, spring(stiffness = 700f), label = "luzPestana")
-    val fuerza by animateFloatAsState(if (activa) 1f else 0.55f + 0.1f * sobreLuz, spring(stiffness = 700f), label = "tintaPestana")
+    val fuerza by animateFloatAsState(if (activa) 1f else if (TemaActual.conLuz) 0.72f else 0.55f + 0.17f * sobreLuz, spring(stiffness = 700f), label = "tintaPestana")
     val tinta = tintaCromo(sobreLuz).copy(alpha = fuerza)
     val fuente = remember { MutableInteractionSource() }
     val pulsada by fuente.collectIsPressedAsState()
@@ -174,7 +174,7 @@ private fun RowScope.PestanaBarra(t: LectorTab, activa: Boolean, abierta: Float,
 @Composable
 private fun PestanaSilencio(t: LectorTab, activa: Boolean, modifier: Modifier, lupa: Float = 1f, alPulsar: (Boolean) -> Unit = {}, onClick: () -> Unit) {
     val tinta by animateColorAsState(
-        if (activa) LectorColors.Text else LectorColors.Text.copy(alpha = 0.55f),
+        if (activa) LectorColors.Text else LectorColors.Text.copy(alpha = if (TemaActual.conLuz) 0.72f else 0.55f),
         spring(stiffness = Spring.StiffnessMediumLow), label = "tinta",
     )
     val fuente = remember { MutableInteractionSource() }
@@ -204,8 +204,8 @@ fun MiniSilencio(
 ) {
     val luz = rememberSobreLuz()
     val tinta = tintaCromo(luz)
-    val gris = androidx.compose.ui.graphics.lerp(LectorColors.Muted, Luz.Tinta.copy(alpha = 0.72f), luz)
-    val sobreTinta = androidx.compose.ui.graphics.lerp(LectorColors.Bg, Color.White, luz)
+    val gris = androidx.compose.ui.graphics.lerp(LectorColors.Muted, Luz.Tinta.copy(alpha = 0.92f), luz)
+    val sobreTinta = androidx.compose.ui.graphics.lerp(LectorColors.Bg, Luz.SobreTinta, luz)
     Box(modifier.fillMaxWidth().height(60.dp).vidrioFlotante(CircleShape, sobreLuz = luz).clickable(onClickLabel = "Seguir leyendo", onClick = onClick)) {
         Row(Modifier.fillMaxSize().padding(start = 9.dp, end = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             portada(Modifier.size(42.dp).clip(SuaveShape(10.dp)))
@@ -247,7 +247,7 @@ fun PaginaSilencio(
     val umbral = with(densidad) { 40.dp.toPx() }
     // La barra aparece justo cuando el título grande llega al botón atrás; el título se apaga a la vez (sin solaparse).
     val alfa by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { (scroll.value / umbral).coerceIn(0f, 1f) } }
-    Box(Modifier.fillMaxSize().background(LectorColors.Bg)) {
+    Box(Modifier.fillMaxSize().fondoPantalla()) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding().padding(bottom = 120.dp).anchoLectura()) {
             Spacer(Modifier.height(60.dp))
             LText(titulo, LectorType.Display, modifier = Modifier.padding(horizontal = MargenLateral).graphicsLayer { alpha = 1f - alfa; translationY = scroll.value * 0.25f }, maxLines = 2)

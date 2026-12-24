@@ -152,6 +152,8 @@ fun Portada(
     val ambito = rememberCoroutineScope()
     val saludo = remember { arrayOfNulls<Job>(1) }
     val fondo = LectorColors.Bg
+    // Con la luz de fondo en toda la app, la portada no pinta la suya: se ve la de la raíz.
+    val conLuz = TemaActual.conLuz
     val densidad = LocalDensity.current
     val altoPx = with(densidad) { alto.toPx() }
     val conCola = onBajar != null
@@ -175,9 +177,9 @@ fun Portada(
             .drawBehind {
                 val y = desplazado()
                 drawContext.canvas.save(); drawContext.canvas.translate(0f, y)
-                with(luz) { pintar(Size(size.width, altoPx + COLA.toPx())) }
+                if (!conLuz) with(luz) { pintar(Size(size.width, altoPx)) }
                 drawContext.canvas.restore()
-                if (conCola) {
+                if (conCola && !conLuz) {
                     val f = FUNDIDO.toPx()
                     drawRect(
                         Brush.verticalGradient(listOf(fondo.copy(alpha = 0f), fondo), size.height - f, size.height),
@@ -239,9 +241,9 @@ fun Portada(
                     .clickable(f, null, role = Role.Button) { Tacto.tic(); boton.third() }.padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
-                Icon(boton.second, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(boton.second, null, tint = Luz.SobreTinta, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                LText(boton.first, EstiloPildora, color = Color.White, maxLines = 1)
+                LText(boton.first, EstiloPildora, color = Luz.SobreTinta, maxLines = 1)
             }
         }
         val pie = with(densidad) { WindowInsets.navigationBars.getBottom(this).toDp() }
@@ -266,7 +268,6 @@ fun AperturaLuz(alTerminar: () -> Unit) {
     val encender = remember { Animatable(0f) }
     val subir = remember { Animatable(0f) }
     val irse = remember { Animatable(0f) }
-    DisposableEffect(Unit) { SobreLuz.apertura = true; onDispose { SobreLuz.apertura = false } }
     LaunchedEffect(Unit) {
         ArranqueRevelado.valor = 1f // Inicio ya está en su sitio debajo: no «emerge»
         coroutineScope {
@@ -281,7 +282,7 @@ fun AperturaLuz(alTerminar: () -> Unit) {
     Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - irse.value }.pointerInput(Unit) { detectTapGestures { } }) {
         drawRect(Luz.Media)
         val e = encender.value
-        with(luz) { pintar(Size(size.width, size.height + COLA.toPx()), zoom = 1f + 0.22f * (1f - e), alfa = e) }
+        with(luz) { pintar(size, zoom = 1f + 0.22f * (1f - e), alfa = e) }
         val s = subir.value
         val r0 = RADIO_SISTEMA.dp.toPx()
         val baja = esBaja(size.height.toDp())

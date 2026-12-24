@@ -300,10 +300,10 @@ fun FichaMangaScreen(
     // Estética de la ficha: el fondo y el acento toman el tono de la portada (si "Tema según la portada" está activo).
     var paleta by remember { mutableStateOf<TemaPortada?>(null) }
     val conTema = almacen.colorPortada
-    val acento = (if (conTema) paleta?.acento else null) ?: MaterialTheme.colorScheme.primary
+    val acento = (if (conTema) paleta?.acento?.let(::legibleSobreLuz) else null) ?: MaterialTheme.colorScheme.primary
     val fondoBase = LectorColors.Bg
     val fondoEstado = animateColorAsState(
-        (if (conTema && TemaActual.oscuro) paleta?.fondo else null) ?: fondoBase, tween(800), label = "fondoFicha",
+        (if (conTema && !TemaActual.conLuz) paleta?.fondo else null) ?: fondoBase, tween(800), label = "fondoFicha",
     )
 
     // Corazón "En biblioteca": añade (descargando la portada) o quita el manga.
@@ -507,7 +507,7 @@ fun FichaMangaScreen(
         Imagenes.cargar(u, cabecerasImg, 160, f.id)?.let { if (conTema) paleta = temaDe(it) }
     }
 
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(fondoEstado.value) }) {
+    Box(if (TemaActual.conLuz) Modifier.fillMaxSize().fondoPantalla() else Modifier.fillMaxSize().drawBehind { drawRect(fondoEstado.value) }) {
         // Deslizar hacia abajo: vuelve a pedir la ficha y los capítulos a la fuente (lo normal es usar lo guardado).
         val estadoTirar = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
@@ -1054,7 +1054,7 @@ fun FichaMangaScreen(
         val comicMigrar = enBiblioteca
         CapaEncima(if (migrando) comicMigrar else null) { comicMigrar ->
             BackHandler(migrando) { migrando = false }
-            Box(Modifier.fillMaxSize().background(LectorColors.Bg).pointerInput(Unit) { detectTapGestures { } }) {
+            Box(Modifier.fillMaxSize().fondoPantalla().pointerInput(Unit) { detectTapGestures { } }) {
                 MigrarScreen(
                     ext, almacen, comicMigrar, f, fi?.capitulos,
                     alHecho = { d -> migrando = false; alRecargar(); Avisos.mostrar("Migrado a ${d.nombre}"); onBack() },

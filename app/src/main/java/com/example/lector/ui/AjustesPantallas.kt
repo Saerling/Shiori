@@ -175,7 +175,8 @@ private fun nombreTema(m: ModoTema) = when (m) {
     ModoTema.SISTEMA -> "Sistema"
     ModoTema.OSCURO_PURO -> "Negro"
     ModoTema.OSCURO -> "Grafito"
-    ModoTema.CLARO -> "Claro"
+    ModoTema.CLARO -> "Día"
+    ModoTema.NOCHE -> "Noche"
 }
 
 /** Aspecto: tema, acento, portadas, biblioteca, gestos y animaciones. Cada elección se ve en su muestra. */
@@ -189,7 +190,8 @@ fun AparienciaScreen(almacen: Almacen, onBack: () -> Unit) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = MargenLateral), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ModoTema.entries.forEach { m ->
                 val (fondo, tarjeta, texto) = when (m) {
-                    ModoTema.CLARO -> Triple(Color(0xFFFBF8F1), Color(0xFFF2EDE2), Color(0xFF141311))
+                    ModoTema.CLARO -> Triple(Color(0xFFC9DAFD), Color(0xFFEDF3FF), Color(0xFF0B0B0C))
+                    ModoTema.NOCHE -> Triple(Color(0xFF15204A), Color(0xFF2B3763), Color(0xFFF5F7FF))
                     ModoTema.OSCURO -> Triple(Color(0xFF1E1E1E), Color(0xFF262626), Color(0xFFDCDDDE))
                     ModoTema.OSCURO_PURO -> Triple(Color.Black, Color(0xFF141414), Color.White)
                     ModoTema.SISTEMA -> Triple(Color(0xFF6B6B73), Color(0xFFB0B0B8), Color.White)
@@ -197,7 +199,7 @@ fun AparienciaScreen(almacen: Almacen, onBack: () -> Unit) {
                 TarjetaTema(nombreTema(m), acento, almacen.modoTema == m, fondo, tarjeta, texto) { almacen.modoTema = m }
             }
         }
-        LText("«Grafito» es el oscuro de Silencio, con líneas finas como Obsidian; «Negro» ahorra batería en pantallas OLED.", LectorType.Label, Modifier.padding(MargenLateral, 10.dp), color = LectorColors.Muted)
+        LText("«Día» y «Noche» llevan la luz de la portada en toda la app. «Negro» y «Grafito» van sin ella; «Negro» ahorra batería en pantallas OLED.", LectorType.Label, Modifier.padding(MargenLateral, 10.dp), color = LectorColors.Muted)
         TituloSeccion("Acento")
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = MargenLateral, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             opciones.forEach { (nombre, color) ->
