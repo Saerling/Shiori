@@ -925,3 +925,4 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - Portada con luz y signo, icono y pantalla de inicio nuevos, Inicio a sangre, paneles que crecen donde tocas, tema claro crema, acento «Luz» por defecto (solo si no se había elegido otro) y Ajustes con una tarjeta por fila.
 - Explorar, Novedades, Historial, Más y los deslizamientos no se tocan. Las aperturas anteriores siguen en Aspecto → Al abrir.
 - Commit con «[capturas]»: solo pinta las pantallas (workflow «Capturas de diseño»), no corre el emulador.
+- Comprobado en el emulador antes de publicar: 84 pantallas sin cierres, 0 fotogramas en reposo, arranque en frío 4,7 s con la biblioteca vacía (la 0.84 dio 5,7 s) y 2,4 s con la real recién actualizada (2,2 s). «desplazar inicio» gasta la misma CPU que Biblioteca, pero sus peores fotogramas son más largos (p99 2,35 s en el emulador, sin GPU): mirarlo en el celular. Sin probar en el celular.
