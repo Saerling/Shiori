@@ -59,7 +59,7 @@ echo "restaurar copia enorme: $(adb logcat -d | grep -o 'restaurar ms=[0-9]*' | 
 echo "memoria tras restaurar: $(memoria)" >> $OUT
 sleep 5
 echo "arranque en frío (600 mangas): $(arranque) ms" >> $OUT
-reposo inicio-lleno
+reposo inicio-lleno; desplazar inicio
 pantalla Library; sleep 6; reposo biblioteca-llena
 desplazar biblioteca
 pantalla Updates; sleep 3; reposo novedades; desplazar novedades

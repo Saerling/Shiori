@@ -108,7 +108,9 @@ tocar "Inicio"; tocar "Añadir cómic" && { sleep 5; cap selector
 for k in 1 2 3; do atras; done; abrir 6
 tocar "Biblioteca"; sleep 3; cap biblioteca-llena
 bajar; cap biblioteca-barra-recogida; arriba; cap biblioteca-barra-abierta
-tocar "Inicio"; sleep 3; cap inicio-lleno
+tocar "Filtrar y ordenar" && { cap biblioteca-panel; atras; }
+tocar "Inicio"; sleep 3; cap inicio-portada
+tocar "Inicio"; sleep 2; cap inicio-contenido; bajar; cap inicio-contenido-2
 tocar "Historial"; sleep 3; cap historial-lleno
 tocar "Novedades"; sleep 3; cap novedades
 

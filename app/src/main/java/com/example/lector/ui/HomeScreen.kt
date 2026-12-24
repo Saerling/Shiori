@@ -367,7 +367,9 @@ private fun LuzDebajo(estado: androidx.compose.foundation.lazy.LazyListState, al
     val margen = with(LocalDensity.current) { 40.dp.toPx() }
     val arriba by remember(estado, altoPx) { derivedStateOf { estado.firstVisibleItemIndex == 0 && estado.firstVisibleItemScrollOffset < altoPx * 0.86f } }
     val abajo by remember(estado, altoPx) { derivedStateOf { estado.firstVisibleItemIndex == 0 && estado.firstVisibleItemScrollOffset < margen } }
-    SideEffect { SobreLuz.arriba = arriba; SobreLuz.abajo = abajo }
+    // Se leen aquí, no dentro del efecto: es lo que hace que esto se repita al cruzar.
+    val a = arriba; val b = abajo
+    SideEffect { SobreLuz.arriba = a; SobreLuz.abajo = b }
     DisposableEffect(Unit) { onDispose { SobreLuz.arriba = false; SobreLuz.abajo = false } }
 }
 
