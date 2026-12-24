@@ -187,7 +187,8 @@ fun AparienciaScreen(almacen: Almacen, onBack: () -> Unit) {
     val acento = androidx.compose.material3.MaterialTheme.colorScheme.primary
     PaginaAjustes("Aspecto", onBack) {
         TituloSeccion("Tema")
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = MargenLateral), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Los cinco a la vista, sin deslizar: así Negro y Grafito no quedan escondidos a la derecha.
+        Row(Modifier.fillMaxWidth().padding(horizontal = MargenLateral), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ModoTema.entries.forEach { m ->
                 val (fondo, tarjeta, texto) = when (m) {
                     ModoTema.CLARO -> Triple(Color(0xFFC9DAFD), Color(0xFFEDF3FF), Color(0xFF0B0B0C))
@@ -196,7 +197,7 @@ fun AparienciaScreen(almacen: Almacen, onBack: () -> Unit) {
                     ModoTema.OSCURO_PURO -> Triple(Color.Black, Color(0xFF141414), Color.White)
                     ModoTema.SISTEMA -> Triple(Color(0xFF6B6B73), Color(0xFFB0B0B8), Color.White)
                 }
-                TarjetaTema(nombreTema(m), acento, almacen.modoTema == m, fondo, tarjeta, texto) { almacen.modoTema = m }
+                TarjetaTema(nombreTema(m), acento, almacen.modoTema == m, fondo, tarjeta, texto, Modifier.weight(1f, fill = false)) { almacen.modoTema = m }
             }
         }
         LText("«Día» y «Noche» llevan la luz de la portada en toda la app. «Negro» y «Grafito» van sin ella; «Negro» ahorra batería en pantallas OLED.", LectorType.Label, Modifier.padding(MargenLateral, 10.dp), color = LectorColors.Muted)
@@ -283,24 +284,24 @@ private fun FilaGesto(titulo: String, actual: AccionGesto, alElegir: (AccionGest
 /** Mini maqueta del tema: fondo, una tarjeta con línea fina y el acento. */
 @Composable
 private fun TarjetaTema(
-    nombre: String, color: Color, seleccionada: Boolean, fondo: Color, tarjeta: Color, texto: Color, onClick: () -> Unit,
+    nombre: String, color: Color, seleccionada: Boolean, fondo: Color, tarjeta: Color, texto: Color, modifier: Modifier = Modifier, onClick: () -> Unit,
 ) {
     val forma = SuaveShape(16.dp)
-    Column(Modifier.width(92.dp).pressable(onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.widthIn(max = 92.dp).fillMaxWidth().pressable(onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.fillMaxWidth().height(132.dp).clip(forma).background(fondo)
+            Modifier.fillMaxWidth().aspectRatio(0.62f).clip(forma).background(fondo)
                 .border(if (seleccionada) 2.5.dp else 0.6.dp, if (seleccionada) LectorColors.Text else LectorColors.Linea, forma),
         ) {
-            Column(Modifier.padding(10.dp)) {
-                Box(Modifier.size(38.dp, 8.dp).clip(CircleShape).background(texto))
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    repeat(2) { Box(Modifier.size(30.dp, 44.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(5.dp)).background(tarjeta)) }
+            Column(Modifier.padding(8.dp)) {
+                Box(Modifier.fillMaxWidth(0.6f).height(6.dp).clip(CircleShape).background(texto))
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    repeat(2) { Box(Modifier.weight(1f).aspectRatio(0.68f).clip(androidx.compose.foundation.shape.RoundedCornerShape(5.dp)).background(tarjeta)) }
                 }
-                Spacer(Modifier.height(10.dp))
-                Box(Modifier.size(48.dp, 6.dp).clip(CircleShape).background(texto.copy(alpha = 0.4f)))
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth(0.7f).height(5.dp).clip(CircleShape).background(texto.copy(alpha = 0.4f)))
             }
-            Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(16.dp).clip(CircleShape).background(color))
+            Box(Modifier.align(Alignment.BottomEnd).padding(7.dp).size(12.dp).clip(CircleShape).background(color))
         }
         Spacer(Modifier.height(8.dp))
         LText(nombre, EstiloMono, color = if (seleccionada) LectorColors.Text else LectorColors.Muted, maxLines = 1)
