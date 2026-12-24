@@ -143,7 +143,7 @@ private fun RowScope.PestanaBarra(t: LectorTab, activa: Boolean, abierta: Float,
     // Recogida: las demás pestañas se quedan sin ancho y se apagan; la activa ocupa la cápsula.
     val peso = if (activa) pesoBase else (pesoBase * abierta).coerceAtLeast(0.0001f)
     val luz by animateFloatAsState(if (activa) 1f else 0f, spring(stiffness = 700f), label = "luzPestana")
-    val fuerza by animateFloatAsState(if (activa) 1f else 0.55f + 0.1f * sobreLuz, spring(stiffness = 700f), label = "tintaPestana")
+    val fuerza by animateFloatAsState(if (activa) 1f else if (Muestra.forma > 0) 0.72f else 0.55f + 0.1f * sobreLuz, spring(stiffness = 700f), label = "tintaPestana")
     val tinta = tintaCromo(sobreLuz).copy(alpha = fuerza)
     val fuente = remember { MutableInteractionSource() }
     val pulsada by fuente.collectIsPressedAsState()
@@ -204,7 +204,7 @@ fun MiniSilencio(
 ) {
     val luz = rememberSobreLuz()
     val tinta = tintaCromo(luz)
-    val gris = androidx.compose.ui.graphics.lerp(LectorColors.Muted, Luz.Tinta.copy(alpha = 0.72f), luz)
+    val gris = androidx.compose.ui.graphics.lerp(LectorColors.Muted, Luz.Tinta.copy(alpha = if (Muestra.forma > 0) 0.92f else 0.72f), luz)
     val sobreTinta = androidx.compose.ui.graphics.lerp(LectorColors.Bg, if (Muestra.forma > 0 && TemaActual.oscuro) Color(0xFF141C36) else Color.White, luz)
     Box(modifier.fillMaxWidth().height(60.dp).vidrioFlotante(CircleShape, sobreLuz = luz).clickable(onClickLabel = "Seguir leyendo", onClick = onClick)) {
         Row(Modifier.fillMaxSize().padding(start = 9.dp, end = 9.dp), verticalAlignment = Alignment.CenterVertically) {

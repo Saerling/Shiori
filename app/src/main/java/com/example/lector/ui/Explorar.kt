@@ -417,7 +417,7 @@ private fun FilaFuente(f: FuenteUI, fijada: Boolean, ext: ExtManager, onFuente: 
 @Composable
 private fun BotonEstrella(fijada: Boolean, onClick: () -> Unit) {
     val acento = MaterialTheme.colorScheme.primary
-    val tinta by animateColorAsState(if (fijada) acento else Tonos.Secundario.copy(alpha = 0.55f), Muelles.efectos(), label = "estrellaTinta")
+    val tinta by animateColorAsState(if (fijada) acento else Tonos.Secundario.copy(alpha = (if (Muestra.forma > 0) 0.85f else 0.55f)), Muelles.efectos(), label = "estrellaTinta")
     val escala by animateFloatAsState(
         if (fijada) 1f else 0.86f, if (Mov.reducido) tween(100) else spring(0.86f, 600f), label = "estrellaEscala"
     )
