@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 8 a 11: lo que se ve mientras carga la app (en Android 12+ lo hace windowSplashScreen*). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/luz_media" />
+    <item android:width="288dp" android:height="288dp" android:gravity="center" android:drawable="@drawable/ic_launcher_foreground" />
+</layer-list>

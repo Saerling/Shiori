@@ -68,15 +68,16 @@ fun BarraSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit, modifier: 
     // (o al tocarla) vuelve a abrirse. La búsqueda sigue en su esfera.
     val compacta = BarraCompacta.activa
     val abierta by animateFloatAsState(if (compacta) 0f else 1f, spring(dampingRatio = 0.82f, stiffness = 420f), label = "barraAbierta")
+    val luz = rememberSobreLuz()
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         val forma = CircleShape
         Box(Modifier.weight(1f).height(62.dp)) {
-            Box(Modifier.fillMaxHeight().anchoFraccion(62.dp) { abierta }.vidrioFlotante(forma).destelloToque()) {
+            Box(Modifier.fillMaxHeight().anchoFraccion(62.dp) { abierta }.vidrioFlotante(forma, sobreLuz = luz).destelloToque()) {
                 // La pestaña elegida se ensancha y enseña su nombre AL LADO del icono, dentro de su cápsula de luz
                 // (antes: cinco nombres de 9 sp debajo de los iconos, apretados). El ancho fluye con un muelle.
                 Row(Modifier.fillMaxSize().padding(5.dp), verticalAlignment = Alignment.CenterVertically) {
                     pestanas.forEach { t ->
-                        PestanaBarra(t, t == selected, abierta, compacta) {
+                        PestanaBarra(t, t == selected, abierta, compacta, luz) {
                             if (compacta) { Tacto.tic(); BarraCompacta.activa = false } else onSelect(t)
                         }
                     }
@@ -88,15 +89,24 @@ fun BarraSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit, modifier: 
         val activa = selected == LectorTab.Search
         val fuente = remember { MutableInteractionSource() }
         Box(
-            Modifier.size(62.dp).respuestaFlexible(fuente, 0.88f).vidrioFlotante(CircleShape).destelloToque()
+            Modifier.size(62.dp).respuestaFlexible(fuente, 0.88f).vidrioFlotante(CircleShape, sobreLuz = luz).destelloToque()
                 .selectable(selected = activa, interactionSource = fuente, indication = null, role = Role.Tab) { Tacto.tic(); onSelect(LectorTab.Search) },
             contentAlignment = Alignment.Center,
         ) {
             if (activa) Box(Modifier.matchParentSize().padding(5.dp).clip(CircleShape).background(LectorColors.Text.copy(alpha = 0.12f)))
-            Icon(Icons.Rounded.Search, "Explorar", tint = if (activa) LectorColors.Text else LectorColors.Text.copy(alpha = 0.75f), modifier = Modifier.size(25.dp))
+            Icon(Icons.Rounded.Search, "Explorar", tint = tintaCromo(luz).copy(alpha = if (activa) 1f else 0.75f), modifier = Modifier.size(25.dp))
         }
     }
 }
+
+/** Lo que flota cuando tiene la luz de la portada debajo: 0 = vidrio de siempre, 1 = tinta sobre luz. */
+@Composable
+private fun rememberSobreLuz(): Float {
+    val v by animateFloatAsState(if (SobreLuz.cromo) 1f else 0f, tween(220), label = "sobreLuz")
+    return v
+}
+
+private fun tintaCromo(luz: Float): Color = androidx.compose.ui.graphics.lerp(LectorColors.Text, Luz.Tinta, luz)
 
 /** Ancho del riel de tablet. */
 val AnchoRiel = 96.dp
@@ -127,13 +137,14 @@ fun RielSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit) {
 }
 
 @Composable
-private fun RowScope.PestanaBarra(t: LectorTab, activa: Boolean, abierta: Float, compacta: Boolean, onClick: () -> Unit) {
+private fun RowScope.PestanaBarra(t: LectorTab, activa: Boolean, abierta: Float, compacta: Boolean, sobreLuz: Float, onClick: () -> Unit) {
     val muelle = spring<Float>(dampingRatio = 0.9f, stiffness = 500f)
     val pesoBase by animateFloatAsState(if (activa) 2.3f else 1f, muelle, label = "pesoPestana")
     // Recogida: las demás pestañas se quedan sin ancho y se apagan; la activa ocupa la cápsula.
     val peso = if (activa) pesoBase else (pesoBase * abierta).coerceAtLeast(0.0001f)
     val luz by animateFloatAsState(if (activa) 1f else 0f, spring(stiffness = 700f), label = "luzPestana")
-    val tinta by animateColorAsState(if (activa) LectorColors.Text else LectorColors.Text.copy(alpha = 0.55f), spring(stiffness = 700f), label = "tintaPestana")
+    val fuerza by animateFloatAsState(if (activa) 1f else 0.55f + 0.1f * sobreLuz, spring(stiffness = 700f), label = "tintaPestana")
+    val tinta = tintaCromo(sobreLuz).copy(alpha = fuerza)
     val fuente = remember { MutableInteractionSource() }
     val pulsada by fuente.collectIsPressedAsState()
     val escala by animateFloatAsState(if (pulsada) 0.92f else 1f, spring(dampingRatio = 0.9f, stiffness = 900f), label = "pulsaPestana")
@@ -142,7 +153,7 @@ private fun RowScope.PestanaBarra(t: LectorTab, activa: Boolean, abierta: Float,
         Modifier.weight(peso).fillMaxHeight()
             .graphicsLayer { scaleX = escala; scaleY = escala; if (!activa) alpha = abierta }
             .clip(CircleShape)
-            .drawBehind { if (luz > 0f) drawRoundRect((if (TemaActual.oscuro) Color.White else Color.Black).copy(alpha = 0.11f * luz), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)) }
+            .drawBehind { if (luz > 0f) drawRoundRect(androidx.compose.ui.graphics.lerp(if (TemaActual.oscuro) Color.White else Color.Black, Luz.Tinta, sobreLuz).copy(alpha = 0.11f * luz), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)) }
             .selectable(selected = activa, interactionSource = fuente, indication = null, role = Role.Tab, onClick = { Tacto.tic(); onClick() })
             .then(if (compacta && activa) Modifier.semantics { stateDescription = "Barra recogida: toca para ver las pestañas" } else Modifier),
         contentAlignment = Alignment.Center,
@@ -191,21 +202,26 @@ fun MiniSilencio(
     progreso: Float? = null,
     portada: @Composable (Modifier) -> Unit,
 ) {
-    val forma = SuaveShape(30.dp)
-    Box(modifier.fillMaxWidth().height(60.dp).vidrioFlotante(CircleShape).clickable(onClickLabel = "Seguir leyendo", onClick = onClick)) {
+    val luz = rememberSobreLuz()
+    val tinta = tintaCromo(luz)
+    val gris = androidx.compose.ui.graphics.lerp(LectorColors.Muted, Luz.Tinta.copy(alpha = 0.72f), luz)
+    val sobreTinta = androidx.compose.ui.graphics.lerp(LectorColors.Bg, Color.White, luz)
+    Box(modifier.fillMaxWidth().height(60.dp).vidrioFlotante(CircleShape, sobreLuz = luz).clickable(onClickLabel = "Seguir leyendo", onClick = onClick)) {
         Row(Modifier.fillMaxSize().padding(start = 9.dp, end = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             portada(Modifier.size(42.dp).clip(SuaveShape(10.dp)))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                LText(titulo, LectorType.Body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
-                LText(subtitulo, LectorType.Label, color = LectorColors.Muted, maxLines = 1)
+                LText(titulo, LectorType.Body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = tinta, maxLines = 1)
+                LText(subtitulo, LectorType.Label, color = gris, maxLines = 1)
             }
-            Box(Modifier.size(42.dp).esfera(CircleShape, LectorColors.Text).clickable(onClickLabel = "Seguir leyendo", onClick = onClick), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.PlayArrow, "Seguir leyendo", tint = LectorColors.Bg, modifier = Modifier.size(24.dp))
+            Box(Modifier.size(42.dp).esfera(CircleShape, tinta).clickable(onClickLabel = "Seguir leyendo", onClick = onClick), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.PlayArrow, "Seguir leyendo", tint = sobreTinta, modifier = Modifier.size(24.dp))
             }
         }
         if (progreso != null) {
-            BarraLuminosa(progreso, Modifier.align(Alignment.BottomCenter).padding(horizontal = 30.dp), alto = 2.dp)
+            BarraLuminosa(progreso, Modifier.align(Alignment.BottomCenter).padding(horizontal = 30.dp), alto = 2.dp,
+                color = androidx.compose.ui.graphics.lerp(androidx.compose.material3.MaterialTheme.colorScheme.primary, Luz.Tinta, luz),
+                pista = androidx.compose.ui.graphics.lerp(LectorColors.PillFill, Luz.Tinta.copy(alpha = 0.16f), luz))
         }
     }
 }
@@ -254,21 +270,8 @@ fun PaginaSilencio(
 
 private fun Modifier.graphicsLayerAlpha(a: Float) = this.then(Modifier.graphicsLayer { alpha = a })
 
-/** Dentro de un [GrupoFilas] las filas no pintan su propia tarjeta: las une el grupo. */
-val LocalEnGrupo = androidx.compose.runtime.staticCompositionLocalOf { false }
-
-/** Grupo de filas de ajustes: una sola tarjeta de esquinas continuas con líneas finas entre filas (como ColorOS e iOS). */
-@Composable
-fun GrupoFilas(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val forma = SuaveShape(22.dp)
-    Column(modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().clip(forma).background(LectorColors.Card).bordeSuave(forma)) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalEnGrupo provides true) { content() }
-    }
-}
-
 /**
- * Fila de ajustes: icono en una esfera pequeña, título, detalle y chevron. Sola, es una cápsula propia de esquinas
- * continuas; dentro de [GrupoFilas], una fila más del grupo separada por una línea fina.
+ * Fila de ajustes: icono en una esfera pequeña, título, detalle y chevron. Una tarjeta por fila, de esquinas continuas.
  */
 @Composable
 fun FilaSilencio(
@@ -276,14 +279,12 @@ fun FilaSilencio(
     onClick: (() -> Unit)?, final: (@Composable () -> Unit)? = null,
     interruptor: Boolean? = null,
 ) {
-    val enGrupo = LocalEnGrupo.current
     val forma = SuaveShape(20.dp)
     val fuente = remember { MutableInteractionSource() }
-    Column(if (enGrupo) Modifier else Modifier.padding(horizontal = 12.dp, vertical = 3.dp)) {
+    Box(Modifier.padding(horizontal = 12.dp, vertical = 3.dp)) {
         Row(
             Modifier.fillMaxWidth()
-                .then(if (enGrupo) Modifier else Modifier.clip(forma).background(LectorColors.Card).bordeSuave(forma))
-                .respuestaFlexible(fuente, if (enGrupo) 1f else 0.97f)
+                .clip(forma).background(LectorColors.Card).bordeSuave(forma).respuestaFlexible(fuente, 0.97f)
                 .then(
                     if (interruptor != null && onClick != null) Modifier.toggleable(value = interruptor, interactionSource = fuente, indication = null, role = Role.Switch) { onClick() }
                     else if (onClick != null) Modifier.clickable(fuente, null, onClick = onClick) else Modifier
@@ -304,7 +305,6 @@ fun FilaSilencio(
             if (final != null) { Spacer(Modifier.width(12.dp)); final() }
             else if (onClick != null) { Spacer(Modifier.width(8.dp)); LText("›", LectorType.Body.copy(fontSize = 20.sp), color = LectorColors.Muted) }
         }
-        if (enGrupo) Regla(inicio = if (icon != null) 59.dp else 14.dp)
     }
 }
 

@@ -27,32 +27,32 @@ object TemaActual {
 
 /**
  * Colores de Silencio. Oscuro = grafito (como Obsidian): fondo #1E1E1E, superficies #262626 y líneas #363636.
- * Negro puro = lo mismo sobre negro. Claro = blanco con grises fríos. Son propiedades calculadas: siguen al tema.
+ * Negro puro = lo mismo sobre negro. Claro = crema, como el papel de día. Son propiedades calculadas: siguen al tema.
  */
 object LectorColors {
     private val o get() = TemaActual.oscuro
     private val p get() = TemaActual.puro
     private fun c(claro: Long, grafito: Long, negro: Long) = Color(if (!o) claro else if (p) negro else grafito)
 
-    val Bg: Color get() = c(0xFFFFFFFF, 0xFF1E1E1E, 0xFF000000)
+    val Bg: Color get() = c(0xFFFBF8F1, 0xFF1E1E1E, 0xFF000000)
     /** Campos, filas agrupadas y tarjetas. */
-    val Card: Color get() = c(0xFFF4F4F5, 0xFF262626, 0xFF141414)
+    val Card: Color get() = c(0xFFF2EDE2, 0xFF262626, 0xFF141414)
     /** Un escalón más (campo con foco, botones neutros). */
-    val CardHigh: Color get() = c(0xFFE8E8EA, 0xFF303030, 0xFF222222)
+    val CardHigh: Color get() = c(0xFFE7E1D3, 0xFF303030, 0xFF222222)
     /** Fondo de hojas inferiores y menús. */
-    val Hoja: Color get() = c(0xFFFFFFFF, 0xFF262626, 0xFF141414)
-    val HojaFila: Color get() = c(0xFFF4F4F5, 0xFF303030, 0xFF1E1E1E)
+    val Hoja: Color get() = c(0xFFFBF8F1, 0xFF262626, 0xFF141414)
+    val HojaFila: Color get() = c(0xFFF2EDE2, 0xFF303030, 0xFF1E1E1E)
     /** Tinte de lo que flota (barra, mini lector). */
-    val Cristal: Color get() = c(0xFFF7F7F8, 0xFF262626, 0xFF161616)
+    val Cristal: Color get() = c(0xFFF8F4EB, 0xFF262626, 0xFF161616)
     val Glass: Color get() = Cristal.copy(alpha = 0.92f)
     val GlassBorder: Color get() = Linea
     val GlassBorderBrush: Brush get() = Brush.verticalGradient(listOf(Linea, Linea))
-    val Text: Color get() = c(0xFF111113, 0xFFDCDDDE, 0xFFF2F2F2)
-    val Muted: Color get() = c(0xFF6E6E73, 0xFF999999, 0xFF8E8E93)
-    val Pista: Color get() = c(0xFF9A9AA0, 0xFF6E6E6E, 0xFF636366)
+    val Text: Color get() = c(0xFF141311, 0xFFDCDDDE, 0xFFF2F2F2)
+    val Muted: Color get() = c(0xFF6B665C, 0xFF999999, 0xFF8E8E93)
+    val Pista: Color get() = c(0xFF928B7E, 0xFF6E6E6E, 0xFF636366)
     val PillFill: Color get() = CardHigh
     /** Línea finísima (estilo Obsidian). */
-    val Linea: Color get() = c(0xFFE3E3E6, 0xFF363636, 0xFF262626)
+    val Linea: Color get() = c(0xFFE2DBCC, 0xFF363636, 0xFF262626)
     val Resalte: Color get() = Text.copy(alpha = 0.08f)
     val Iluminada: Color get() = Text.copy(alpha = 0.10f)
     val SobreImagen: Color get() = if (!o) Color(0x99FFFFFF) else Color(0x80000000)

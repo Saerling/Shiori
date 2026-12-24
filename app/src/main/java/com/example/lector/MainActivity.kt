@@ -23,6 +23,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -138,6 +139,8 @@ class MainActivity : ComponentActivity() {
             NuevaVersion.alArrancar(applicationContext)
         }
         procesarEnlace(intent)
+        // El color de la luz solo hace falta mientras arranca; detrás de la app, negro (no asoma al girar o con el teclado).
+        window.setBackgroundDrawableResource(android.R.color.black)
         // Como : un Recomposer propio con nuestra escala de duración, así «Animación» (encendida / velocidad)
         // de Personalización afecta a TODAS las animaciones de Compose de la app.
         com.example.lector.ui.MovimientoApp.iniciar(applicationContext)
@@ -282,7 +285,10 @@ fun App(
     val puro = almacen.modoTema != ModoTema.OSCURO
     // Los colores de la app (LectorColors) se leen de aquí.
     SideEffect { TemaActual.oscuro = oscuro; TemaActual.puro = puro }
-    LaunchedEffect(oscuro) { alCambiarTema(oscuro) }
+    // Sobre la luz de la portada, los iconos del sistema van en tinta oscura también de noche.
+    val iconosClaros = oscuro && (bloqueada || !com.example.lector.ui.SobreLuz.barraEstado)
+    LaunchedEffect(iconosClaros) { alCambiarTema(iconosClaros) }
+    LaunchedEffect(arranque) { com.example.lector.ui.ArranqueRevelado.lista = !arranque }
     LectorTheme(acento = colorDePaleta(almacen.paleta, oscuro), oscuro = oscuro, puro = puro) {
       // Sin ripple de Material en toda la app: cada componente da su propia
       // respuesta al toque (pressable, resaltable, pressBounce).
@@ -295,7 +301,10 @@ fun App(
             // Mientras hay una hoja inferior abierta, la app se aleja (0,92) y redondea las esquinas (28 dp), como el
             // PopupSheetHost : se lee la presencia de la hoja al dibujar, así sigue al arrastre fotograma a fotograma.
             Box(
-                Modifier.fillMaxSize().graphicsLayer {
+                Modifier.fillMaxSize().then(
+                    // Con un panel encima, TalkBack se queda en el panel.
+                    if (com.example.lector.ui.hayPanel) Modifier.clearAndSetSemantics { } else Modifier,
+                ).graphicsLayer {
                     // Al arrancar, la app emerge del agujero: de 1,08 a 1 mientras se revela.
                     if (arranque) {
                         val e = 1.08f - 0.08f * com.example.lector.ui.ArranqueRevelado.valor
@@ -303,6 +312,7 @@ fun App(
                     }
                 },
             ) { Contenido(almacen, destino, alConsumirDestino) }
+            com.example.lector.ui.PanelesHost()
             if (arranque) ArranqueOverlay { arranque = false }
             if (!bloqueada) com.example.lector.ui.DialogoActualizacion()
             if (bloqueada) PantallaBloqueo(alDesbloquear)
@@ -328,11 +338,8 @@ private fun PantallaBloqueo(alDesbloquear: () -> Unit) {
         Alignment.Center,
     ) {
         androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            androidx.compose.material3.Icon(
-                androidx.compose.material.icons.Icons.Rounded.Lock, null,
-                tint = com.example.lector.ui.LectorColors.Text, modifier = Modifier.size(48.dp),
-            )
-            Spacer(Modifier.size(16.dp))
+            com.example.lector.ui.IconoShiori(84.dp)
+            Spacer(Modifier.size(24.dp))
             com.example.lector.ui.PillButton("Desbloquear", androidx.compose.material.icons.Icons.Rounded.Lock, alDesbloquear)
         }
     }

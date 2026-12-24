@@ -31,9 +31,9 @@ fun DialogoActualizacion() {
             else "Tienes la $actual."
         }
     }
-    HojaLector(cerrar) {
+    HojaLector(cerrar, centrado = true) {
         Column(Modifier.padding(horizontal = MargenLateral).padding(bottom = 16.dp)) {
-            LText("VERSIÓN NUEVA", EstiloDatos, color = LectorColors.Muted)
+            LText("Versión nueva", EstiloDatos, color = LectorColors.Muted)
             LText("Shiori ${v.nombre}", LectorType.Display)
             Spacer(Modifier.height(4.dp))
             LText(

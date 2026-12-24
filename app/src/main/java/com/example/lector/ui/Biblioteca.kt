@@ -314,7 +314,7 @@ fun BibliotecaScreen(
                     }
                     Spacer(Modifier.width(8.dp))
                     Box {
-                        BotonCabecera(Icons.Rounded.List, "Filtrar y ordenar", filtrosActivos > 0) { hoja = true }
+                        BotonCabecera(com.example.lector.ui.actualizaciones.IconoFiltrar, "Filtrar y ordenar", filtrosActivos > 0) { hoja = true }
                         if (filtrosActivos > 0) Box(
                             Modifier.align(Alignment.TopEnd).size(18.dp).clip(CircleShape).background(acentoCab),
                             Alignment.Center,

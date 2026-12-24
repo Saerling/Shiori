@@ -1,11 +1,8 @@
 package com.example.lector.ui
 
-import androidx.compose.foundation.border
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -13,11 +10,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -27,14 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.example.lector.Almacen
 import com.example.lector.Comic
@@ -48,6 +36,7 @@ import com.example.lector.ui.home.OpcionInicio
 import com.example.lector.ui.home.rememberAccionesInicio
 import com.example.lector.ui.home.rememberOcultosInicio
 import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -56,10 +45,8 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material3.DropdownMenuItem
 
 /*
- * Inicio con el diseño :
- * el héroe a sangre que pasa solo (ui/mochy/home/HeroCarousel.kt), secciones con título «ver todo» y filas de
- * portadas que aparecen en cascada, y la barra de arriba que cambia el logo por «Inicio» al desplazar.
- * Recomendaciones / escuchado hace poco / en bucle  -> seguir leyendo / recientes / en curso / sin leer.
+ * Inicio: la portada (luz, signo y un dato) y, justo debajo, lo último que lees a sangre y las filas de siempre:
+ * seguir leyendo / leídos recientemente / en curso / sin leer.
  */
 
 /** a Home row that fades and slides up the first time it scrolls into view */
@@ -88,6 +75,8 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     ext: com.example.lector.ext.ExtManager? = null,
     onEliminar: ((Comic) -> Unit)? = null,
+    onNovedades: () -> Unit = {},
+    onSeguir: () -> Unit = {},
 ) {
     if (comics.isEmpty()) {
         InicioVacio(onAdd, modifier)
@@ -131,6 +120,15 @@ fun HomeScreen(
     var verSinLeer by rememberSaveable { mutableStateOf(false) }
 
     val lazylistState = rememberLazyListState()
+    // ---- La portada: luz, signo y un dato. Debajo empieza Inicio ----
+    val vistaAntes = remember { Aspecto.portadaVistaAntes() }
+    val reposo = remember(todos, almacen.historialLinea, almacen.ultimoAbierto) { datoEnReposo(todos, almacen) }
+    val novedad = remember(todos, almacen.actualizaciones, almacen.version) { datoNovedad(todos, almacen, ext, vistaAntes) }
+    val dato = novedad ?: reposo
+    val bajado: () -> Float = remember(lazylistState) { { if (lazylistState.firstVisibleItemIndex == 0) lazylistState.firstVisibleItemScrollOffset.toFloat() else Float.MAX_VALUE } }
+    val ambitoPortada = rememberCoroutineScope()
+    val densidadPortada = LocalDensity.current
+    fun irA(contenido: Boolean) { ambitoPortada.launch { lazylistState.animateScrollToItem(if (contenido) 1 else 0); BarraCompacta.activa = false } }
     val revealSeen = rememberVistos()
     // ---- Selección múltiple (Komikku): mantener pulsado selecciona; «⋮» abre el resto de acciones ----
     var seleccion by remember { mutableStateOf(emptySet<String>()) }
@@ -144,6 +142,11 @@ fun HomeScreen(
     LaunchedEffect(comics) { seleccion = seleccion.filterTo(HashSet()) { id -> comics.any { it.id == id } } }
     LaunchedEffect(enSeleccion) { if (!enSeleccion) hojaMas = false }
     BackHandler(enabled = enSeleccion) { seleccion = emptySet() }
+    // Tocar «Inicio» estando aquí: va de la portada al contenido y vuelve.
+    val alternarAntes = remember { intArrayOf(SobreLuz.alternar) }
+    LaunchedEffect(SobreLuz.alternar) {
+        if (SobreLuz.alternar != alternarAntes[0]) { alternarAntes[0] = SobreLuz.alternar; irA(lazylistState.firstVisibleItemIndex == 0) }
+    }
     // El mini lector (LectorApp) cede su hueco a la barra de acciones mientras se selecciona.
     SideEffect { com.example.lector.ui.home.SeleccionInicio.activa = enSeleccion }
     DisposableEffect(Unit) { onDispose { com.example.lector.ui.home.SeleccionInicio.activa = false } }
@@ -156,22 +159,48 @@ fun HomeScreen(
     }
     val leerOSel: (Comic) -> Unit = { c -> if (enSeleccion) alternar(c) else onRead(c) }
 
-    Box(modifier.fillMaxSize().background(LectorColors.Bg)) {
-        LazyColumn(state = lazylistState, contentPadding = PaddingValues(bottom = 190.dp)) {
-            item(key = "cabecera", contentType = "cabecera") {
-                val hoy = remember { java.text.SimpleDateFormat("EEEE d MMM", java.util.Locale("es")).format(java.util.Date()).replaceFirstChar { it.titlecase() } }
-                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = MargenLateral, end = 16.dp, top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        LText(hoy, EstiloDatos, color = LectorColors.Muted)
-                        TituloLetras("Inicio", LectorType.Display)
-                    }
-                    BotonCabecera(Icons.Rounded.Add, "Añadir") { onAdd() }
+    BoxWithConstraints(modifier.fillMaxSize().background(LectorColors.Bg)) {
+        val alto = maxHeight
+        val altoPx = with(densidadPortada) { alto.toPx() }
+        // En pantallas anchas una portada de 2:3 a sangre se recorta demasiado: ahí van todas en tarjetas.
+        val aSangre = maxWidth < 600.dp
+        val enTarjetas = if (aSangre) heroe.drop(1) else heroe
+        LuzDebajo(lazylistState, altoPx)
+        // La portada no se queda a medias: al soltar, vuelve o deja paso al contenido.
+        LaunchedEffect(lazylistState, altoPx) {
+            snapshotFlow { lazylistState.isScrollInProgress }.collect { moviendo ->
+                if (!moviendo && lazylistState.firstVisibleItemIndex == 0) {
+                    val y = lazylistState.firstVisibleItemScrollOffset
+                    if (y > 0) irA(y > altoPx * 0.2f)
                 }
             }
-            item(key = "seguir_t", contentType = "title") { TituloSilencio("Seguir leyendo", brillo = true) }
-            item(key = "seguir", contentType = "seguir") {
+        }
+        LazyColumn(state = lazylistState, contentPadding = PaddingValues(bottom = 190.dp)) {
+            item(key = "portada", contentType = "portada") {
+                Portada(dato, alto, bajado, onDato = { if (dato.aviso) onNovedades() else onSeguir() }, onBajar = { irA(true) })
+            }
+            item(key = "cabecera", contentType = "cabecera") {
+                val hoy = remember { java.text.SimpleDateFormat("EEEE d MMM", java.util.Locale("es")).format(java.util.Date()).replaceFirstChar { it.titlecase() } }
+                val cabecera = @Composable {
+                    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = MargenLateral, end = 16.dp, top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            LText(hoy, EstiloDatos, color = if (aSangre) LectorColors.Text.copy(alpha = 0.72f) else LectorColors.Muted)
+                            TituloLetras("Inicio", LectorType.Display)
+                        }
+                        BotonCabecera(Icons.Rounded.Add, "Añadir") { onAdd() }
+                    }
+                }
+                if (aSangre) heroe.first().let { h ->
+                    HeroeSangre(
+                        h, almacen, (alto * 0.62f).coerceIn(380.dp, 580.dp), h.comic.id in seleccion,
+                        onOpen = { toque(h.comic) }, onRead = { leerOSel(h.comic) }, onLong = { pulsacionLarga(h.comic) }, cabecera = cabecera,
+                    )
+                } else cabecera()
+            }
+            if (enTarjetas.isNotEmpty()) item(key = "seguir_t", contentType = "title") { TituloSilencio("Seguir leyendo", brillo = true) }
+            if (enTarjetas.isNotEmpty()) item(key = "seguir", contentType = "seguir") {
                 LazyRow(contentPadding = PaddingValues(horizontal = MargenLateral), horizontalArrangement = Arrangement.spacedBy(HuecoTarjetas)) {
-                    items(heroe, key = { "s_" + it.comic.id }) { h ->
+                    items(enTarjetas, key = { "s_" + it.comic.id }) { h ->
                         TarjetaSeguir(h.comic, almacen, h.reason, onOpen = { toque(h.comic) }, onRead = { leerOSel(h.comic) }, onLong = { pulsacionLarga(h.comic) })
                     }
                 }
@@ -332,40 +361,66 @@ private fun LazyListScope.seccionEnFilas(
     }
 }
 
-/** Estado vacío: el «QuietHero»  (nada aún) con el botón para añadir. */
+/** Le dice a la barra, al mini lector y a los iconos del sistema si tienen la luz debajo (solo cambia al cruzar). */
+@Composable
+private fun LuzDebajo(estado: androidx.compose.foundation.lazy.LazyListState, altoPx: Float) {
+    val margen = with(LocalDensity.current) { 40.dp.toPx() }
+    val arriba by remember(estado, altoPx) { derivedStateOf { estado.firstVisibleItemIndex == 0 && estado.firstVisibleItemScrollOffset < altoPx * 0.86f } }
+    val abajo by remember(estado, altoPx) { derivedStateOf { estado.firstVisibleItemIndex == 0 && estado.firstVisibleItemScrollOffset < margen } }
+    SideEffect { SobreLuz.arriba = arriba; SobreLuz.abajo = abajo }
+    DisposableEffect(Unit) { onDispose { SobreLuz.arriba = false; SobreLuz.abajo = false } }
+}
+
+/** Lo último que lees, a sangre: la portada de lado a lado, que sale del final de la luz y se funde con la lista. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun HeroeSangre(
+    h: Destacado, almacen: Almacen, alto: androidx.compose.ui.unit.Dp, elegido: Boolean,
+    onOpen: () -> Unit, onRead: () -> Unit, onLong: () -> Unit, cabecera: @Composable () -> Unit,
+) {
+    val fondo = LectorColors.Bg
+    Box(Modifier.fillMaxWidth().height(alto)) {
+        Box(Modifier.matchParentSize().origenTransicion().combinedClickable(onClickLabel = "Ver ficha", onLongClick = onLong, onClick = onOpen)) {
+            ComicCover(h.comic, almacen, Modifier.fillMaxSize(), androidx.compose.ui.graphics.RectangleShape)
+            Box(
+                Modifier.matchParentSize().drawWithCache {
+                    val arriba = Brush.verticalGradient(0f to fondo, 0.16f to fondo.copy(alpha = 0.62f), 0.36f to fondo.copy(alpha = 0f))
+                    val abajo = Brush.verticalGradient(0.42f to fondo.copy(alpha = 0f), 0.78f to fondo.copy(alpha = 0.82f), 1f to fondo)
+                    onDrawBehind { drawRect(arriba); drawRect(abajo) }
+                },
+            )
+        }
+        cabecera()
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = MargenLateral).padding(bottom = 10.dp)) {
+            LText(h.reason + " · " + h.comic.textoPagina(), EstiloDatos.copy(fontSize = 13.sp), color = LectorColors.Text.copy(alpha = 0.78f), maxLines = 1)
+            Spacer(Modifier.height(2.dp))
+            LText(h.comic.titulo, LectorType.Display.copy(fontSize = 27.sp, lineHeight = 31.sp), maxLines = 2)
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                BotonLeer(if (h.comic.leido > 0) "Continuar" else "Empezar", onRead)
+                val f = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                Box(
+                    Modifier.height(50.dp).respuestaFlexible(f, 0.95f).clip(CircleShape).background(LectorColors.Text.copy(alpha = 0.16f))
+                        .clickable(f, null) { Tacto.tic(); onOpen() }.padding(horizontal = 22.dp),
+                    contentAlignment = Alignment.Center,
+                ) { LText("Ver ficha", EstiloPildora, maxLines = 1) }
+            }
+        }
+        if (elegido) MarcaSeleccion(true, Modifier.align(Alignment.CenterEnd).padding(end = MargenLateral))
+    }
+}
+
+/** Sin nada aún: la portada entera, con el botón para añadir. */
 @Composable
 private fun InicioVacio(onAdd: () -> Unit, modifier: Modifier) {
-    val acento = MaterialTheme.colorScheme.primary
-    Box(
-        modifier.fillMaxSize().background(LectorColors.Bg)
-    ) {
-        Column(
-            Modifier.fillMaxSize().padding(32.dp),
-            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Row(Modifier.entrada(0), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-                listOf(96, 120, 104).forEachIndexed { i, h ->
-                    Box(Modifier.size(64.dp, h.dp).clip(RoundedCornerShape(8.dp)).background(if (i == 1) acento.copy(alpha = 0.35f) else LectorColors.Card).border(0.6.dp, LectorColors.Linea, RoundedCornerShape(8.dp)))
-                }
-            }
-            Spacer(Modifier.height(28.dp))
-            LText(
-                "Tu estantería espera",
-                LectorType.Display.copy( textAlign = androidx.compose.ui.text.style.TextAlign.Center),
-                Modifier.entrada(1),
-            )
-            Spacer(Modifier.height(8.dp))
-            LText(
-                "Añade un cómic o manga (.cbz, .zip, .pdf) y aparecerá aquí para seguir leyendo.",
-                LectorType.Body.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), Modifier.entrada(2),
-                color = LectorColors.Muted,
-            )
-            Spacer(Modifier.height(24.dp))
-            BotonExpresivo("Añadir cómic", Icons.Rounded.Add, onAdd, Modifier.entrada(3), EstiloBoton.RELLENO, alto = 54.dp)
-        }
-        LogoApp(
-            Modifier.align(Alignment.TopStart).statusBarsPadding()
-                .padding(start = LogoEsquinaInicio, top = LogoEsquinaArriba).size(LogoEsquina)
+    DisposableEffect(Unit) {
+        SobreLuz.arriba = true; SobreLuz.abajo = true
+        onDispose { SobreLuz.arriba = false; SobreLuz.abajo = false }
+    }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        Portada(
+            DatoPortada("Hola", "añade un cómic o busca uno en Explorar"), maxHeight, { 0f }, onDato = null, onBajar = null,
+            boton = Triple("Añadir cómic", Icons.Rounded.Add, onAdd),
         )
     }
 }

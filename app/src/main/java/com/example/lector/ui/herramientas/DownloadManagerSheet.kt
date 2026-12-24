@@ -161,7 +161,7 @@ fun DownloadManagerSheet(onCerrar: () -> Unit, onVerCola: () -> Unit) {
     // Con el aspecto de las hojas : cabecera en Inter, sin líneas (el hueco separa) y las acciones en píldoras.
     HojaLector(onCerrar) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {

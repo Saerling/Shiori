@@ -839,7 +839,7 @@ fun Visor(
     CapaEncima(webCap) { u -> WebViewScreen(u, titulo, acciones.cabecerasWeb) { webCap = null; CacheVisor.vaciar(); recarga++ } }
 
     if (hoja) {
-        HojaLector({ hoja = false }) {
+        HojaLector({ hoja = false }, abajo = true) {
             Column(Modifier.fillMaxWidth().heightIn(max = (conf.screenHeightDp * 0.75f).dp).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

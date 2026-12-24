@@ -49,12 +49,12 @@ private val Ambar = Color(0xFFF2C14E)
 private val Rojo = Color(0xFFEE5A52)
 
 
-/** Hoja con el informe de la última copia: lo que salió bien, avisos y errores. */
+/** Panel con el informe de la última copia: lo que salió bien, avisos y errores. */
 @Composable
 fun InformeCopia() {
     val informe = TareaCopia.informe ?: return
     if (!TareaCopia.verInforme) return
-    HojaLector({ TareaCopia.verInforme = false }) {
+    HojaLector({ TareaCopia.verInforme = false }, centrado = true) {
         Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 28.dp)) {
             LText(informe.titulo, LectorType.Hero)
             LText(

@@ -38,13 +38,13 @@ fun Modifier.bordeLuminoso(forma: Shape, fuerza: Float = 1f): Modifier = compose
 }
 
 /** Superficie flotante (barra, mini lector): tinte casi opaco según «Intensidad del vidrio», línea finísima y sombra suave. */
-fun Modifier.vidrioFlotante(forma: Shape, elevacion: Dp = 16.dp): Modifier = composed {
+fun Modifier.vidrioFlotante(forma: Shape, elevacion: Dp = 16.dp, sobreLuz: Float = 0f): Modifier = composed {
     // Más opaco que antes: lo que pasa por detrás ensuciaba la barra (comentario de un diseñador sobre otra app de manga).
     val a = 0.97f - 0.17f * Aspecto.vidrio
     val linea = if (TemaActual.oscuro) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.08f)
-    (if (elevacion > 0.dp) this.shadow(elevacion, forma, clip = false, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)) else this)
+    (if (elevacion > 0.dp && sobreLuz < 0.5f) this.shadow(elevacion, forma, clip = false, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)) else this)
         .clip(forma)
-        .background(LectorColors.Cristal.copy(alpha = a))
+        .background(androidx.compose.ui.graphics.lerp(LectorColors.Cristal.copy(alpha = a), Luz.Tinta.copy(alpha = 0.13f), sobreLuz))
         .then(if (Aspecto.luminoso) Modifier.bordeLuminoso(forma) else Modifier.border(0.5.dp, linea, forma))
 }
 
@@ -70,9 +70,8 @@ fun Modifier.respuestaFlexible(fuente: InteractionSource, escala: Float = 0.9f):
  * suave en la punta.
  */
 @Composable
-fun BarraLuminosa(progreso: Float, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, alto: Dp = 4.dp) {
+fun BarraLuminosa(progreso: Float, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, alto: Dp = 4.dp, pista: Color = LectorColors.PillFill) {
     val p = progreso.coerceIn(0f, 1f)
-    val pista = LectorColors.PillFill
     val brillo = Aspecto.luminoso
     Box(modifier.fillMaxWidth().height(alto + 8.dp).drawBehind {
         val y = size.height / 2f

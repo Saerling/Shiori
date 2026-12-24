@@ -301,6 +301,9 @@ fun Inicio(
         if (destino != null) alConsumirDestino()
     }
     val hayCapa = ruta != null || detalleId != null
+    SideEffect { SobreLuz.tapada = hayCapa || !activo }
+    // Tocar «Inicio» estando en Inicio: baja de la portada al contenido o vuelve a la portada.
+    val elegirPestana: (LectorTab) -> Unit = { t -> if (t == LectorTab.Home && tab == LectorTab.Home) SobreLuz.alternar++; onTab(t) }
     // Tablet en horizontal (≥ 840 dp): la barra pasa a un riel vertical a la izquierda.
     val riel = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
 
@@ -443,7 +446,15 @@ fun Inicio(
         ) { t ->
             // Cada pestaña guarda su estado (desplazamiento, búsquedas, pestaña interna) al cambiar: nada se reinicia.
             estadoPestanas.SaveableStateProvider(t.name) { when (t) {
-                LectorTab.Home -> HomeScreen(visibles, almacen, onOpen = abrirDetalle, onRead = leerComic, onAdd = alAnadir, ext = ext, onEliminar = alEliminar)
+                LectorTab.Home -> HomeScreen(
+                    visibles, almacen, onOpen = abrirDetalle, onRead = leerComic, onAdd = alAnadir, ext = ext, onEliminar = alEliminar,
+                    onNovedades = { onTab(LectorTab.Updates) },
+                    onSeguir = {
+                        val e = ultimoLinea
+                        if (e != null && (ultimo == null || e.leido >= ultimo.leido)) abrirEnLinea(e.fuenteId, e.urlManga, e.titulo, e.portadaUrl, null)
+                        else ultimo?.let(abrirDetalle)
+                    },
+                )
                 LectorTab.Search -> ExplorarScreen(
                     ext = ext,
                     onRuta = { ruta = it },
@@ -762,14 +773,14 @@ fun Inicio(
                 // Indicador de descargas: píldora encima de la barra, solo mientras hay capítulos bajando o en cola.
                 // Se esconde con la barra (lector, fichas, pantallas encima).
                 com.example.lector.ui.herramientas.NavBarDownloadPill({ hojaDescargas = true })
-                if (!riel) FloatingNavBar(tab, onSelect = onTab)
+                if (!riel) FloatingNavBar(tab, onSelect = elegirPestana)
             }
         }
         if (riel) AnimatedVisibility(
             visible = !hayCapa, modifier = Modifier.align(Alignment.CenterStart),
             enter = slideInHorizontally(tween(260)) { -it } + fadeIn(tween(240)),
             exit = slideOutHorizontally(tween(200)) { -it } + fadeOut(tween(160)),
-        ) { RielSilencio(tab, onTab) }
+        ) { RielSilencio(tab, elegirPestana) }
 
         // Avance de una copia de seguridad (píldora pequeña arriba) y su informe al terminar.
         // «Ya lo tienes»: al añadir un manga que ya está en la biblioteca desde otra fuente.

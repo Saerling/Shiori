@@ -29,7 +29,7 @@ val Inter = FontFamily(
 )
 
 // Una paleta es, en el fondo, un color de acento. El fondo sigue siendo negro puro.
-// La primera, «Musicfy», es monocroma (gris claro sobre negro), : es la de por defecto.
+// La primera, «Luz», es el azul del icono: la de por defecto. «Musicfy» es monocroma (gris claro sobre negro).
 data class Paleta(val nombre: String, val color: Color)
 
 object Paletas {
@@ -38,7 +38,11 @@ object Paletas {
 
     const val MONO = "Musicfy"
 
+    /** El azul de la luz de Shiori (el de su icono y su portada): el de por defecto. */
+    const val LUZ = "Luz"
+
     val fijas = listOf(
+        Paleta(LUZ, com.example.lector.ui.Luz.Acento),
         Paleta(MONO, Color(0xFFE0E0E0)),
         Paleta("Rojo", Color(0xFFFA233B)),
         Paleta("Naranja", Color(0xFFFF8A3D)),
@@ -62,7 +66,9 @@ fun colorDePaleta(nombre: String, oscuro: Boolean = true): Color {
         return if (oscuro) dynamicDarkColorScheme(ctx).primary else androidx.compose.material3.dynamicLightColorScheme(ctx).primary
     }
     // El gris claro de «Musicfy» no se vería sobre fondo claro: ahí es casi negro.
-    if ((nombre == Paletas.MONO || Paletas.fijas.none { it.nombre == nombre }) && !oscuro) return Color(0xFF1C1C1E)
+    if (nombre == Paletas.MONO && !oscuro) return Color(0xFF1C1C1E)
+    // El azul claro de la luz tampoco: sobre crema, el azul profundo de la misma luz.
+    if ((nombre == Paletas.LUZ || Paletas.fijas.none { it.nombre == nombre }) && !oscuro) return com.example.lector.ui.Luz.AcentoClaro
     return (Paletas.fijas.firstOrNull { it.nombre == nombre } ?: Paletas.porDefecto).color
 }
 

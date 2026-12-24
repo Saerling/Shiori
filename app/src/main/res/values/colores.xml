@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Color medio de la luz de la portada (Luz.Media en ui/Signo.kt): fondo de la pantalla de inicio del sistema. -->
+    <color name="luz_media">#C9DAFD</color>
+</resources>

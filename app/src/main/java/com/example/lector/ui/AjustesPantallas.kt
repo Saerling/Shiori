@@ -82,7 +82,7 @@ fun AjustesScreen(almacen: Almacen, onBack: () -> Unit, onRuta: (Ruta) -> Unit) 
         Box(Modifier.padding(horizontal = MargenLateral, vertical = 6.dp)) { CampoBusqueda(q, { q = it }, "Buscar en ajustes") }
         if (texto.isNotEmpty()) {
             if (hallados.isEmpty()) LText("Ningún ajuste coincide con «$texto».", EstiloCuerpo, Modifier.padding(MargenLateral, 16.dp), color = LectorColors.Muted)
-            if (hallados.isNotEmpty()) GrupoFilas {
+            if (hallados.isNotEmpty()) Column {
                 hallados.forEach { (t, _, r) ->
                     val ap = APARTADOS_AJUSTES.firstOrNull { it.ruta == r }
                     FilaSilencio(ap?.icono ?: Icons.Rounded.Settings, t, ap?.titulo, { onRuta(r) })
@@ -92,11 +92,11 @@ fun AjustesScreen(almacen: Almacen, onBack: () -> Unit, onRuta: (Ruta) -> Unit) 
         }
         // Tarjeta de la app: logo, nombre y versión.
         Row(
-            Modifier.padding(horizontal = MargenLateral, vertical = 10.dp).fillMaxWidth().clip(SuaveShape(16.dp))
-                .background(LectorColors.Card).borde(16.dp).clickable { onRuta(Ruta.AcercaDe) }.padding(14.dp),
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp).fillMaxWidth().clip(SuaveShape(20.dp))
+                .background(LectorColors.Card).clickable { onRuta(Ruta.AcercaDe) }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LogoApp(Modifier.size(44.dp))
+            IconoShiori(44.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 LText("Shiori", EstiloFilaTitulo.copy(fontSize = 17.sp))
@@ -105,7 +105,7 @@ fun AjustesScreen(almacen: Almacen, onBack: () -> Unit, onRuta: (Ruta) -> Unit) 
             LText("›", LectorType.Body.copy(fontSize = 20.sp), color = LectorColors.Muted)
         }
         TituloSeccion("General")
-        GrupoFilas(Modifier.entrada(1)) { APARTADOS_AJUSTES.forEach { a -> FilaSilencio(a.icono, a.titulo, a.detalle, { onRuta(a.ruta) }) } }
+        Column(Modifier.entrada(1)) { APARTADOS_AJUSTES.forEach { a -> FilaSilencio(a.icono, a.titulo, a.detalle, { onRuta(a.ruta) }) } }
     }
 }
 
@@ -128,7 +128,7 @@ private val APARTADOS_AJUSTES = listOf(
 private val AJUSTES_BUSCABLES: List<Triple<String, String, Ruta>> = listOf(
     Triple("Tema", "claro oscuro negro puro sistema", Ruta.Apariencia),
     Triple("Color de acento", "color tema portada", Ruta.Apariencia),
-    Triple("Animación al abrir", "agujero negro arranque inicio", Ruta.Apariencia),
+    Triple("Animación al abrir", "portada órbitas agujero negro arranque inicio", Ruta.Apariencia),
     Triple("Gestos de capítulos", "deslizar leído marcar descargar", Ruta.Apariencia),
     Triple("Redondeo de portadas", "esquinas portada", Ruta.Apariencia),
     Triple("Animaciones", "velocidad quitar animaciones movimiento", Ruta.Apariencia),
@@ -189,7 +189,7 @@ fun AparienciaScreen(almacen: Almacen, onBack: () -> Unit) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = MargenLateral), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ModoTema.entries.forEach { m ->
                 val (fondo, tarjeta, texto) = when (m) {
-                    ModoTema.CLARO -> Triple(Color.White, Color(0xFFF4F4F5), Color(0xFF111113))
+                    ModoTema.CLARO -> Triple(Color(0xFFFBF8F1), Color(0xFFF2EDE2), Color(0xFF141311))
                     ModoTema.OSCURO -> Triple(Color(0xFF1E1E1E), Color(0xFF262626), Color(0xFFDCDDDE))
                     ModoTema.OSCURO_PURO -> Triple(Color.Black, Color(0xFF141414), Color.White)
                     ModoTema.SISTEMA -> Triple(Color(0xFF6B6B73), Color(0xFFB0B0B8), Color.White)
@@ -238,7 +238,7 @@ fun AparienciaScreen(almacen: Almacen, onBack: () -> Unit) {
                 ChipSel(n, almacen.vista == v) { almacen.elegirVista(v) }
             }
         }
-        FilaSilencio(null, "Mantener pulsada una portada", "Hoja: menú desde abajo · Elevado: la portada se levanta y el fondo se desenfoca · Directo: añade o quita sin menú", null)
+        FilaSilencio(null, "Mantener pulsada una portada", "Tarjeta: el menú flota donde tocas · Elevado: la portada se levanta y el fondo se desenfoca · Directo: añade o quita sin menú", null)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = MargenLateral, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Aspecto.Mantener.entries.forEach { m -> ChipSel(m.nombre, Aspecto.mantener == m) { Aspecto.elegir(m) } }
         }
@@ -915,10 +915,10 @@ fun AcercaDeScreen(onBack: () -> Unit) {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?"
     }
     PaginaAjustes("Acerca de", onBack) {
-        // Cabecera: el icono de órbitas (el mismo de la app), que da su vuelta al entrar. Sin halo de color detrás.
+        // Cabecera: el icono de la app.
         Column(Modifier.fillMaxWidth().padding(vertical = 24.dp).entrada(0), horizontalAlignment = Alignment.CenterHorizontally) {
-            IconoOrbitas(Modifier.size(150.dp), 150.dp, anillos = false, nucleo = true)
-            Spacer(Modifier.height(8.dp))
+            IconoShiori(112.dp)
+            Spacer(Modifier.height(16.dp))
             LText("Shiori", LectorType.Display.copy(fontSize = 34.sp))
             Spacer(Modifier.height(8.dp))
             Box(Modifier.clip(SuaveShape(14.dp)).background(LectorColors.PillFill).padding(horizontal = 14.dp, vertical = 6.dp)) {
@@ -953,7 +953,7 @@ fun AcercaDeScreen(onBack: () -> Unit) {
             runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/komikku-app/komikku")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }
         LText(
-            "Fuente tipográfica: Inter, © The Inter Project Authors, licencia SIL Open Font License 1.1.",
+            "Fuentes tipográficas: Inter, © The Inter Project Authors, e Instrument Serif, © The Instrument Serif Project Authors. Las dos con licencia SIL Open Font License 1.1.",
             LectorType.Label, Modifier.padding(24.dp), color = LectorColors.Muted,
         )
     }

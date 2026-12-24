@@ -17,6 +17,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import kotlin.math.roundToInt
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -189,24 +194,26 @@ object Hojas {
 }
 
 /**
- * Hoja inferior: el HojaFlotante  (ui/mochy/sheet/HojaFlotante.kt). Fondo #0B0B0C con esquinas de 24 dp, asa
- * de 36 × 4 dp, muelle sin rebote (StiffnessLow, umbral 0,0005) en entrada, salida y arrastre; se cierra arrastrando
- * desde el asa o desde el propio contenido. Si hay otra abierta, la de detrás se encoge al 90 % y asoma su asa.
- * La app de detrás se aleja a 0,92 con esquinas de 28 dp. En tablet sale centrada.
+ * Panel que crece donde tocaste: lo corto (filtros, opciones, el menú de una portada) nace del dedo, flota sobre lo que
+ * estabas viendo y vuelve a él al cerrarse. Se cierra tocando fuera o con atrás. Con [centrado] (avisos que salen solos)
+ * aparece en medio. Con [abajo] es la hoja inferior: solo para ajustar lo que ya se está viendo (los ajustes del lector).
  */
 @Composable
-fun HojaLector(onCerrar: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun HojaLector(onCerrar: () -> Unit, centrado: Boolean = false, abajo: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     DisposableEffect(Unit) {
         Hojas.abiertas++
         onDispose { Hojas.abiertas-- }
     }
-    // Hoja estándar de Material (fiable: misma ventana del sistema para toques, atrás y teclado) con el aspecto de
-    // : superficie #0B0B0C / clara, esquinas de 24 dp y asa de 36 × 4 dp. La de ventana propia daba fallos.
-    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    if (abajo) HojaAbajo(onCerrar, content) else PanelQueCrece(onCerrar, centrado, content)
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun HojaAbajo(onCerrar: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onCerrar,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = LectorColors.Hoja,
         contentColor = LectorColors.Text,
         tonalElevation = 0.dp,
@@ -217,6 +224,96 @@ fun HojaLector(onCerrar: () -> Unit, content: @Composable ColumnScope.() -> Unit
             Column(Modifier.fillMaxWidth().heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.85f).dp)) { content() }
         }
         Spacer(Modifier.navigationBarsPadding())
+    }
+}
+
+/** Un panel abierto: su contenido se pinta en [PanelesHost], por encima de todo y con las coordenadas de la app. */
+private class PanelAbierto(
+    val origen: androidx.compose.ui.geometry.Offset, cerrar: () -> Unit, contenido: @Composable ColumnScope.() -> Unit,
+) {
+    var cerrar by mutableStateOf(cerrar)
+    var contenido by mutableStateOf(contenido)
+}
+
+private val paneles = androidx.compose.runtime.mutableStateListOf<PanelAbierto>()
+
+/** Hay un panel encima: lo de debajo no se lee con TalkBack ni recibe toques. */
+val hayPanel: Boolean get() = paneles.isNotEmpty()
+
+@Composable
+private fun PanelQueCrece(onCerrar: () -> Unit, centrado: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    // De dónde nace: el último toque en la app (o el centro, si salió solo).
+    val panel = remember { PanelAbierto(if (centrado) androidx.compose.ui.geometry.Offset.Unspecified else OrigenToque.punto, onCerrar, content) }
+    androidx.compose.runtime.SideEffect { panel.cerrar = onCerrar; panel.contenido = content }
+    DisposableEffect(panel) { paneles.add(panel); onDispose { paneles.remove(panel) } }
+}
+
+/** Donde viven los paneles. Va una vez, al final de la raíz de la app. */
+@Composable
+fun PanelesHost() { paneles.forEach { p -> androidx.compose.runtime.key(p) { PanelFlotante(p) } } }
+
+@Composable
+private fun PanelFlotante(panel: PanelAbierto) {
+    val origen = panel.origen
+    val abierto = remember { androidx.compose.animation.core.Animatable(0f) }
+    val ambito = androidx.compose.runtime.rememberCoroutineScope()
+    val cerrando = remember { booleanArrayOf(false) }
+    fun cerrar() {
+        if (cerrando[0]) return
+        cerrando[0] = true
+        ambito.launch {
+            abierto.animateTo(0f, tween(150, easing = EnfasisEasing))
+            panel.cerrar()
+            kotlinx.coroutines.delay(150)
+            cerrando[0] = false // si quien lo abrió decide dejarlo, vuelve a estar a mano
+            abierto.snapTo(1f)
+        }
+    }
+    androidx.activity.compose.BackHandler { cerrar() }
+    LaunchedEffect(Unit) { abierto.animateTo(1f, spring(0.78f, 420f, 0.001f)) }
+    val pivote = remember { arrayOf(androidx.compose.ui.graphics.TransformOrigin.Center) }
+    val densidad = androidx.compose.ui.platform.LocalDensity.current
+    val arribaPx = WindowInsets.safeDrawing.getTop(densidad)
+    val abajoPx = WindowInsets.safeDrawing.getBottom(densidad)
+    val forma = RoundedCornerShape(28.dp)
+    androidx.compose.ui.layout.Layout(
+        modifier = Modifier.fillMaxSize()
+            .drawBehind { drawRect(Color.Black.copy(alpha = 0.5f * abierto.value.coerceIn(0f, 1f))) }
+            .pointerInput(Unit) { detectTapGestures { cerrar() } },
+        content = {
+            Column(
+                Modifier
+                    .graphicsLayer {
+                        val p = abierto.value
+                        val e = 0.35f + 0.65f * p
+                        scaleX = e; scaleY = e
+                        alpha = (p * 2.4f).coerceIn(0f, 1f)
+                        transformOrigin = pivote[0]
+                    }
+                    .clip(forma).background(LectorColors.Hoja).border(0.6.dp, LectorColors.Linea, forma)
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    .animateContentSize(spring(1f, 500f))
+                    .padding(top = 18.dp, bottom = 6.dp),
+            ) { CompositionLocalProvider(LocalContentColor provides LectorColors.Text) { panel.contenido(this) } }
+        },
+    ) { medibles, c ->
+        val margen = 12.dp.roundToPx()
+        val alto = c.maxHeight; val ancho = c.maxWidth
+        val util = (alto - arribaPx - abajoPx - margen * 2).coerceAtLeast(0)
+        val w = (ancho - 44.dp.roundToPx()).coerceAtMost(400.dp.roundToPx()).coerceAtLeast(0)
+        val p = medibles[0].measure(androidx.compose.ui.unit.Constraints(minWidth = w, maxWidth = w, maxHeight = minOf(util, (alto * 0.72f).roundToInt())))
+        val libre = origen.isSpecified
+        val px = if (libre) origen.x else ancho / 2f
+        val py = if (libre) origen.y else alto / 2f
+        val x = (px - w / 2f).roundToInt().coerceIn(margen, (ancho - w - margen).coerceAtLeast(margen))
+        val dedo = 24.dp.toPx()
+        // Desde la mitad de abajo crece hacia arriba; desde la de arriba, hacia abajo.
+        val ideal = if (!libre) (alto - p.height) / 2f else if (py > alto / 2f) py + dedo - p.height else py - dedo
+        val y = ideal.roundToInt().coerceIn(arribaPx + margen, (alto - abajoPx - margen - p.height).coerceAtLeast(arribaPx + margen))
+        pivote[0] = androidx.compose.ui.graphics.TransformOrigin(
+            ((px - x) / w.coerceAtLeast(1)).coerceIn(0f, 1f), ((py - y) / p.height.coerceAtLeast(1)).coerceIn(0f, 1f),
+        )
+        layout(ancho, alto) { p.place(x, y) }
     }
 }
 

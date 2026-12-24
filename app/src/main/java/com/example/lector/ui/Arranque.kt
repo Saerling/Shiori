@@ -31,41 +31,30 @@ import com.example.lector.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Tamaño y sitio del icono fijo de la esquina (arriba a la izquierda, en Inicio). */
-val LogoEsquina: Dp = 56.dp
-val LogoEsquinaInicio: Dp = 14.dp
-val LogoEsquinaArriba: Dp = 8.dp
-
 /** Radio del horizonte de sucesos dentro del icono (en unidades del lienzo de 108 del vector). */
 private const val HORIZONTE = 17.6f / 108f
 
-/**
- * El icono de la app (la capa frontal del icono adaptable: el agujero negro). Con [conFondo] lleva debajo su disco
- * negro, para que el agujero se vea igual sobre el tema claro; sin él, el horizonte es transparente.
- */
+/** El agujero negro de la apertura «Agujero negro». El icono de la app es [IconoShiori]. */
 @Composable
-fun LogoApp(modifier: Modifier = Modifier, conFondo: Boolean = true, agujero: Boolean = false) {
-    Box(modifier) {
-        if (conFondo) Canvas(Modifier.matchParentSize()) { drawCircle(Color.Black, radius = size.minDimension * 0.33f) }
-        Image(painterResource(if (agujero) R.drawable.ic_logo_agujero else R.drawable.ic_launcher_foreground), contentDescription = "Shiori", modifier = Modifier.matchParentSize())
-    }
+private fun LogoAgujero(modifier: Modifier = Modifier) {
+    Image(painterResource(R.drawable.ic_logo_agujero), contentDescription = null, modifier = modifier)
 }
 
 /** Empieza despacio y acelera: la sensación de caer dentro. */
 private val Caida = CubicBezierEasing(0.55f, 0f, 0.8f, 0.2f)
 
 /**
- * Animación de arranque. El primer fotograma es idéntico a la pantalla de inicio del sistema (Android 12+: fondo negro
- * y el mismo icono, del mismo tamaño y en el mismo sitio), así que el paso de una a otra no se nota. Después el
- * agujero negro «inspira» un instante y se abre: el icono crece acelerando y por dentro del horizonte aparece la
+ * Animación de arranque. Por defecto, la portada ([AperturaLuz]), que empieza en el mismo fotograma que la pantalla de
+ * inicio del sistema. Las demás empiezan en negro: el color del sistema se les funde encima ([FundidoDesdeLuz]). En
+ * «Agujero negro», el agujero «inspira» un instante y se abre: el icono crece acelerando y por dentro del horizonte aparece la
  * app, como si se cayera dentro. El halo y el disco se apagan mientras pasan de largo.
  */
 @Composable
 fun ArranqueOverlay(alTerminar: () -> Unit) {
-    // «Puntos» (por defecto): el icono de puntos se cierra en una lente y escribe el nombre. Ver AperturaPuntos.
-    if (Aspecto.arranque == AnimArranque.PUNTOS && !MovimientoReducido.activo) {
-        AperturaOrbitas(alTerminar)
-        return
+    if (!MovimientoReducido.activo) when (Aspecto.arranque) {
+        AnimArranque.PORTADA -> { AperturaLuz(alTerminar); return }
+        AnimArranque.PUNTOS -> { Box(Modifier.fillMaxSize()) { AperturaOrbitas(alTerminar); FundidoDesdeLuz() }; return }
+        else -> Unit
     }
     val densidad = LocalDensity.current
     val inspirar = remember { Animatable(1f) }
@@ -109,7 +98,7 @@ fun ArranqueOverlay(alTerminar: () -> Unit) {
             drawRect(Color.Black)
             if (caer.value > 0f) drawCircle(Color.Transparent, radius = radioHorizonte * escala(), center = Offset(ancho / 2f, alto / 2f), blendMode = BlendMode.Clear)
         }
-        LogoApp(
+        LogoAgujero(
             Modifier.size(288.dp).align(Alignment.Center).graphicsLayer {
                 val e = escala()
                 scaleX = e
@@ -117,8 +106,8 @@ fun ArranqueOverlay(alTerminar: () -> Unit) {
                 // La luz se apaga según pasa de largo (ya casi nada cuando el icono es 5 veces mayor).
                 alpha = (1f - (e - 1.6f) / 3.4f).coerceIn(0f, 1f)
             },
-            conFondo = false, agujero = true,
         )
+        if (!MovimientoReducido.activo && Aspecto.arranque != AnimArranque.NINGUNA) FundidoDesdeLuz()
     }
 }
 
@@ -129,6 +118,8 @@ fun ArranqueOverlay(alTerminar: () -> Unit) {
 object ArranqueRevelado {
     var valor by androidx.compose.runtime.mutableFloatStateOf(0f)
     var repetir by androidx.compose.runtime.mutableIntStateOf(0)
+    /** La animación de arranque ya no está encima: la portada puede hablar. */
+    var lista by androidx.compose.runtime.mutableStateOf(false)
 }
 
 

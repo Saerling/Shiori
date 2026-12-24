@@ -25,13 +25,13 @@ object Aspecto {
     private var prefs: SharedPreferences? = null
 
     /** Animación al abrir la app. */
-    var arranque by mutableStateOf(AnimArranque.PUNTOS); private set
+    var arranque by mutableStateOf(AnimArranque.PORTADA); private set
     /** Redondeo de las portadas en toda la app, en dp. */
     var radioPortada by mutableFloatStateOf(14f); private set
     /** Fondo oscuro grafito (como Obsidian) en vez de negro puro. */
     var grafito by mutableStateOf(true); private set
     /** Qué pasa al mantener pulsada una portada en Explorar. */
-    enum class Mantener(val nombre: String) { HOJA("Hoja"), ELEVADO("Elevado"), DIRECTO("Directo") }
+    enum class Mantener(val nombre: String) { HOJA("Tarjeta"), ELEVADO("Elevado"), DIRECTO("Directo") }
     var mantener by mutableStateOf(Mantener.HOJA); private set
     /** Mantener pulsado añade o quita de la biblioteca directamente, sin menú. */
     val accionDirecta: Boolean get() = mantener == Mantener.DIRECTO
@@ -45,12 +45,22 @@ object Aspecto {
     /** Ahorro de batería: apaga los efectos que se repiten sin parar (haz de luz, brillos, cinta de etiquetas). */
     var ahorroFx by mutableStateOf(false); private set
     var ladoDescargas by mutableStateOf(LadoDescargas.IZQUIERDA); private set
+    /** Cuándo se vio la portada por última vez: lo que llegó después es «nuevo». Se renueva una vez por apertura. */
+    private var vistaPortada = -1L
+    fun portadaVistaAntes(): Long {
+        if (vistaPortada < 0L) {
+            val ahora = System.currentTimeMillis()
+            vistaPortada = prefs?.getLong("portada_vista", 0L) ?: 0L
+            prefs?.edit()?.putLong("portada_vista", ahora)?.apply()
+        }
+        return vistaPortada
+    }
 
     fun iniciar(ctx: Context) {
         if (prefs != null) return
         val p = ctx.applicationContext.getSharedPreferences("aspecto", Context.MODE_PRIVATE).also { prefs = it }
         grafito = p.getBoolean("grafito", true)
-        arranque = runCatching { AnimArranque.valueOf(p.getString("arranque", null)!!) }.getOrDefault(AnimArranque.PUNTOS)
+        arranque = runCatching { AnimArranque.valueOf(p.getString("arranque", null)!!) }.getOrDefault(AnimArranque.PORTADA)
         radioPortada = p.getFloat("radio_portada3", 14f)
         mantener = when (p.getString("estilo_menu", null)) {
             "ELEVADO" -> Mantener.ELEVADO
@@ -88,7 +98,7 @@ object Aspecto {
 }
 
 /** Animación al abrir la app. */
-enum class AnimArranque(val nombre: String) { PUNTOS("Órbitas"), AGUJERO("Agujero negro"), RAPIDA("Rápida"), NINGUNA("Ninguna") }
+enum class AnimArranque(val nombre: String) { PORTADA("Portada"), PUNTOS("Órbitas"), AGUJERO("Agujero negro"), RAPIDA("Rápida"), NINGUNA("Ninguna") }
 
 /** Forma de las portadas según el ajuste de redondeo ([escala] para portadas pequeñas). */
 val FormaPortada: androidx.compose.ui.graphics.Shape get() = SuaveShape(Aspecto.radioPortada.dp)

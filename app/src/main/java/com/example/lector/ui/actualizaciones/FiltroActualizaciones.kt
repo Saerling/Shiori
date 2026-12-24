@@ -167,7 +167,7 @@ fun HojaFiltroActualizaciones(lista: List<ActualizacionCap>, ext: ExtManager, on
 @Composable
 private fun TituloSeccion(texto: String) {
     LText(
-        texto.uppercase(), LectorType.Label.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp),
+        texto, LectorType.Label.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
         Modifier.padding(start = 12.dp, top = 18.dp, bottom = 8.dp), color = LectorColors.Muted,
     )
 }
