@@ -58,6 +58,7 @@ class CapturasDisenoTest(private val id: String) {
         val ext = ExtManager.obtener(app)
         val comics = biblioteca()
         ArranqueRevelado.lista = true
+        almacen.ultimoAbierto = if (id.startsWith("inicio")) "ej0" else null
         TemaActual.oscuro = !id.endsWith("claro")
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -71,6 +72,7 @@ class CapturasDisenoTest(private val id: String) {
                         "ajustes", "ajustes_claro" -> AjustesScreen(almacen, {}) {}
                         "aspecto" -> AparienciaScreen(almacen) {}
                         "acerca" -> AcercaDeScreen {}
+                        "ficha" -> DetalleScreen(comics[0], almacen, {}, {}, {})
                         else -> {
                             var tab by remember { mutableStateOf(if (id.startsWith("inicio")) LectorTab.Home else if (id.startsWith("mas")) LectorTab.More else LectorTab.Library) }
                             Inicio(
@@ -91,7 +93,7 @@ class CapturasDisenoTest(private val id: String) {
             else -> avanzar()
         }
         when (id) {
-            "inicio_contenido", "inicio_claro" -> { SobreLuz.alternar++; avanzar(16) }
+            "inicio_contenido", "inicio_claro" -> { androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { SobreLuz.alternar++ }; avanzar(16) }
             "biblioteca_filtro" -> { rule.onNodeWithContentDescription("Filtrar y ordenar").performClick(); avanzar(10) }
         }
         rule.onRoot().captureRoboImage("build/diseno/$id.png")
@@ -120,7 +122,7 @@ class CapturasDisenoTest(private val id: String) {
         @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun ids(): List<Array<Any>> = listOf(
             "apertura_0", "apertura_1", "apertura_2", "portada_cap", "portada_aviso", "portada_vacia", "inicio", "inicio_vacio", "inicio_contenido",
-            "inicio_claro", "biblioteca", "biblioteca_filtro", "mas", "ajustes", "ajustes_claro", "aspecto", "acerca",
+            "inicio_claro", "biblioteca", "biblioteca_filtro", "mas", "ajustes", "ajustes_claro", "aspecto", "acerca", "ficha",
         ).map { arrayOf<Any>(it) }
     }
 }

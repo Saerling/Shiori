@@ -55,9 +55,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.example.lector.Almacen
 import com.example.lector.Comic
@@ -118,8 +120,8 @@ private fun radioSigno(ancho: Float, alto: Float) = minOf(ancho * 0.24f, alto * 
 private const val ALTURA_SIGNO = 0.32f
 
 /** Cuánto sigue la portada por debajo de la pantalla para fundirse con lo que viene. */
-private val COLA = 48.dp
-private val FUNDIDO = 130.dp
+private val COLA = 150.dp
+private val FUNDIDO = 150.dp
 
 /**
  * La portada: luz con grano, el signo y un dato con su frase; justo debajo empieza Inicio. [desplazado] es lo que se ha
@@ -190,7 +192,7 @@ fun Portada(
         val figura = minOf(96f, alto.value * 0.13f) * minOf(1f, 8f / dato.cifra.length.coerceAtLeast(1)) * minOf(1f, maxWidth.value / 360f)
         val fuente = remember { MutableInteractionSource() }
         Column(
-            Modifier.fillMaxWidth().then(alejar).offset(y = alto * 0.575f - 96.dp).padding(horizontal = 28.dp).align(Alignment.TopCenter)
+            Modifier.fillMaxWidth().then(alejar).offset(y = alto * 0.59f - 116.dp).padding(horizontal = 28.dp).align(Alignment.TopCenter)
                 .then(if (onDato != null) Modifier.respuestaFlexible(fuente, 0.96f).clickable(fuente, null, role = Role.Button) { Tacto.tic(); onDato() } else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -201,14 +203,13 @@ fun Portada(
                 },
             ) { d ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    Box(Modifier.height(96.dp), contentAlignment = Alignment.BottomCenter) {
+                    Box(Modifier.height(116.dp), contentAlignment = Alignment.BottomCenter) {
                         LText(
-                            d.cifra, TextStyle(fontFamily = Serif, fontSize = with(densidad) { figura.dp.toSp() }, lineHeight = with(densidad) { figura.dp.toSp() }, letterSpacing = (-0.02).sp),
+                            d.cifra, TextStyle(fontFamily = Serif, fontSize = with(densidad) { figura.dp.toSp() }, lineHeight = with(densidad) { (figura * 1.2f).dp.toSp() }, letterSpacing = (-0.02).em),
                             color = Luz.Tinta, maxLines = 1,
                         )
                     }
-                    Spacer(Modifier.height(6.dp))
-                    LText(d.frase, TextStyle(fontFamily = Serif, fontSize = 23.sp, lineHeight = 27.sp, textAlign = TextAlign.Center), Modifier.widthIn(max = 300.dp), color = Luz.Tinta, maxLines = 2)
+                    LText(d.frase, TextStyle(fontFamily = Serif, fontSize = 25.sp, lineHeight = 29.sp, textAlign = TextAlign.Center, lineBreak = LineBreak.Heading), Modifier.widthIn(max = 300.dp), color = Luz.Tinta, maxLines = 2)
                 }
             }
         }
