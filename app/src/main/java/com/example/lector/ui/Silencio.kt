@@ -205,7 +205,7 @@ fun MiniSilencio(
     val luz = rememberSobreLuz()
     val tinta = tintaCromo(luz)
     val gris = androidx.compose.ui.graphics.lerp(LectorColors.Muted, Luz.Tinta.copy(alpha = 0.72f), luz)
-    val sobreTinta = androidx.compose.ui.graphics.lerp(LectorColors.Bg, Color.White, luz)
+    val sobreTinta = androidx.compose.ui.graphics.lerp(LectorColors.Bg, if (Muestra.forma > 0 && TemaActual.oscuro) Color(0xFF141C36) else Color.White, luz)
     Box(modifier.fillMaxWidth().height(60.dp).vidrioFlotante(CircleShape, sobreLuz = luz).clickable(onClickLabel = "Seguir leyendo", onClick = onClick)) {
         Row(Modifier.fillMaxSize().padding(start = 9.dp, end = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             portada(Modifier.size(42.dp).clip(SuaveShape(10.dp)))

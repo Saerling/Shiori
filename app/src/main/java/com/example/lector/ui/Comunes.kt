@@ -210,6 +210,15 @@ fun HojaLector(onCerrar: () -> Unit, centrado: Boolean = false, abajo: Boolean =
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun HojaAbajo(onCerrar: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    if (Muestra.prueba) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), Alignment.BottomCenter) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(LectorColors.Hoja), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.padding(vertical = 14.dp).size(36.dp, 4.dp).clip(CircleShape).background(LectorColors.Muted.copy(alpha = 0.5f)))
+                CompositionLocalProvider(LocalContentColor provides LectorColors.Text) { Column(Modifier.fillMaxWidth()) { content() } }
+            }
+        }
+        return
+    }
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onCerrar,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),

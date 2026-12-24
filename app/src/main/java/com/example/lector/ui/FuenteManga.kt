@@ -300,10 +300,10 @@ fun FichaMangaScreen(
     // Estética de la ficha: el fondo y el acento toman el tono de la portada (si "Tema según la portada" está activo).
     var paleta by remember { mutableStateOf<TemaPortada?>(null) }
     val conTema = almacen.colorPortada
-    val acento = (if (conTema) paleta?.acento else null) ?: MaterialTheme.colorScheme.primary
+    val acento = (if (conTema) paleta?.acento?.let(Muestra::legible) else null) ?: MaterialTheme.colorScheme.primary
     val fondoBase = LectorColors.Bg
     val fondoEstado = animateColorAsState(
-        (if (conTema && TemaActual.oscuro) paleta?.fondo else null) ?: fondoBase, tween(800), label = "fondoFicha",
+        (if (conTema && TemaActual.oscuro && Muestra.forma == 0) paleta?.fondo else null) ?: fondoBase, tween(800), label = "fondoFicha",
     )
 
     // Corazón "En biblioteca": añade (descargando la portada) o quita el manga.

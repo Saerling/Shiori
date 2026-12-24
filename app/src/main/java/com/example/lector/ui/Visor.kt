@@ -242,7 +242,7 @@ fun Visor(
     var primeraCarga by rememberSaveable { mutableStateOf(true) }
 
     var barras by remember { mutableStateOf(false) }
-    var hoja by remember { mutableStateOf(false) }
+    var hoja by remember { mutableStateOf(Muestra.hoja) }
     var dialogoCaps by remember { mutableStateOf(false) }
     var auto by remember { mutableStateOf(false) }
     var webCap by remember { mutableStateOf<String?>(null) }

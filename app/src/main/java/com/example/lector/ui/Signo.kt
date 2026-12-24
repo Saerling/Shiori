@@ -184,7 +184,7 @@ fun IconoShiori(tam: Dp, modifier: Modifier = Modifier) {
     val signo = remember { EstadoSigno() }
     Canvas(modifier.then(Modifier.semantics { contentDescription = "Shiori" }).size(tam).clip(SuaveShape(tam * 0.28f))) {
         drawImage(luz, IntOffset(luz.width / 6, luz.height / 6), IntSize(luz.width * 2 / 3, luz.height * 2 / 3), IntOffset.Zero, IntSize(size.width.roundToInt(), size.height.roundToInt()))
-        with(signo) { pintar(center.x, center.y, size.minDimension * 0.29f) }
+        with(signo) { pintar(center.x, center.y, size.minDimension * 0.29f, Color(0xFF0B0B0C)) }
     }
 }
 

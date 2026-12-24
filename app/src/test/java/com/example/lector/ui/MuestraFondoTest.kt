@@ -21,7 +21,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -73,7 +72,7 @@ class MuestraFondoTest(private val id: String) {
         val (pantalla, forma, modo, clave) = id.split("-")
         val app = RuntimeEnvironment.getApplication()
         val almacen = Almacen.obtener(app); val ext = ExtManager.obtener(app)
-        TemaActual.oscuro = modo == "noche"; Muestra.forma = forma.toInt(); Muestra.clave = clave.toInt()
+        TemaActual.oscuro = modo == "noche"; Muestra.forma = forma.toInt(); Muestra.clave = clave.toInt(); Muestra.prueba = true; Muestra.hoja = pantalla == "visorhoja"
         val comics = datos(almacen, ext)
         ArranqueRevelado.lista = true
         almacen.ultimoAbierto = "ej0"
@@ -101,9 +100,8 @@ class MuestraFondoTest(private val id: String) {
             "inicio" -> { androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { SobreLuz.alternar++ }; avanzar(16) }
             "filtro" -> { rule.onNodeWithContentDescription("Filtrar y ordenar").performClick(); avanzar(10) }
             "extnovedades" -> { rule.onAllNodesWithText("Novedades").onFirst().performClick(); avanzar(16) }
-            "visor", "visorhoja" -> {
+            "visor" -> {
                 rule.onRoot().performTouchInput { down(Offset(width / 2f, height / 2f)); up() }; avanzar(14)
-                if (pantalla == "visorhoja") { runCatching { rule.onAllNodesWithContentDescription("Ajustes", substring = true).onFirst().performClick() }.onFailure { println("SINHOJA ${it.message?.take(200)}") }; avanzar(14) }
             }
         }
         rule.onRoot().captureRoboImage("build/diseno/$id.png")

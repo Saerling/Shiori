@@ -186,7 +186,7 @@ fun FilaPildoras(opciones: List<String>, elegida: Int, onElegir: (Int) -> Unit, 
             Box(
                 Modifier.height(36.dp).onGloballyPositioned { pos[i] = it.positionInParent().x to it.size.width.toFloat() }
                     .clip(CircleShape).background(if (sel || w > 0f) Color.Transparent else LectorColors.Card)
-                    .then(if (!sel && w > 0f) Modifier.background(LectorColors.Card.copy(alpha = 0.55f)) else Modifier)
+                    .then(if (!sel && w > 0f) Modifier.background((if (Muestra.forma > 0) LectorColors.Card else LectorColors.Card.copy(alpha = 0.55f))) else Modifier)
                     .respuestaFlexible(fuente, 0.92f)
                     .selectable(sel, interactionSource = fuente, indication = null, role = Role.Tab) { Tacto.tic(); onElegir(i) }
                     .padding(horizontal = 16.dp),

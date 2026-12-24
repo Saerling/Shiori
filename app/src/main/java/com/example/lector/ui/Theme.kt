@@ -83,4 +83,15 @@ object LectorType {
 object Muestra {
     var forma by mutableStateOf(0)
     var clave by mutableStateOf(0)
+    var prueba = false
+    var hoja = false
+    /** Aclara u oscurece un acento sacado de una portada hasta que se lea sobre la luz. */
+    fun legible(c: Color): Color {
+        if (!prueba || forma == 0) return c
+        var r = c; val meta = if (TemaActual.oscuro) Color.White else Color.Black
+        fun ok() = r.luminanciaM().let { if (TemaActual.oscuro) it >= 0.5f else it <= 0.055f }
+        var k = 0; while (!ok() && k++ < 30) r = androidx.compose.ui.graphics.lerp(r, meta, 0.08f)
+        return r
+    }
+    private fun Color.luminanciaM(): Float { fun f(v: Float) = if (v <= .03928f) v / 12.92f else Math.pow(((v + .055f) / 1.055f).toDouble(), 2.4).toFloat(); return .2126f * f(red) + .7152f * f(green) + .0722f * f(blue) }
 }
