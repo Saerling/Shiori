@@ -145,7 +145,7 @@ fun AperturaHojear(alTerminar: () -> Unit) {
     val signo = remember { EstadoSigno() }
     var hojas by remember { mutableStateOf<HojasManga?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val ancho = constraints.maxWidth; val alto = constraints.maxHeight
+        val ancho = constraints.maxWidth; val alto = constraints.maxHeight; val anchoDp = maxWidth
         LaunchedEffect(Unit) {
             ArranqueRevelado.valor = 1f // Inicio ya está en su sitio debajo: no «emerge»
             Hojeo.t = 0f; Hojeo.activo = true
@@ -192,7 +192,7 @@ fun AperturaHojear(alTerminar: () -> Unit) {
                     .graphicsLayer { datoHojeando(Hojeo.t, primera) }.clearAndSetSemantics { },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                CifraYFrase(cifra, debajo.dato.frase, tamFigura(debajo.alto, maxWidth, debajo.dato.cifra.length), esBaja(debajo.alto)) { tramo(Hojeo.t, 560f, LIBRE) }
+                CifraYFrase(cifra, debajo.dato.frase, tamFigura(debajo.alto, anchoDp, debajo.dato.cifra.length), esBaja(debajo.alto)) { tramo(Hojeo.t, 560f, LIBRE) }
             }
         }
     }
