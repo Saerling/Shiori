@@ -280,7 +280,7 @@ fun App(
     var arranque by rememberSaveable { mutableStateOf(true) }
     // «Ver animación» en Apariencia la repite.
     androidx.compose.runtime.LaunchedEffect(com.example.lector.ui.ArranqueRevelado.repetir) {
-        if (com.example.lector.ui.ArranqueRevelado.repetir > 0) { com.example.lector.ui.ArranqueRevelado.valor = 0f; arranque = true }
+        if (com.example.lector.ui.ArranqueRevelado.repetir > 0 && !arranque) { com.example.lector.ui.ArranqueRevelado.valor = 0f; arranque = true }
     }
     val sistemaOscuro = isSystemInDarkTheme()
     val oscuro = when (almacen.modoTema) {

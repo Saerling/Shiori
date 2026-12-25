@@ -234,7 +234,7 @@ fun Portada(
             val y = size.height * alturaSigno(baja); val r = radioSigno(anchoPx, altoPx, baja)
             // Mientras pasan las hojas lo pinta la apertura; después, él mismo acaba de asentarse.
             if (!Hojeo.activo) with(signo) { pintar(size.width / 2f, y, r) }
-            else if (!Hojeo.tapa) signoHojeando(signo, Hojeo.t, size.height, y, r)
+            else if (!Hojeo.tapa) signoHojeando(signo, Hojeo.t, size.height, (size.width - Hojeo.margen.toPx()) / 2f, size.width / 2f, y, r)
         }
         val figura = tamFigura(alto, maxWidth, dato.cifra.length)
         val fuente = remember { MutableInteractionSource() }
@@ -256,7 +256,7 @@ fun Portada(
         if (boton != null) {
             val f = remember { MutableInteractionSource() }
             Row(
-                Modifier.align(Alignment.TopCenter).offset(y = alto * if (baja) 0.565f else 0.75f).height(48.dp).respuestaFlexible(f, 0.95f).clip(CircleShape).background(Luz.Tinta)
+                Modifier.align(Alignment.TopCenter).offset(y = alto * if (baja) 0.565f else 0.75f).entraConHojear().height(48.dp).respuestaFlexible(f, 0.95f).clip(CircleShape).background(Luz.Tinta)
                     .clickable(f, null, role = Role.Button) { Tacto.tic(); boton.third() }.padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {

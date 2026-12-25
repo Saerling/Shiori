@@ -52,11 +52,13 @@ private val Caida = CubicBezierEasing(0.55f, 0f, 0.8f, 0.2f)
 @Composable
 fun ArranqueOverlay(alTerminar: () -> Unit) {
     // Con «Quitar animaciones» o «Ninguna»: directamente a la app, sin pintar nada.
-    if (MovimientoReducido.activo || Aspecto.arranque == AnimArranque.NINGUNA) {
+    // La de cuando empezó: si se escoge otra en Aspecto mientras acaba, no arranca sola encima.
+    val cual = remember { Aspecto.arranque }
+    if (MovimientoReducido.activo || cual == AnimArranque.NINGUNA) {
         LaunchedEffect(Unit) { ArranqueRevelado.valor = 1f; alTerminar() }
         return
     }
-    when (Aspecto.arranque) {
+    when (cual) {
         AnimArranque.HOJEAR -> { AperturaHojear(alTerminar); return }
         AnimArranque.PORTADA -> { AperturaLuz(alTerminar); return }
         AnimArranque.PUNTOS -> { Box(Modifier.fillMaxSize()) { AperturaOrbitas(alTerminar); FundidoDesdeLuz() }; return }
@@ -80,7 +82,7 @@ fun ArranqueOverlay(alTerminar: () -> Unit) {
         val escalaFinal = (kotlin.math.hypot(ancho, alto) / 2f) / radioHorizonte * 1.04f
 
         LaunchedEffect(Unit) {
-            if (Aspecto.arranque == AnimArranque.RAPIDA) {
+            if (cual == AnimArranque.RAPIDA) {
                 // Rápida: el logo crece un poco y todo se funde en 280 ms.
                 desvanecer.animateTo(1f, tween(280, easing = EnfasisEasing)) { ArranqueRevelado.valor = value }
                 alTerminar(); return@LaunchedEffect

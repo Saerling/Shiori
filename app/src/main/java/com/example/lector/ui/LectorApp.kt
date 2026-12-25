@@ -306,6 +306,7 @@ fun Inicio(
     val elegirPestana: (LectorTab) -> Unit = { t -> if (t == LectorTab.Home && tab == LectorTab.Home) SobreLuz.alternar++; onTab(t) }
     // Tablet en horizontal (≥ 840 dp): la barra pasa a un riel vertical a la izquierda.
     val riel = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
+    SideEffect { Hojeo.margen = if (riel) AnchoRiel else 0.dp }
 
     // Al cerrar cualquier página que estaba encima, relee la biblioteca (progreso, "último leído", etc.).
     LaunchedEffect(hayCapa) { if (!hayCapa) alRecargar(); BarraCompacta.activa = false }
@@ -773,7 +774,7 @@ fun Inicio(
             }
         }
         if (riel) AnimatedVisibility(
-            visible = !hayCapa, modifier = Modifier.align(Alignment.CenterStart),
+            visible = !hayCapa, modifier = Modifier.align(Alignment.CenterStart).entraConHojear(),
             enter = slideInHorizontally(tween(260)) { -it } + fadeIn(tween(240)),
             exit = slideOutHorizontally(tween(200)) { -it } + fadeOut(tween(160)),
         ) { RielSilencio(tab, elegirPestana) }

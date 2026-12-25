@@ -944,4 +944,5 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - El signo sube como un marcapáginas, pasan tres páginas de manga y el número corre hasta el de la portada (`pasosCifra`). Un solo reloj (`Hojeo.t`) que se lee al dibujar; a los 680 ms la capa se quita y la portada, el número y la barra acaban de asentarse solos con las mismas fórmulas, hasta los 1150 ms.
 - Las páginas son tres imágenes pequeñas (~1 MB) pintadas fuera del hilo principal y se curvan con `drawBitmapMesh`; al terminar se sueltan.
 - Una sola vez (`hojear_puesto`), quien tenía otra apertura pasa a «Hojear», salvo «Ninguna». Las demás siguen en Aspecto → Al abrir.
-- Sin la portada debajo (otra pantalla, «Ver animación»), pasan las hojas y el signo se va con la última.
+- Con otra pantalla debajo (un aviso, «Ver animación»), el signo y el número se van al final. En pantallas anchas se centran en lo que deja el riel (`Hojeo.margen`).
+- Las hojas se pintan en `Dispatchers.IO` con un tope de 350 ms: al arrancar, las extensiones llenan `Default`.
