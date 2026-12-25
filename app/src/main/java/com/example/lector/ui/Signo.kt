@@ -193,10 +193,10 @@ class EstadoSigno {
     }
 
     /** Pinta el signo con centro en ([cx], [cy]) y media altura [r]. Los ojos y los cortes son huecos: se ve el fondo. */
-    fun DrawScope.pintar(cx: Float, cy: Float, r: Float, tinta: Color = Luz.Tinta) {
-        val j = junto.value.coerceIn(0f, 1f)
+    fun DrawScope.pintar(cx: Float, cy: Float, r: Float, tinta: Color = Luz.Tinta, j: Float = junto.value, golpe: Float = apreton.value) {
+        @Suppress("NAME_SHADOWING") val j = j.coerceIn(0f, 1f)
         val abre = ojos.value.coerceIn(0f, 1.2f)
-        val q = apreton.value * 0.3f
+        val q = golpe * 0.3f
         val z = r * 0.95f
         val zx = z * (1f + q); val zy = z * (1f - q)
         val ancho = 0.62f

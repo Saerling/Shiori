@@ -25,7 +25,7 @@ object Aspecto {
     private var prefs: SharedPreferences? = null
 
     /** Animación al abrir la app. */
-    var arranque by mutableStateOf(AnimArranque.PORTADA); private set
+    var arranque by mutableStateOf(AnimArranque.HOJEAR); private set
     /** Redondeo de las portadas en toda la app, en dp. */
     var radioPortada by mutableFloatStateOf(14f); private set
     /** Fondo oscuro grafito (como Obsidian) en vez de negro puro. */
@@ -60,7 +60,12 @@ object Aspecto {
         if (prefs != null) return
         val p = ctx.applicationContext.getSharedPreferences("aspecto", Context.MODE_PRIVATE).also { prefs = it }
         grafito = p.getBoolean("grafito", true)
-        arranque = runCatching { AnimArranque.valueOf(p.getString("arranque", null)!!) }.getOrDefault(AnimArranque.PORTADA)
+        arranque = runCatching { AnimArranque.valueOf(p.getString("arranque", null)!!) }.getOrDefault(AnimArranque.HOJEAR)
+        // 0.87: «Hojear» reemplaza a la apertura de antes, también a quien había escogido otra. Una sola vez; «Ninguna» se respeta.
+        if (!p.getBoolean("hojear_puesto", false)) {
+            if (arranque != AnimArranque.NINGUNA) arranque = AnimArranque.HOJEAR
+            p.edit().putBoolean("hojear_puesto", true).putString("arranque", arranque.name).apply()
+        }
         radioPortada = p.getFloat("radio_portada3", 14f)
         mantener = when (p.getString("estilo_menu", null)) {
             "ELEVADO" -> Mantener.ELEVADO
@@ -98,7 +103,7 @@ object Aspecto {
 }
 
 /** Animación al abrir la app. */
-enum class AnimArranque(val nombre: String) { PORTADA("Portada"), PUNTOS("Órbitas"), AGUJERO("Agujero negro"), RAPIDA("Rápida"), NINGUNA("Ninguna") }
+enum class AnimArranque(val nombre: String) { HOJEAR("Hojear"), PORTADA("Portada"), PUNTOS("Órbitas"), AGUJERO("Agujero negro"), RAPIDA("Rápida"), NINGUNA("Ninguna") }
 
 /** Forma de las portadas según el ajuste de redondeo ([escala] para portadas pequeñas). */
 val FormaPortada: androidx.compose.ui.graphics.Shape get() = SuaveShape(Aspecto.radioPortada.dp)

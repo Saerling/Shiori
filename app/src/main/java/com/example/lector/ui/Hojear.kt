@@ -1,0 +1,306 @@
+package com.example.lector.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
+import kotlin.math.PI
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/*
+ * Apertura «Hojear» (la de siempre desde la 0.87, elegida por Juan): el signo sube como un marcapáginas, pasan debajo las
+ * páginas de un manga, el número corre con ellas y se detiene en el capítulo donde quedaste. Empieza en el fotograma de la
+ * pantalla de inicio del sistema y termina en la portada, sin fundido: a los [LIBRE] ms la capa se quita y son la propia
+ * portada y la barra las que acaban de asentarse, con las mismas fórmulas.
+ *
+ * Todo depende de un solo reloj ([Hojeo.t]), que se lee al dibujar: no se recompone nada por fotograma.
+ */
+
+/** Cuándo se puede tocar Inicio y cuándo queda todo quieto (ms). */
+private const val LIBRE = 680f
+private const val FIN = 1150f
+
+/** Cuándo empieza y acaba de pasar cada hoja. La primera es la pantalla de inicio del sistema. */
+private val DESDE = floatArrayOf(60f, 190f, 285f, 365f)
+private val HASTA = floatArrayOf(330f, 420f, 500f, 590f)
+/** Lo que tarda el número en cambiar desde que su hoja empieza a pasar. */
+private const val CAMBIO = 95f
+private const val ENTRA_BARRA = 520f
+
+object Hojeo {
+    /** Ms desde que empezó. En reposo, [FIN]. */
+    var t by mutableFloatStateOf(FIN); internal set
+    var activo by mutableStateOf(false); internal set
+    /** Lo que dice la portada que hay debajo (null si no está a la vista). */
+    var debajo by mutableStateOf<DebajoDeHojear?>(null)
+    /** La capa de las hojas está puesta y pinta ella el signo y el número. */
+    val tapa: Boolean get() = activo && t < LIBRE
+}
+
+class DebajoDeHojear(val dato: DatoPortada, val alto: Dp) {
+    override fun equals(other: Any?) = other is DebajoDeHojear && other.dato == dato && other.alto == alto
+    override fun hashCode() = dato.hashCode() * 31 + alto.hashCode()
+}
+
+private fun tramo(t: Float, a: Float, b: Float) = ((t - a) / (b - a)).coerceIn(0f, 1f)
+
+/** Los resortes de Compose escritos en función del tiempo: de 0 a 1, y un empujón que vuelve a 0. */
+private fun resorte(ms: Float, freno: Float, rigidez: Float): Float {
+    if (ms <= 0f) return 0f
+    val t = ms / 1000f; val w = sqrt(rigidez); val d = w * sqrt(1f - freno * freno)
+    return 1f - exp(-freno * w * t) * (cos(d * t) + freno * w / d * sin(d * t))
+}
+private fun empujon(ms: Float, v: Float, freno: Float, rigidez: Float): Float {
+    if (ms <= 0f) return 0f
+    val t = ms / 1000f; val w = sqrt(rigidez); val d = w * sqrt(1f - freno * freno)
+    return v / d * exp(-freno * w * t) * sin(d * t)
+}
+
+private val Paso = androidx.compose.animation.core.CubicBezierEasing(0.45f, 0.05f, 0.75f, 0.7f)
+private fun avance(hoja: Int, t: Float) = Paso.transform(tramo(t, DESDE[hoja], HASTA[hoja]))
+private fun vuelta(t: Float) = DESDE.count { t > it + CAMBIO }
+
+/** El signo a los [t] ms: del centro de la pantalla a su sitio en la portada; se cierra al salir y se corta al llegar. */
+internal fun DrawScope.signoHojeando(signo: EstadoSigno, t: Float, alto: Float, yFin: Float, rFin: Float) {
+    val s = resorte(t - 20f, 0.62f, 190f)
+    val r0 = RADIO_SISTEMA.dp.toPx()
+    val junto = tramo(t, 0f, 90f) - resorte(t - 520f, 0.6f, 300f)
+    val apreton = empujon(t, 4f, 0.4f, 320f) + empujon(t - 520f, 4f, 0.36f, 380f)
+    with(signo) { pintar(size.width / 2f, alto / 2f + (yFin - alto / 2f) * s, r0 + (rFin - r0) * s, j = junto, golpe = apreton) }
+}
+
+/** El número: un salto corto con cada hoja y, en la última, el rebote con que se queda. */
+internal fun GraphicsLayerScope.datoHojeando(t: Float, primera: Int = 1) {
+    val m = vuelta(t); if (m == 0) { alpha = 0f; return }
+    val u = t - DESDE[m - 1] - CAMBIO
+    val ultima = m == DESDE.size
+    val s = if (ultima) resorte(u, 0.42f, 380f) else resorte(u, 0.7f, 900f)
+    alpha = if (m <= primera) tramo(u, 0f, 60f) else 1f
+    translationY = (if (ultima) 34f else 20f) * density * (1f - s)
+    val e = if (ultima) 0.9f + 0.1f * s else 1f
+    scaleX = e; scaleY = e
+    transformOrigin = TransformOrigin(0.5f, if (size.height > 0f) 116f * density / size.height else 1f)
+}
+
+/** La barra y el mini lector suben cuando sale la última hoja. En reposo no añade nada. */
+@Composable
+fun Modifier.entraConHojear(): Modifier = if (!Hojeo.activo) this else graphicsLayer {
+    val t = Hojeo.t - ENTRA_BARRA
+    alpha = tramo(t, 0f, 110f)
+    translationY = 60f * density * (1f - resorte(t, 0.68f, 260f))
+}
+
+/** Lo que va marcando el número con cada hoja: «Cap. 1», «Cap. 39», «Cap. 80», «Cap. 113». Sin número que correr, solo el final. */
+internal fun pasosCifra(cifra: String): List<String?> {
+    val m = Regex("\\d+").find(cifra)
+    val n = m?.value?.toIntOrNull()
+    if (m == null || n == null || n < 4) return listOf(null, null, null, cifra)
+    val antes = cifra.substring(0, m.range.first)
+    val luego = cifra.substring(m.range.last + 1).let { if (it.startsWith(".")) "" else it }
+    return listOf(1, ceil(n * 0.34f).toInt(), ceil(n * 0.7f).toInt()).map { "$antes$it$luego" } + cifra
+}
+
+@Composable
+fun AperturaHojear(alTerminar: () -> Unit) {
+    val signo = remember { EstadoSigno() }
+    var hojas by remember { mutableStateOf<HojasManga?>(null) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val ancho = constraints.maxWidth; val alto = constraints.maxHeight
+        LaunchedEffect(Unit) {
+            ArranqueRevelado.valor = 1f // Inicio ya está en su sitio debajo: no «emerge»
+            Hojeo.t = 0f; Hojeo.activo = true
+            try {
+                val noche = TemaActual.oscuro
+                hojas = withContext(Dispatchers.Default) { runCatching { HojasManga(ancho, alto, noche) }.getOrNull() }
+                val escala = (currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f).coerceAtLeast(0.05f)
+                val inicio = withFrameNanos { it }
+                var antes = inicio
+                while (Hojeo.t < FIN) withFrameNanos { ahora ->
+                    // Al arrancar se pierden fotogramas: el reloj no salta más de 50 ms, para que las hojas se vean pasar. Con un
+                    // tope: si el móvil va muy apurado, a los 1,5 s se sigue al ritmo real y no se retiene la app.
+                    val dt = (ahora - antes) / 1_000_000f; antes = ahora
+                    Hojeo.t = min(FIN, Hojeo.t + (if (ahora - inicio < 1_500_000_000L) min(dt, 50f) else dt) / escala)
+                }
+            } finally { Hojeo.t = FIN; Hojeo.activo = false }
+            alTerminar()
+        }
+        // Antes del primer latido Hojeo aún no está activo: la capa ya tiene que tapar.
+        val tapa by remember { derivedStateOf { Hojeo.tapa || hojas == null } }
+        if (!tapa) return@BoxWithConstraints
+        val debajo = Hojeo.debajo.takeIf { !SobreLuz.tapada }
+        Canvas(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
+            val t = if (Hojeo.activo) Hojeo.t else 0f
+            val h = hojas
+            if (h == null) drawRect(Luz.Media)
+            else for (k in DESDE.indices.reversed()) {
+                val p = avance(k, t)
+                if (p >= 1f || (k > 0 && avance(k - 1, t) <= 0f)) continue
+                with(h) { pinta(k, p) }
+            }
+            val altoP = debajo?.alto?.toPx() ?: size.height
+            val (y, r) = sitioSigno(size.width, altoP)
+            // Sin la portada debajo (otra pantalla), el signo se va con la última hoja.
+            if (debajo != null || t < 480f) signoHojeando(signo, t, size.height, y, r)
+        }
+        if (debajo != null) {
+            val pasos = remember(debajo.dato.cifra) { pasosCifra(debajo.dato.cifra) }
+            val primera = pasos.indexOfFirst { it != null } + 1
+            val n by remember { derivedStateOf { vuelta(Hojeo.t.takeIf { Hojeo.activo } ?: 0f) } }
+            val cifra = pasos.getOrNull(n - 1)
+            if (cifra != null) Column(
+                Modifier.fillMaxWidth().offset(y = alturaDato(debajo.alto)).padding(horizontal = 28.dp)
+                    .graphicsLayer { datoHojeando(Hojeo.t, primera) }.clearAndSetSemantics { },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CifraYFrase(cifra, debajo.dato.frase, tamFigura(debajo.alto, maxWidth, debajo.dato.cifra.length), esBaja(debajo.alto)) { tramo(Hojeo.t, 560f, LIBRE) }
+            }
+        }
+    }
+}
+
+/**
+ * Las hojas: la del sistema (lisa) y tres páginas de manga con sus viñetas, pintadas una vez en pequeño (≈1 MB cada una) y fuera
+ * del hilo principal. Cada una pasa como una malla curvada que gira sobre el borde derecho, como en un manga.
+ */
+private class HojasManga(ancho: Int, alto: Int, private val noche: Boolean) {
+    private val papel = if (noche) Color(0xFF1C2754) else Color(0xFFD6E3FF)
+    private val hojas: List<Bitmap>
+    private val reverso = lisa(papel)
+
+    init {
+        val k = min(1f, 800f / maxOf(ancho, alto))
+        val w = (ancho * k).toInt().coerceAtLeast(1); val h = (alto * k).toInt().coerceAtLeast(1)
+        hojas = listOf(lisa(if (noche) Color(0xFF0F1630) else Color(0xFFC9DAFD))) + VINETAS.mapIndexed { i, v -> pagina(w, h, v, i + 1) }
+    }
+
+    private fun lisa(c: Color) = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(c.toArgb()) }
+
+    private fun pagina(w: Int, h: Int, vinetas: List<FloatArray>, i: Int): Bitmap {
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); b.eraseColor(papel.toArgb())
+        val c = android.graphics.Canvas(b)
+        val u = w / 412f; val azar = java.util.Random(i * 91L)
+        fun trama(a: Float) = (if (noche) Color(0xFF93B8FF) else Color(0xFF1B2E93)).copy(alpha = a).toArgb()
+        val relleno = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val linea = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = 2f * u; color = trama(0.5f) }
+        val m = 14f * u; val aw = w - 2 * m; val ah = h - 2 * m
+        vinetas.forEachIndexed { n, (x0, y0, x1, y1) ->
+            val r = android.graphics.RectF(m + x0 * aw, m + y0 * ah, m + x1 * aw, m + y1 * ah)
+            c.save(); c.clipRect(r)
+            relleno.color = trama(if (noche) 0.07f + 0.05f * (n % 3) else 0.03f + 0.02f * (n % 3)); c.drawRect(r, relleno)
+            relleno.color = trama(if (noche) 0.13f else 0.06f)
+            if ((n + i) % 2 == 1) c.drawCircle(r.left + r.width() * (0.3f + azar.nextFloat() * 0.4f), r.top + r.height() * 0.45f, min(r.width(), r.height()) * 0.3f, relleno)
+            else {
+                // Líneas de velocidad desde el centro de la viñeta.
+                val largo = r.width() + r.height(); val rayos = android.graphics.Path()
+                repeat(9) { q ->
+                    val a = q / 9f * 2f * PI.toFloat() + azar.nextFloat()
+                    rayos.moveTo(r.centerX(), r.centerY()); rayos.lineTo(r.centerX() + largo * cos(a), r.centerY() + largo * sin(a))
+                    rayos.lineTo(r.centerX() + largo * cos(a + 0.16f), r.centerY() + largo * sin(a + 0.16f)); rayos.close()
+                }
+                c.drawPath(rayos, relleno)
+            }
+            c.restore(); c.drawRoundRect(r, 4f * u, 4f * u, linea)
+        }
+        b.prepareToDraw(); return b
+    }
+
+    private val xs = FloatArray(N + 1); private val es = FloatArray(N + 1); private val giros = FloatArray(N)
+    private val puntos = FloatArray((N + 1) * 4); private val tonos = IntArray((N + 1) * 2)
+    private val pincel = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+    private val entera = android.graphics.RectF()
+
+    /** La hoja [k] cuando ya ha pasado [p] (0 quieta, 1 fuera). */
+    fun DrawScope.pinta(k: Int, p: Float) {
+        val w = size.width; val h = size.height
+        val lienzo = drawContext.canvas.nativeCanvas
+        if (p <= 0f) { entera.set(0f, 0f, w, h); lienzo.drawBitmap(hojas[k], null, entera, pincel); return }
+        // De la costilla (borde derecho) al borde libre, que gira más: así se curva como papel.
+        val d = w / N; val lejos = w * 2.67f
+        var x = w; var z = 0f; var izquierda = w
+        xs[0] = w; es[0] = 1f
+        for (i in 0 until N) {
+            val a = min(p * 3.2f * (0.5f + 0.75f * i / N), 2.6f); giros[i] = a
+            x -= d * cos(a); z += d * sin(a)
+            val e = lejos / (lejos - z); es[i + 1] = e; xs[i + 1] = w - (w - x) * e
+            izquierda = min(izquierda, xs[i + 1])
+        }
+        // La sombra que deja sobre la de abajo.
+        if (izquierda > 0f) drawRect(
+            Brush.horizontalGradient(listOf(SOMBRA.copy(alpha = 0f), SOMBRA), izquierda - w * 0.3f, izquierda),
+            Offset.Zero, Size(w, h),
+        )
+        // Lo que ya ha dado la vuelta enseña el reverso.
+        val doblez = giros.indexOfFirst { it > PI.toFloat() / 2f }.let { if (it < 0) N else it }
+        malla(lienzo, hojas[k], 0, doblez, h, if (noche) 0.3f else 0.1f)
+        if (doblez < N) malla(lienzo, reverso, doblez, N, h, if (noche) 0.12f else 0.05f)
+    }
+
+    private fun malla(lienzo: android.graphics.Canvas, b: Bitmap, desde: Int, hasta: Int, h: Float, sombra: Float) {
+        for (i in 0..N) {
+            val v = i.coerceIn(desde, hasta); val c = N - i // la malla va de izquierda a derecha
+            val y = h / 2f * es[v]
+            puntos[c * 2] = xs[v]; puntos[c * 2 + 1] = h / 2f - y
+            puntos[(N + 1 + c) * 2] = xs[v]; puntos[(N + 1 + c) * 2 + 1] = h / 2f + y
+            val s = sombra * sin(min(giros[(v - 1).coerceAtLeast(0)], PI.toFloat() / 2f))
+            val tono = androidx.compose.ui.graphics.lerp(Color.White, if (noche) Color(0xFF040614) else Color(0xFF263CA0), s).toArgb()
+            tonos[c] = tono; tonos[N + 1 + c] = tono
+        }
+        lienzo.drawBitmapMesh(b, N, 1, puntos, 0, tonos, 0, pincel)
+    }
+
+    private companion object {
+        const val N = 32
+        val SOMBRA = Color(0x1A060A22)
+        val VINETAS = listOf(
+            listOf(floatArrayOf(0f, 0f, 1f, .36f), floatArrayOf(0f, .37f, .46f, .7f), floatArrayOf(.48f, .37f, 1f, .7f), floatArrayOf(0f, .71f, 1f, 1f)),
+            listOf(floatArrayOf(0f, 0f, .6f, .3f), floatArrayOf(.62f, 0f, 1f, .3f), floatArrayOf(0f, .31f, 1f, .72f), floatArrayOf(0f, .73f, .5f, 1f), floatArrayOf(.52f, .73f, 1f, 1f)),
+            listOf(floatArrayOf(0f, 0f, 1f, .5f), floatArrayOf(0f, .51f, .32f, 1f), floatArrayOf(.34f, .51f, 1f, .74f), floatArrayOf(.34f, .75f, 1f, 1f)),
+        )
+    }
+}
+
+/** Para la portada: dónde cae el signo, en un sitio con [alto] px. */
+internal fun Density.sitioSigno(ancho: Float, alto: Float): Pair<Float, Float> {
+    val baja = esBaja(alto.toDp())
+    return alto * alturaSigno(baja) to radioSigno(ancho, alto, baja)
+}

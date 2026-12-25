@@ -128,7 +128,7 @@ private val APARTADOS_AJUSTES = listOf(
 private val AJUSTES_BUSCABLES: List<Triple<String, String, Ruta>> = listOf(
     Triple("Tema", "claro oscuro día noche luz negro puro grafito sistema", Ruta.Apariencia),
     Triple("Color de acento", "color tema portada", Ruta.Apariencia),
-    Triple("Animación al abrir", "portada órbitas agujero negro arranque inicio", Ruta.Apariencia),
+    Triple("Animación al abrir", "hojear portada órbitas agujero negro arranque inicio", Ruta.Apariencia),
     Triple("Gestos de capítulos", "deslizar leído marcar descargar", Ruta.Apariencia),
     Triple("Redondeo de portadas", "esquinas portada", Ruta.Apariencia),
     Triple("Animaciones", "velocidad quitar animaciones movimiento", Ruta.Apariencia),

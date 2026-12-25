@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -129,10 +130,29 @@ fun datoNovedad(comics: List<Comic>, almacen: Almacen, ext: ExtManager?, desde: 
 }
 
 /** Medidas compartidas por la portada y la apertura: el signo cae en el mismo píxel en las dos. */
-private fun radioSigno(ancho: Float, alto: Float, bajo: Boolean) = minOf(ancho * 0.24f, alto * if (bajo) 0.11f else 0.13f)
+internal fun radioSigno(ancho: Float, alto: Float, bajo: Boolean) = minOf(ancho * 0.24f, alto * if (bajo) 0.11f else 0.13f)
 /** Pantallas bajas (móvil tumbado): todo sube para dejar sitio a la barra. */
-private fun esBaja(alto: Dp) = alto < 520.dp
-private fun alturaSigno(bajo: Boolean) = if (bajo) 0.2f else 0.32f
+internal fun esBaja(alto: Dp) = alto < 520.dp
+internal fun alturaSigno(bajo: Boolean) = if (bajo) 0.2f else 0.32f
+
+/** Dónde empieza el dato, y el tamaño de su figura: no crece con el tamaño de letra del sistema, porque ya es enorme. */
+internal fun alturaDato(alto: Dp) = alto * (if (esBaja(alto)) 0.47f else 0.59f) - 116.dp
+internal fun tamFigura(alto: Dp, ancho: Dp, letras: Int) = minOf(96f, alto.value * 0.13f) * minOf(1f, 8f / letras.coerceAtLeast(1)) * minOf(1f, ancho.value / 360f)
+
+/** La figura y su frase, iguales en la portada y en la apertura. */
+@Composable
+internal fun CifraYFrase(cifra: String, frase: String, figura: Float, baja: Boolean, alfaFrase: (() -> Float)? = null) {
+    val densidad = LocalDensity.current
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+        Box(Modifier.height(116.dp), contentAlignment = Alignment.BottomCenter) {
+            LText(
+                cifra, TextStyle(fontFamily = Serif, fontSize = with(densidad) { figura.dp.toSp() }, lineHeight = with(densidad) { (figura * 1.2f).dp.toSp() }, letterSpacing = (-0.02).em),
+                color = Luz.Tinta, maxLines = 1,
+            )
+        }
+        LText(frase, TextStyle(fontFamily = Serif, fontSize = 25.sp, lineHeight = 29.sp, textAlign = TextAlign.Center, lineBreak = LineBreak.Heading), (if (alfaFrase == null) Modifier else Modifier.graphicsLayer { alpha = alfaFrase() }).widthIn(max = if (baja) 520.dp else 300.dp), color = Luz.Tinta, maxLines = 2)
+    }
+}
 
 /** Cuánto sigue la portada por debajo de la pantalla para fundirse con lo que viene. */
 private val COLA = 150.dp
@@ -158,6 +178,10 @@ fun Portada(
     val altoPx = with(densidad) { alto.toPx() }
     val conCola = onBajar != null
     val baja = esBaja(alto)
+
+    // La apertura «Hojear» necesita saber en qué número se detiene.
+    SideEffect { Hojeo.debajo = DebajoDeHojear(dato, alto) }
+    DisposableEffect(Unit) { onDispose { Hojeo.debajo = null } }
 
     // Pasó algo: con la apertura ya fuera, el signo se cierra, abre los ojos, parpadea dos veces y vuelve al reposo.
     LaunchedEffect(dato.clave, ArranqueRevelado.lista, SobreLuz.tapada) {
@@ -207,13 +231,16 @@ fun Portada(
             alpha = (1f - y / (altoPx * 0.45f)).coerceIn(0f, 1f)
         }
         Canvas(Modifier.fillMaxWidth().height(alto).then(alejar)) {
-            with(signo) { pintar(size.width / 2f, size.height * alturaSigno(baja), radioSigno(anchoPx, altoPx, baja)) }
+            val y = size.height * alturaSigno(baja); val r = radioSigno(anchoPx, altoPx, baja)
+            // Mientras pasan las hojas lo pinta la apertura; después, él mismo acaba de asentarse.
+            if (!Hojeo.activo) with(signo) { pintar(size.width / 2f, y, r) }
+            else if (!Hojeo.tapa) signoHojeando(signo, Hojeo.t, size.height, y, r)
         }
-        // La figura no crece con el tamaño de letra del sistema: ya es enorme. La frase sí.
-        val figura = minOf(96f, alto.value * 0.13f) * minOf(1f, 8f / dato.cifra.length.coerceAtLeast(1)) * minOf(1f, maxWidth.value / 360f)
+        val figura = tamFigura(alto, maxWidth, dato.cifra.length)
         val fuente = remember { MutableInteractionSource() }
         Column(
-            Modifier.fillMaxWidth().then(alejar).offset(y = alto * (if (baja) 0.47f else 0.59f) - 116.dp).padding(horizontal = 28.dp).align(Alignment.TopCenter)
+            Modifier.fillMaxWidth().then(alejar).offset(y = alturaDato(alto)).padding(horizontal = 28.dp).align(Alignment.TopCenter)
+                .then(if (Hojeo.activo) Modifier.graphicsLayer { if (Hojeo.tapa) alpha = 0f else datoHojeando(Hojeo.t) } else Modifier)
                 .then(if (onDato != null) Modifier.respuestaFlexible(fuente, 0.96f).clickable(fuente, null, role = Role.Button) { Tacto.tic(); onDato() } else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -223,15 +250,7 @@ fun Portada(
                     (fadeIn(tween(220, 80)) + slideInVertically(spring(0.7f, 260f)) { it / 3 }) togetherWith (fadeOut(tween(120)) + slideOutVertically(tween(160)) { -it / 4 })
                 },
             ) { d ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    Box(Modifier.height(116.dp), contentAlignment = Alignment.BottomCenter) {
-                        LText(
-                            d.cifra, TextStyle(fontFamily = Serif, fontSize = with(densidad) { figura.dp.toSp() }, lineHeight = with(densidad) { (figura * 1.2f).dp.toSp() }, letterSpacing = (-0.02).em),
-                            color = Luz.Tinta, maxLines = 1,
-                        )
-                    }
-                    LText(d.frase, TextStyle(fontFamily = Serif, fontSize = 25.sp, lineHeight = 29.sp, textAlign = TextAlign.Center, lineBreak = LineBreak.Heading), Modifier.widthIn(max = if (baja) 520.dp else 300.dp), color = Luz.Tinta, maxLines = 2)
-                }
+                CifraYFrase(d.cifra, d.frase, figura, baja)
             }
         }
         if (boton != null) {
@@ -249,7 +268,7 @@ fun Portada(
         val pie = with(densidad) { WindowInsets.navigationBars.getBottom(this).toDp() }
         // «Hay más abajo»: una flecha quieta, encima del mini lector.
         if (onBajar != null && alto >= 700.dp) Box(
-            Modifier.align(Alignment.TopCenter).offset(y = alto - 192.dp - pie).then(alejar).size(48.dp).clip(CircleShape)
+            Modifier.align(Alignment.TopCenter).offset(y = alto - 192.dp - pie).then(alejar).entraConHojear().size(48.dp).clip(CircleShape)
                 .clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { Tacto.tic(); onBajar() },
             contentAlignment = Alignment.Center,
         ) { Icon(Iconos.Abajo, "Seguir hacia abajo", tint = Luz.Tinta.copy(alpha = 0.8f), modifier = Modifier.size(26.dp)) }
@@ -257,7 +276,7 @@ fun Portada(
 }
 
 /**
- * Apertura «Portada» (la de siempre desde la 0.85). El primer fotograma es la pantalla de inicio del sistema: el signo,
+ * Apertura «Portada» (la de fábrica en la 0.85 y la 0.86; sigue en Aspecto). El primer fotograma es la pantalla de inicio del sistema: el signo,
  * del mismo tamaño y en el mismo sitio, sobre el color de la luz. Se enciende la luz, el signo sube con rebote a su sitio
  * en la portada y todo se funde con Inicio, que tiene debajo la misma luz y el mismo signo: no hay corte.
  */

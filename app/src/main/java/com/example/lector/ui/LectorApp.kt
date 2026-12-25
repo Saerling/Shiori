@@ -731,7 +731,7 @@ fun Inicio(
         ) {
             Column(
                 // En tablet la barra y el mini lector no se estiran de lado a lado: píldora centrada de ancho máximo.
-                Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 8.dp).widthIn(max = AnchoCromoMax)
+                Modifier.entraConHojear().navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 8.dp).widthIn(max = AnchoCromoMax)
             ) {
                 // El botón de reanudar abre la ficha del último manga leído (no el capítulo).
                 // Solo donde tiene sentido seguir leyendo (Inicio e Historial): en Biblioteca, Explorar, Actualizaciones y

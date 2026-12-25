@@ -81,7 +81,7 @@ class CapturasDisenoTest(private val id: String) {
         val almacen = Almacen.obtener(app); val ext = ExtManager.obtener(app)
         TemaActual.fijar(when (modo) { "dia" -> ModoTema.CLARO; "noche" -> ModoTema.NOCHE; else -> ModoTema.OSCURO_PURO }, true)
         val comics = datos(almacen, ext)
-        ArranqueRevelado.lista = pantalla != "apertura"
+        ArranqueRevelado.lista = pantalla != "apertura" && !pantalla.startsWith("hojear")
         almacen.ultimoAbierto = "ej0"
         val acento = legibleSobreLuz(if (TemaActual.oscuro) Luz.Acento else Luz.AcentoClaro)
         rule.mainClock.autoAdvance = false
@@ -100,15 +100,22 @@ class CapturasDisenoTest(private val id: String) {
                         "categorias" -> EditarCategoriasScreen(almacen) {}
                         "visor" -> Visor(almacen, titulos[0], listOf(CapVisor("c1", "Capítulo 113", Paginas)), 0, 3, null, com.example.lector.ModoVisor.DERECHA_IZQUIERDA, { _, _, _ -> }, {}) {}
                         else -> {
-                            var tab by remember { mutableStateOf(when (pantalla) { "portada", "inicio" -> LectorTab.Home; "novedades" -> LectorTab.Updates; "historial", "historialabajo" -> LectorTab.History; "mas", "masabajo" -> LectorTab.More; "explorar", "extnovedades" -> LectorTab.Search; else -> LectorTab.Library }) }
+                            var tab by remember { mutableStateOf(when (pantalla) { "portada", "inicio", "hojear0", "hojear230", "hojear330", "hojear420", "hojear505", "hojear600", "hojear700", "hojear1300" -> LectorTab.Home; "novedades" -> LectorTab.Updates; "historial", "historialabajo" -> LectorTab.History; "mas", "masabajo" -> LectorTab.More; "explorar", "extnovedades" -> LectorTab.Search; else -> LectorTab.Library }) }
                             Inicio(tab = tab, onTab = { tab = it }, comics = comics, almacen = almacen, alAnadir = {}, alAnadirCarpeta = {}, alAbrir = {}, alEliminar = {}, alRecargar = {})
                         }
                     }
                     PanelesHost()
+                    if (pantalla.startsWith("hojear")) { var abre by remember { mutableStateOf(true) }; if (abre) AperturaHojear { abre = false } }
                 }
             }
         }
-        when (pantalla) { "apertura" -> rule.mainClock.advanceTimeBy(200); "aviso" -> rule.mainClock.advanceTimeBy(1000); else -> avanzar(26) }
+        if (pantalla.startsWith("hojear")) {
+            // Las hojas se pintan en segundo plano: se espera a que estén y se lleva el reloj hasta el instante pedido.
+            val ms = pantalla.removePrefix("hojear").toFloat()
+            rule.mainClock.advanceTimeByFrame(); Thread.sleep(400); rule.mainClock.advanceTimeByFrame()
+            var i = 0; while (Hojeo.activo && Hojeo.t < ms && i++ < 200) rule.mainClock.advanceTimeByFrame()
+            if (ms > 1200f) check(!Hojeo.activo) { "«Hojear» no terminó" }
+        } else when (pantalla) { "apertura" -> rule.mainClock.advanceTimeBy(200); "aviso" -> rule.mainClock.advanceTimeBy(1000); else -> avanzar(26) }
         if (pantalla.endsWith("abajo")) { rule.onRoot().performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.2f) }; avanzar(16) }
         when (pantalla) {
             "inicio" -> { androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { SobreLuz.alternar++ }; avanzar(16) }
@@ -202,6 +209,7 @@ class CapturasDisenoTest(private val id: String) {
         fun ids(): List<Array<Any>> = (listOf(
             "portada", "inicio", "biblioteca", "filtro", "explorar", "extnovedades", "novedades", "historial", "historialabajo", "mas", "masabajo",
             "ficha", "fichaabajo", "visor", "ajustes", "aspecto", "visorajustes", "estadisticas", "categorias", "apertura", "aviso", "tumbado",
+            "hojear0", "hojear230", "hojear330", "hojear420", "hojear505", "hojear600", "hojear700", "hojear1300",
         ).flatMap { s -> listOf("$s-dia", "$s-noche") } + listOf("portada", "inicio", "ficha", "historial", "mas").map { "$it-negro" }).map { arrayOf<Any>(it) }
     }
 }
