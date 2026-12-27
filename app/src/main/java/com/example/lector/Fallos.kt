@@ -34,6 +34,7 @@ object Fallos {
             // Un hilo de red que muere por falta de memoria no arrastra a la app: OkHttp cierra esa conexión y crea otro.
             if (error is OutOfMemoryError && hilo.name.startsWith("OkHttp")) {
                 runCatching { com.example.lector.ext.FuentesEnUso.abortar(null) }
+                runCatching { android.util.Log.e("Lector", "Sin memoria en ${hilo.name}", error) }
                 return@setDefaultUncaughtExceptionHandler
             }
             runCatching {

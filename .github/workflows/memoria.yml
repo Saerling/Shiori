@@ -11,8 +11,20 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[memoria]')
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [antes, ahora]
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      # «antes» es la 0.87 (con las mismas medidas añadidas), para comparar en el mismo emulador.
+      - name: Volver al motor de la 0.87
+        if: matrix.version == 'antes'
+        run: |
+          git checkout d0e4d0f -- app
+          rm -f app/src/main/java/com/example/lector/ext/FrenoMemoria.kt app/src/test/java/com/example/lector/ext/FrenoMemoriaTest.kt
+          git checkout HEAD -- app/src/main/java/com/example/lector/ui/PruebaMemoria.kt app/src/main/java/com/example/lector/ui/LectorApp.kt
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4

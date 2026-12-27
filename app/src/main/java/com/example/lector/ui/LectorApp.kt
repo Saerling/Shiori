@@ -220,15 +220,17 @@ fun Inicio(
                         inf
                     }
                 }
-                // «probar-memoria:<paquete>|<consulta>|<idiomas con coma>|<sinrangos>»: búsqueda global midiendo la memoria.
+                // «probar-memoria:<paquete>|<consulta>|<idiomas con coma>|<sinrangos, lastre300, relacionados>»: búsqueda global midiendo la memoria.
                 if (destino?.startsWith("probar-memoria:") == true && depurable) {
                     val (pkg, q, langs, modo) = (destino.removePrefix("probar-memoria:") + "|||").split('|').map { it.replace('_', ' ') }
                     PruebaMemoria.activa = true
-                    PruebaMemoria.sinRangos = modo == "sinrangos"
+                    PruebaMemoria.sinRangos = "sinrangos" in modo
+                    PruebaMemoria.ocupar(Regex("lastre(\\d+)").find(modo)?.groupValues?.get(1)?.toInt() ?: 0)
                     PruebaMemoria.vigilar { PruebaMemoria.activa }
                     val n = PruebaMemoria.preparar(ext, pkg, langs.split(',').filter { it.isNotBlank() }.toSet())
                     android.util.Log.i("LectorPrueba", "memoria: $n fuentes, consulta «$q»")
-                    consultaGlobal = q; ruta = Ruta.BusquedaGlobal
+                    if ("relacionados" in modo) PruebaMemoria.relacionados(ext, pkg, q)
+                    else { consultaGlobal = q; ruta = Ruta.BusquedaGlobal }
                 }
                 // «Fuente no disponible»: abre un manga de una fuente que no existe (busca su título en las demás).
                 if (destino?.startsWith("probar-huerfano:") == true && depurable) {

@@ -7,6 +7,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.supervisorScope
 import okhttp3.Call
@@ -67,6 +68,18 @@ object FuentesEnUso {
      * la fuente). Si quien lo pidió ya no lo espera, también se cortan sus peticiones de red.
      */
     suspend fun <T> con(f: FuenteUI, bloque: suspend () -> T): T {
+        repeat(2) {
+            try { return unaVez(f, bloque) } catch (e: IOException) {
+                // Algunas extensiones (Hitomi) comparten una sola carpeta de caché entre todos sus idiomas y, al buscar
+                // en varios a la vez, se borran archivos unas a otras. No es un fallo de la web: se repite.
+                if (e is FuenteFrenada || "/cache/" !in e.message.orEmpty()) throw e
+                delay(200)
+            }
+        }
+        return unaVez(f, bloque)
+    }
+
+    private suspend fun <T> unaVez(f: FuenteUI, bloque: suspend () -> T): T {
         val t = Tarea(f.id, f.nombre)
         tareas.add(t)
         vigilar()
@@ -80,7 +93,7 @@ object FuentesEnUso {
         } catch (e: Throwable) {
             currentCoroutineContext().ensureActive()
             if (generateSequence(e) { it.cause }.take(8).any { it is OutOfMemoryError }) {
-                runCatching { alLiberarMemoria() }
+                liberar()
                 throw FuenteFrenada(SIN_MEMORIA)
             }
             val m = t.motivo
@@ -92,6 +105,7 @@ object FuentesEnUso {
             }
         } finally {
             tareas.remove(t)
+            Memoria.soltar(t)
         }
     }
 
@@ -121,18 +135,30 @@ object FuentesEnUso {
         try { tareas.forEach { it.frenar(SIN_MEMORIA) } } catch (_: Throwable) { }
     }
 
-    private fun revisar() {
-        if (Memoria.usada() < Memoria.max * 7 / 10) return
-        // Mucho de lo «usado» puede ser basura sin recoger: se decide con lo que queda después de recogerla.
-        if (!Memoria.recoger() && Memoria.usada() < Memoria.max * 9 / 10) return
-        if (Memoria.usada() < Memoria.max * 7 / 10) return
-        // Primero se suelta lo que guarda la propia app (portadas, páginas ya vistas); si no basta, se frena.
+    private var liberadoEn = 0L
+
+    /** Suelta lo que guarda la propia app (portadas, páginas ya vistas), como mucho una vez cada 10 s. */
+    @Synchronized internal fun liberar() {
+        val ahora = System.nanoTime() / 1_000_000
+        if (liberadoEn != 0L && ahora - liberadoEn < 10_000) return
+        liberadoEn = ahora
         try { alLiberarMemoria() } catch (_: Throwable) { }
+    }
+
+    private fun revisar() {
+        val alta = Memoria.max * 8 / 10
+        val critica = Memoria.max * 9 / 10
+        if (Memoria.usada() < alta) return
+        // Mucho de lo «usado» puede ser basura sin recoger: se decide con lo que queda después de recogerla.
+        if (!Memoria.recoger() && Memoria.usada() < critica) return
+        if (Memoria.usada() < alta) return
+        liberar()
         Memoria.recoger(ya = true)
         val u = Memoria.usada()
-        if (u < Memoria.max * 7 / 10) return
-        if (u > Memoria.max * 85 / 100) frenarTodas()
-        else tareas.filter { it.motivo == null }.maxByOrNull { it.bajado }?.frenar(SIN_MEMORIA)
+        if (u < alta) return
+        // Se frena a la que más ha bajado, y solo si ha bajado algo de peso; con la memoria casi llena, a todas.
+        if (u > critica) frenarTodas()
+        else tareas.filter { it.motivo == null && it.bajado > Memoria.GRANDE }.maxByOrNull { it.bajado }?.frenar(SIN_MEMORIA)
         Log.w("LectorPrueba", "memoria al ${u * 100 / Memoria.max} %: freno")
     }
 }
@@ -147,6 +173,9 @@ internal object Memoria {
     private val rt = Runtime.getRuntime()
     val max: Long = rt.maxMemory()
     fun usada() = rt.totalMemory() - rt.freeMemory()
+
+    /** Hasta aquí se reparte sitio; el vigía frena por encima, a partir del 80 %. */
+    private val tope = max * 3 / 4
 
     const val GRANDE = 512L * 1024
     private const val PASO = 1024L * 1024
@@ -170,39 +199,56 @@ internal object Memoria {
     }
     private val huecos: MutableSet<Hueco> = ConcurrentHashMap.newKeySet()
 
+    /** La tarea terminó: lo que armó ya es basura, así que su sitio queda libre (aunque no cerrara sus respuestas). */
+    fun soltar(t: FuentesEnUso.Tarea) { huecos.removeAll { it.tarea === t } }
+
     /** Cuánto ocupa abierto un byte bajado: los índices binarios se vuelven listas de objetos; el texto, mucho menos. */
-    fun factor(tipo: String?): Int = if (tipo != null && (tipo.startsWith("text/") || "json" in tipo || "xml" in tipo || "javascript" in tipo)) 8 else 18
+    fun factor(tipo: String?): Int = when {
+        tipo == null -> 18
+        tipo.startsWith("image/") || "zip" in tipo -> 3
+        tipo.startsWith("text/") || "json" in tipo || "xml" in tipo || "javascript" in tipo -> 8
+        else -> 18
+    }
 
     /** Aparta sitio para [bytes] más en [h]. Lanza [FuenteFrenada] si no caben. */
     fun apartar(h: Hueco, bytes: Long, factor: Int, cancelada: () -> Boolean) {
         val pide = bytes * factor
         val limite = System.nanoTime() / 1_000_000 + ESPERA_MS
         while (true) {
+            h.tarea.motivo?.let { throw FuenteFrenada(it) }
             if (cancelada()) throw IOException("Canceled")
             if (cabe(h, pide)) return
             recoger()
             if (cabe(h, pide)) return
-            // Lo de otra fuente, o algo propio ya cerrado, se va a soltar: vale la pena esperar.
-            val esperable = huecos.any { it.tarea !== h.tarea || it.caduca != Long.MAX_VALUE }
-            if (!esperable || pide > max * 8 / 10 || System.nanoTime() / 1_000_000 > limite) {
+            // Mientras haya otra respuesta abriéndose (de otra fuente o de esta), se va a soltar sitio: vale la pena esperar.
+            val esperable = huecos.any { it !== h } && pide <= tope && System.nanoTime() / 1_000_000 < limite
+            if (!esperable) {
+                // Última comprobación, sin lo que guarda la app y con la basura recogida: no rendirse por memoria que sobra.
+                FuentesEnUso.liberar()
+                recoger(ya = true)
+                if (cabe(h, pide)) return
                 h.tarea.frenar(FuentesEnUso.SIN_MEMORIA)
                 throw FuenteFrenada(FuentesEnUso.SIN_MEMORIA)
             }
-            Thread.sleep(150)
+            try { Thread.sleep(150) } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw java.io.InterruptedIOException("interrupted")
+            }
         }
     }
 
     @Synchronized private fun cabe(h: Hueco, pide: Long): Boolean {
         val ahora = System.nanoTime() / 1_000_000
         huecos.removeAll { it.caduca < ahora }
-        if (usada() + huecos.sumOf { it.bytes } + pide > max * 8 / 10) return false
+        if (usada() + huecos.sumOf { it.bytes } + pide > tope) return false
         h.bytes += pide
         huecos.add(h)
         return true
     }
 
     /** Respuesta que aparta sitio para lo grande antes de leerlo y se corta si la fuente se frena. */
-    fun vigilada(cuerpo: ResponseBody, t: FuentesEnUso.Tarea, cancelada: () -> Boolean): ResponseBody {
+    fun vigilada(cuerpo: ResponseBody, t: FuentesEnUso.Tarea, llamada: Call): ResponseBody {
+        val cancelada = { llamada.isCanceled() }
         val f = factor(cuerpo.contentType()?.toString())
         val largo = cuerpo.contentLength()
         val h = Hueco(t)
@@ -213,6 +259,7 @@ internal object Memoria {
             override fun read(sink: Buffer, byteCount: Long): Long {
                 t.motivo?.let { throw FuenteFrenada(it) }
                 val n = super.read(sink, byteCount)
+                if (n < 0) h.soltar()
                 if (n > 0) {
                     leido += n; t.bajado += n
                     // Sin tamaño anunciado (o si mentía): se aparta por tramos, según llega.
@@ -220,7 +267,7 @@ internal object Memoria {
                 }
                 return n
             }
-            override fun close() { try { super.close() } finally { h.soltar() } }
+            override fun close() { try { super.close() } finally { h.soltar(); t.soltar(llamada) } }
         }
         return fuente.buffer().asResponseBody(cuerpo.contentType(), largo)
     }
@@ -235,9 +282,9 @@ object EscuchaRed : okhttp3.EventListener.Factory {
     override fun create(call: Call): okhttp3.EventListener {
         val t = FuentesEnUso.actual.get() ?: return okhttp3.EventListener.NONE
         duenas[call] = java.lang.ref.WeakReference(t)
+        // «callEnd» puede llegar antes de que se lea el cuerpo: la petición se suelta al cerrarlo (ver Memoria.vigilada).
         return object : okhttp3.EventListener() {
             override fun callStart(call: Call) = t.anotar(call)
-            override fun callEnd(call: Call) = t.soltar(call)
             override fun callFailed(call: Call, ioe: IOException) = t.soltar(call)
         }
     }
@@ -249,14 +296,17 @@ object CorteRed : okhttp3.Interceptor {
         val t = EscuchaRed.tareaDe(chain.call()) ?: return chain.proceed(chain.request())
         t.motivo?.let { throw FuenteFrenada(it) }
         try {
-            val r = chain.proceed(PruebaMemoria.peticion(chain.request()))
+            // Los interceptores de la extensión pueden pedir más cosas en este hilo: también son de esta tarea.
+            val antes = FuentesEnUso.actual.get()
+            FuentesEnUso.actual.set(t)
+            val r = try { chain.proceed(PruebaMemoria.peticion(chain.request())) } finally { FuentesEnUso.actual.set(antes) }
             if (PruebaMemoria.activa) Log.i(
                 "LectorPrueba", "red ${r.code} ${r.header("Content-Length") ?: "?"} pedido=${chain.request().header("Range") ?: "entero"} " +
                     "dado=${r.header("Content-Range") ?: "-"} cache=${r.cacheResponse != null} ${r.request.url.encodedPath.takeLast(60)}",
             )
             if (chain.request().method == "HEAD") return r // anuncia un tamaño que no trae
             return try {
-                r.newBuilder().body(Memoria.vigilada(r.body, t) { chain.call().isCanceled() }).build()
+                r.newBuilder().body(Memoria.vigilada(r.body, t, chain.call())).build()
             } catch (e: Throwable) { r.close(); throw e }
         } catch (e: OutOfMemoryError) {
             // En un hilo de OkHttp, un OutOfMemoryError sin atrapar cierra la app.
