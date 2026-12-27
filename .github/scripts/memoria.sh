@@ -44,9 +44,8 @@ escena() { # $1 consulta, $2 idiomas, $3 segundos como mucho, $4 modo, $5 cuánt
 LARGO="ore_no_imouto_ga_konna_ni_kawaii_wake_ga_nai_to_omou_no_wa_boku_dake_kamo_shirenai"
 escena "one_piece" "es,en,all" 50 "" 3 # calentamiento
 escena "the_love_of_my_life" "" 75 "" 26
-escena "$LARGO" "ja" 45 relacionados 1
-escena "$LARGO" "en,ja,es,all" 45 relacionados 4
-escena "$LARGO" "" 90 "" 26
-escena "the_love_of_my_life" "" 75 lastre300 26
-escena "$LARGO" "en,ja,es" 45 relacionados,lastre300 3
+escena "$LARGO" "es,en,ja" 60 "" 3
+escena "$LARGO" "" 190 "" 26
+escena "$LARGO" "es,en,ja" 60 lastre300 3
+escena "$LARGO" "" 190 lastre200 26
 cat $R

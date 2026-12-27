@@ -229,6 +229,7 @@ internal fun rememberResultadosGlobales(fuentes: List<FuenteUI>, consulta: Strin
         // 12 a la vez (son webs distintas), 12 s como mucho por fuente (las lentas o con Cloudflare no frenan a las
         // demás) y lo ya buscado sale al instante de la memoria.
         val limite = Semaphore(5)
+        val porExtension = HashMap<String, Semaphore>()
         val omitidas = if (fuentes.size > 1) FuentesOmitidas.omitidas else emptySet()
         fuentes.forEach { f ->
             resultados[f.id] = CacheBusquedas.leer(f.id, q)?.let { EstadoBusqueda.Hecho(it) }
@@ -236,7 +237,9 @@ internal fun rememberResultadosGlobales(fuentes: List<FuenteUI>, consulta: Strin
         }
         fuentes.filter { resultados[it.id] is EstadoBusqueda.Cargando }.forEach { f ->
             launch {
-                limite.withPermit {
+                // Los idiomas de una misma extensión van contra la misma web y bajan los mismos índices: de dos en dos,
+                // y la espera no cuenta en los 12 s. Con cinco a la vez se estorbaban y ninguno llegaba a tiempo.
+                porExtension.getOrPut(f.pkg) { Semaphore(2) }.withPermit { limite.withPermit {
                     resultados[f.id] = try {
                         // En su propio grupo de hilos: una fuente colgada no deja sin hilos al resto de la app.
                         // La búsqueda va aparte: si se cuelga, se deja de esperar a los 12 s y no retiene el turno.
@@ -260,7 +263,7 @@ internal fun rememberResultadosGlobales(fuentes: List<FuenteUI>, consulta: Strin
                     if (PruebaMemoria.activa) android.util.Log.i("LectorPrueba", "busqueda ${f.lang}: " + when (val e = resultados[f.id]) {
                         is EstadoBusqueda.Hecho -> "${e.mangas.size} resultados"; is EstadoBusqueda.Fallo -> "FALLO ${e.motivo}"; else -> "?"
                     })
-                }
+                } }
             }
         }
     }
