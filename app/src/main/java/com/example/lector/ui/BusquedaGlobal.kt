@@ -195,7 +195,8 @@ private val hilosBusqueda = java.util.concurrent.Executors.newFixedThreadPool(5)
  */
 internal object FuentesOmitidas {
     private var prefs: android.content.SharedPreferences? = null
-    private val activas = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    // Con cuenta: al cambiar el texto, la búsqueda vieja de una fuente termina cuando la nueva ya empezó.
+    private val activas = HashMap<Long, Int>()
     var omitidas by mutableStateOf(emptySet<Long>()); private set
 
     fun iniciar(ctx: android.content.Context) {
@@ -207,9 +208,13 @@ internal object FuentesOmitidas {
         omitidas = antes.mapNotNull { it.toLongOrNull() }.toSet()
         p.edit().putStringSet("omitidas", omitidas.map { "$it" }.toSet()).remove("activas").putBoolean("freno_088", true).commit()
     }
-    private fun guardarActivas() { prefs?.edit()?.putStringSet("activas", activas.map { "$it" }.toSet())?.commit() }
-    fun empieza(id: Long) { activas.add(id); guardarActivas() }
-    fun termina(id: Long) { activas.remove(id); guardarActivas() }
+    private fun guardarActivas() { prefs?.edit()?.putStringSet("activas", activas.keys.map { "$it" }.toSet())?.commit() }
+    @Synchronized fun empieza(id: Long) { activas[id] = (activas[id] ?: 0) + 1; guardarActivas() }
+    @Synchronized fun termina(id: Long) {
+        val quedan = (activas[id] ?: 1) - 1
+        if (quedan > 0) activas[id] = quedan else activas.remove(id)
+        guardarActivas()
+    }
     fun incluir(id: Long) { omitidas = omitidas - id; prefs?.edit()?.putStringSet("omitidas", omitidas.map { "$it" }.toSet())?.apply() }
     fun restablecer() { omitidas = emptySet(); prefs?.edit()?.remove("omitidas")?.apply() }
 }

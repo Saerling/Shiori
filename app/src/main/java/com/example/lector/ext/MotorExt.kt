@@ -282,7 +282,8 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
         val deExt = runCatching { FuentesEnUso.con(fuente) { src.getPageList(sCapitulo(capitulo)) } }
         deExt.exceptionOrNull()?.let {
             // Cancelado, o «429/503» (la web pide esperar): eso lo maneja conReintentos, no el WebView.
-            if (it is kotlinx.coroutines.CancellationException || it.message.orEmpty().let { m -> "429" in m || "503" in m }) throw it
+            // Sin memoria tampoco: abrir además un WebView solo lo empeora.
+            if (it is kotlinx.coroutines.CancellationException || (it is FuenteFrenada && it.message == FuentesEnUso.SIN_MEMORIA) || it.message.orEmpty().let { m -> "429" in m || "503" in m }) throw it
         }
         val lista = deExt.getOrNull()?.takeIf { it.isNotEmpty() }
             ?: paginasPorWeb(src, capitulo)

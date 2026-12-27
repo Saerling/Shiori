@@ -39,6 +39,8 @@ object FuentesEnUso {
     class Tarea(val id: Long, val nombre: String) {
         @Volatile var motivo: String? = null; private set
         @Volatile internal var trabajo: Job? = null
+        @Volatile internal var frenadaEn = 0L
+        @Volatile internal var terminada = false
         /** Lo que ha bajado: con la memoria justa se frena primero a la que más pesa. */
         @Volatile var bajado = 0L
         private val llamadas: MutableSet<Call> = ConcurrentHashMap.newKeySet()
@@ -47,7 +49,7 @@ object FuentesEnUso {
         internal fun soltar(c: Call) { llamadas.remove(c) }
 
         fun frenar(por: String) {
-            if (motivo == null) motivo = por
+            if (motivo == null) { frenadaEn = Memoria.ahora(); motivo = por }
             trabajo?.cancel()
             llamadas.forEach { runCatching { it.cancel() } }
         }
@@ -104,6 +106,7 @@ object FuentesEnUso {
                 else -> e
             }
         } finally {
+            t.terminada = true
             tareas.remove(t)
             Memoria.soltar(t)
         }
@@ -145,20 +148,28 @@ object FuentesEnUso {
         try { alLiberarMemoria() } catch (_: Throwable) { }
     }
 
+    /** ¿Hay otra fuente con algo grande entre manos? Cuando acabe, soltará memoria. */
+    internal fun otraConPeso(t: Tarea) = tareas.any { it !== t && it.bajado > Memoria.GRANDE }
+
+    private var revisadoEn = 0L
+
     private fun revisar() {
         val alta = Memoria.max * 8 / 10
-        val critica = Memoria.max * 9 / 10
         if (Memoria.usada() < alta) return
+        if (Memoria.ahora() - revisadoEn < 500 && Memoria.usada() < Memoria.max * 95 / 100) return
         // Mucho de lo «usado» puede ser basura sin recoger: se decide con lo que queda después de recogerla.
-        if (!Memoria.recoger() && Memoria.usada() < critica) return
-        if (Memoria.usada() < alta) return
         liberar()
         Memoria.recoger(ya = true)
+        revisadoEn = Memoria.ahora()
         val u = Memoria.usada()
         if (u < alta) return
-        // Se frena a la que más ha bajado, y solo si ha bajado algo de peso; con la memoria casi llena, a todas.
-        if (u > critica) frenarTodas()
-        else tareas.filter { it.motivo == null && it.bajado > Memoria.GRANDE }.maxByOrNull { it.bajado }?.frenar(SIN_MEMORIA)
+        if (u > Memoria.max * 9 / 10) frenarTodas()
+        else {
+            // Una recién frenada puede tardar en soltar lo suyo: se le da un momento antes de frenar a otra.
+            if (tareas.any { it.motivo != null && revisadoEn - it.frenadaEn < 3_000 }) return
+            // A la que más ha bajado, y solo si ha bajado algo de peso.
+            tareas.filter { it.motivo == null && it.bajado > Memoria.GRANDE }.maxByOrNull { it.bajado }?.frenar(SIN_MEMORIA)
+        }
         Log.w("LectorPrueba", "memoria al ${u * 100 / Memoria.max} %: freno")
     }
 }
@@ -172,6 +183,7 @@ object FuentesEnUso {
 internal object Memoria {
     private val rt = Runtime.getRuntime()
     val max: Long = rt.maxMemory()
+    fun ahora() = System.nanoTime() / 1_000_000
     fun usada() = rt.totalMemory() - rt.freeMemory()
 
     /** Hasta aquí se reparte sitio; el vigía frena por encima, a partir del 80 %. */
@@ -200,13 +212,13 @@ internal object Memoria {
     private val huecos: MutableSet<Hueco> = ConcurrentHashMap.newKeySet()
 
     /** La tarea terminó: lo que armó ya es basura, así que su sitio queda libre (aunque no cerrara sus respuestas). */
-    fun soltar(t: FuentesEnUso.Tarea) { huecos.removeAll { it.tarea === t } }
+    @Synchronized fun soltar(t: FuentesEnUso.Tarea) { huecos.removeAll { it.tarea === t } }
 
     /** Cuánto ocupa abierto un byte bajado: los índices binarios se vuelven listas de objetos; el texto, mucho menos. */
     fun factor(tipo: String?): Int = when {
         tipo == null -> 18
         tipo.startsWith("image/") || "zip" in tipo -> 3
-        tipo.startsWith("text/") || "json" in tipo || "xml" in tipo || "javascript" in tipo -> 8
+        tipo.startsWith("text/") || "json" in tipo || "xml" in tipo || "javascript" in tipo -> 5
         else -> 18
     }
 
@@ -220,8 +232,8 @@ internal object Memoria {
             if (cabe(h, pide)) return
             recoger()
             if (cabe(h, pide)) return
-            // Mientras haya otra respuesta abriéndose (de otra fuente o de esta), se va a soltar sitio: vale la pena esperar.
-            val esperable = huecos.any { it !== h } && pide <= tope && System.nanoTime() / 1_000_000 < limite
+            // Mientras haya otra respuesta abriéndose, u otra fuente con listas grandes, se va a soltar sitio: se espera.
+            val esperable = (huecos.any { it !== h } || FuentesEnUso.otraConPeso(h.tarea)) && pide <= tope && System.nanoTime() / 1_000_000 < limite
             if (!esperable) {
                 // Última comprobación, sin lo que guarda la app y con la basura recogida: no rendirse por memoria que sobra.
                 FuentesEnUso.liberar()
@@ -242,7 +254,7 @@ internal object Memoria {
         huecos.removeAll { it.caduca < ahora }
         if (usada() + huecos.sumOf { it.bytes } + pide > tope) return false
         h.bytes += pide
-        huecos.add(h)
+        if (!h.tarea.terminada) huecos.add(h)
         return true
     }
 
