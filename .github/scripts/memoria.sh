@@ -21,24 +21,30 @@ adb wait-for-device; for i in $(seq 1 60); do adb shell pm path android >/dev/nu
 adb install -r hitomi.apk >> $R 2>&1
 adb install -r app/build/outputs/apk/silencio/app-silencio.apk >> $R 2>&1
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
-n=0
-escena() { # $1 consulta, $2 idiomas, $3 segundos
+n=-1
+escena() { # $1 consulta, $2 idiomas, $3 segundos como mucho, $4 modo, $5 cuántas fuentes se esperan
   n=$((n+1)); adb shell am force-stop $PKG; adb shell pm clear $PKG >/dev/null; adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS; adb logcat -c
-  adb shell "am start -n $PKG/com.example.lector.MainActivity --es destino 'probar-memoria:$EXT|$1|$2'" >/dev/null
-  sleep "$3"
+  adb shell "am start -n $PKG/com.example.lector.MainActivity --es destino 'probar-memoria:$EXT|$1|$2|$4'" >/dev/null
+  sleep 12
+  for i in $(seq 1 $(( ($3-12)/3 ))); do
+    sleep 3; [ -z "$(adb shell pidof $PKG)" ] && break
+    [ "$(adb logcat -d -s LectorPrueba | grep -c ' busqueda ')" -ge "$5" ] && { sleep 6; break; }
+  done
   adb logcat -d > "logcat-memoria-$n.txt"
-  { echo; echo "===== $n: «$1» idiomas=${2:-todos} ====="
-    grep "LectorPrueba" "logcat-memoria-$n.txt" | grep -E "memoria|busqueda" | sed 's/.*LectorPrueba: //'
+  { echo; echo "===== $n: «$1» idiomas=${2:-todos} $4 ====="
+    grep "LectorPrueba" "logcat-memoria-$n.txt" | grep -E "memoria|busqueda" | sed 's/.*LectorPrueba: //' | head -34
     echo "heap: $(grep -oE 'heap usado=[0-9]+' "logcat-memoria-$n.txt" | grep -oE '[0-9]+' | tr '\n' ' ')"
-    echo "pico: $(grep -oE 'pico=[0-9]+ max=[0-9]+' "logcat-memoria-$n.txt" | sort -t= -k2 -n | tail -1)"
-    echo "respuestas más grandes:"; grep -oE 'red [0-9]+ .*' "logcat-memoria-$n.txt" | sort -k3 -n -r | head -12
+    echo "pico: $(grep -oE 'heap .*pico=.*' "logcat-memoria-$n.txt" | tail -1)"
+    echo "respuestas más grandes:"; grep -oE 'red [0-9]+ .*' "logcat-memoria-$n.txt" | sort -k3 -n -r | uniq | head -4
     echo "peticiones: $(grep -c 'LectorPrueba: red ' "logcat-memoria-$n.txt")"
-    grep -E "OutOfMemoryError|SIN MEMORIA" "logcat-memoria-$n.txt" | cut -c1-260 | sort | uniq -c | head -8
-    grep -A14 "FATAL EXCEPTION" "logcat-memoria-$n.txt" | cut -c1-220 | head -30
+    grep -E "OutOfMemoryError|SIN MEMORIA" "logcat-memoria-$n.txt" | cut -c1-260 | cut -d' ' -f6- | sort | uniq -c | sort -rn | head -6
+    grep -A9 "FATAL EXCEPTION" "logcat-memoria-$n.txt" | cut -c32-250 | head -20
     [ -n "$(adb shell pidof $PKG)" ] && echo "RESULTADO: la app sigue abierta" || echo "RESULTADO: LA APP SE CERRÓ"
   } >> $R; }
-escena "love_school" "" 100
-escena "the_love_of_my_life" "es,en,ja" 60
-escena "the_love_of_my_life" "" 100
-escena "one_piece" "es,en,all" 45
+escena "one_piece" "es,en,all" 50 "" 3 # calentamiento
+escena "the_love_of_my_life" "" 90 "" 26
+escena "the_love_of_my_life" "es,en,ja" 75 sinrangos 3
+escena "the_love_of_my_life" "" 90 sinrangos 26
+adb emu network speed hsdpa
+escena "the_love_of_my_life" "" 120 "" 26
 cat $R

@@ -598,7 +598,7 @@ object FuentesEnUso {
 object CorteRed : okhttp3.Interceptor {
     override fun intercept(chain: okhttp3.Interceptor.Chain): okhttp3.Response {
         if (FuentesEnUso.abortado()) throw java.io.IOException("Cancelado: la fuente tardaba demasiado o gastaba demasiada memoria")
-        val r = chain.proceed(chain.request())
+        val r = chain.proceed(com.example.lector.ui.PruebaMemoria.peticion(chain.request()))
         if (com.example.lector.ui.PruebaMemoria.activa) Log.i(
             "LectorPrueba", "red ${r.code} ${r.header("Content-Length") ?: "?"} pedido=${chain.request().header("Range") ?: "entero"} " +
                 "dado=${r.header("Content-Range") ?: "-"} cache=${r.cacheResponse != null} ${r.request.url.encodedPath.takeLast(60)}",

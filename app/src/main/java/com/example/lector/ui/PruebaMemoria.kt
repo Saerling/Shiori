@@ -12,6 +12,12 @@ object PruebaMemoria {
     /** Con la prueba en marcha, cada respuesta de red deja su tamaño en el registro (ver CorteRed). */
     @Volatile var activa = false
 
+    /** Imita un servidor que ignora «Range» en el índice de Hitomi: en vez de un trozo manda los 2,7 GB enteros. */
+    @Volatile var sinRangos = false
+
+    fun peticion(r: okhttp3.Request): okhttp3.Request =
+        if (sinRangos && r.url.encodedPath.endsWith(".data")) r.newBuilder().removeHeader("Range").build() else r
+
     fun mb(b: Long) = b / 1_048_576
 
     /** Anota cada segundo la memoria en uso y el máximo visto. Con [seguir] en falso, termina. */

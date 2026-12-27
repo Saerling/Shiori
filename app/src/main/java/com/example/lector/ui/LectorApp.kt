@@ -220,10 +220,11 @@ fun Inicio(
                         inf
                     }
                 }
-                // «probar-memoria:<paquete>|<consulta>|<idiomas con coma>»: búsqueda global midiendo la memoria.
+                // «probar-memoria:<paquete>|<consulta>|<idiomas con coma>|<sinrangos>»: búsqueda global midiendo la memoria.
                 if (destino?.startsWith("probar-memoria:") == true && depurable) {
-                    val (pkg, q, langs) = (destino.removePrefix("probar-memoria:") + "||").split('|').map { it.replace('_', ' ') }
+                    val (pkg, q, langs, modo) = (destino.removePrefix("probar-memoria:") + "|||").split('|').map { it.replace('_', ' ') }
                     PruebaMemoria.activa = true
+                    PruebaMemoria.sinRangos = modo == "sinrangos"
                     PruebaMemoria.vigilar { PruebaMemoria.activa }
                     val n = PruebaMemoria.preparar(ext, pkg, langs.split(',').filter { it.isNotBlank() }.toSet())
                     android.util.Log.i("LectorPrueba", "memoria: $n fuentes, consulta «$q»")
