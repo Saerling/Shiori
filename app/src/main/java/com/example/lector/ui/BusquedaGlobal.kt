@@ -251,6 +251,9 @@ internal fun rememberResultadosGlobales(fuentes: List<FuenteUI>, consulta: Strin
                         // También los Error de extensiones rotas (NoClassDefFoundError, StackOverflow…): antes cerraban la app.
                         EstadoBusqueda.Fallo(e.message ?: e.javaClass.simpleName)
                     }
+                    if (PruebaMemoria.activa) android.util.Log.i("LectorPrueba", "busqueda ${f.lang}: " + when (val e = resultados[f.id]) {
+                        is EstadoBusqueda.Hecho -> "${e.mangas.size} resultados"; is EstadoBusqueda.Fallo -> "FALLO ${e.motivo}"; else -> "?"
+                    })
                 }
             }
         }

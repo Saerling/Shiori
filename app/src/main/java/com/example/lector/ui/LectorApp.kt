@@ -220,6 +220,15 @@ fun Inicio(
                         inf
                     }
                 }
+                // «probar-memoria:<paquete>|<consulta>|<idiomas con coma>»: búsqueda global midiendo la memoria.
+                if (destino?.startsWith("probar-memoria:") == true && depurable) {
+                    val (pkg, q, langs) = (destino.removePrefix("probar-memoria:") + "||").split('|').map { it.replace('_', ' ') }
+                    PruebaMemoria.activa = true
+                    PruebaMemoria.vigilar { PruebaMemoria.activa }
+                    val n = PruebaMemoria.preparar(ext, pkg, langs.split(',').filter { it.isNotBlank() }.toSet())
+                    android.util.Log.i("LectorPrueba", "memoria: $n fuentes, consulta «$q»")
+                    consultaGlobal = q; ruta = Ruta.BusquedaGlobal
+                }
                 // «Fuente no disponible»: abre un manga de una fuente que no existe (busca su título en las demás).
                 if (destino?.startsWith("probar-huerfano:") == true && depurable) {
                     fuenteId = 424242L
