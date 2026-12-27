@@ -22,11 +22,11 @@ object Persistencia {
         archivo.parentFile?.mkdirs()
         val tmp = File(archivo.path + ".tmp")
         java.io.FileOutputStream(tmp).use { fo ->
-            val w = fo.bufferedWriter(Charsets.UTF_8, 64 * 1024)
+            val w = fo.writer(Charsets.UTF_8).buffered(64 * 1024)
             lineas.forEach { w.write(it); w.write('\n'.code) }
             w.flush(); fo.fd.sync()
         }
-        if (!tmp.renameTo(archivo)) { archivo.delete(); tmp.renameTo(archivo) }
+        if (!tmp.renameTo(archivo)) { archivo.delete(); if (!tmp.renameTo(archivo)) throw java.io.IOException("No se pudo guardar ${archivo.name}") }
     }
 
     fun leerLineas(archivo: File): List<String> =
@@ -92,7 +92,7 @@ class ArchivoAgrupado(private val archivo: File, private val esperaMs: Long = 40
         val tareas = generateSequence { despues.poll() }.toList()
         val p = pendiente.getAndSet(null)
         val fallo = p?.let { runCatching { Persistencia.escribirLineas(archivo, it()) }.exceptionOrNull() }
-        if (fallo == null) tareas.forEach { runCatching(it) } else {
+        if (fallo == null) despues.addAll(tareas.filter { runCatching(it).isFailure }) else {
             // Sin espacio o sin memoria: queda para el siguiente guardado (o al salir), salvo que ya haya algo más nuevo.
             android.util.Log.e("Lector", "no se pudo guardar ${archivo.name}", fallo)
             pendiente.compareAndSet(null, p)
@@ -173,8 +173,10 @@ class CapitulosConocidos(carpetaBase: File) {
     }
 
     /** Escritura inmediata (para la migración desde las preferencias). */
-    fun guardarYa(fuenteId: Long, urlManga: String, urls: Collection<String>) =
-        Persistencia.escribirLineasGz(archivo(fuenteId, urlManga), urls.asSequence())
+    fun guardarYa(fuenteId: Long, urlManga: String, urls: Collection<String>) {
+        val f = archivo(fuenteId, urlManga)
+        if (enEspera.computeIfPresent(f.name) { _, _ -> urls.toHashSet() } == null) Persistencia.escribirLineasGz(f, urls.asSequence())
+    }
 }
 
 /**
