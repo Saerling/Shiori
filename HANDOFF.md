@@ -954,4 +954,6 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - La copia de seguridad de la app nunca llevó las novedades y sigue igual; la de Google incluye el archivo.
 - Un capítulo solo pasa a «conocido» (`CapitulosConocidos.guardarEnEspera`) cuando su novedad ya está en el disco; si falla una escritura agrupada, se reintenta en la siguiente. `escribirLineas` hace fsync.
 - `novedadesPorDia` mira el calendario una vez por día y no por capítulo.
+- Auditor aparte, dos pasadas: corregido todo menos una escritura repetida de la biblioteca al acabar una revisión (no pierde datos).
+- Medido en el emulador (sin GPU, dos vueltas, mediana): abrir en frío 1,44 y 1,39 s antes con 500; 1,50 y 1,42 s con 3000. Memoria en Inicio 141 y 147 MB antes; 144 y 159 MB con 3000 (con 500 en la nueva, 142 y 158: es la vuelta, no la lista). Deslizar: fotograma típico 150 ms en todos los casos. Al actualizar pasan las 500. Sin probar en el celular.
 - Medir: workflow «Medir Novedades» (compara un commit de antes con el actual, con 500 y 3000 capítulos).
