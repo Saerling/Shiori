@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -44,7 +45,8 @@ import kotlinx.coroutines.sync.withPermit
 internal sealed interface EstadoBusqueda {
     object Cargando : EstadoBusqueda
     data class Hecho(val mangas: List<MangaFuente>) : EstadoBusqueda
-    data class Fallo(val motivo: String) : EstadoBusqueda
+    /** [omitida]: no se buscó en ella porque cerró la app en una búsqueda anterior; se puede volver a incluir. */
+    data class Fallo(val motivo: String, val omitida: Boolean = false) : EstadoBusqueda
 }
 
 /**
@@ -199,13 +201,16 @@ internal object FuentesOmitidas {
     fun iniciar(ctx: android.content.Context) {
         if (prefs != null) return
         val p = ctx.getSharedPreferences("busqueda_global", android.content.Context.MODE_PRIVATE).also { prefs = it }
-        val antes = p.getStringSet("omitidas", null).orEmpty() + p.getStringSet("activas", null).orEmpty()
+        // Las que cerraron la app antes de la 0.88 vuelven a buscarse: desde esa versión el freno de memoria sí las corta.
+        val freno = p.getBoolean("freno_088", false)
+        val antes = if (!freno) emptySet() else p.getStringSet("omitidas", null).orEmpty() + p.getStringSet("activas", null).orEmpty()
         omitidas = antes.mapNotNull { it.toLongOrNull() }.toSet()
-        p.edit().putStringSet("omitidas", omitidas.map { "$it" }.toSet()).remove("activas").commit()
+        p.edit().putStringSet("omitidas", omitidas.map { "$it" }.toSet()).remove("activas").putBoolean("freno_088", true).commit()
     }
     private fun guardarActivas() { prefs?.edit()?.putStringSet("activas", activas.map { "$it" }.toSet())?.commit() }
     fun empieza(id: Long) { activas.add(id); guardarActivas() }
     fun termina(id: Long) { activas.remove(id); guardarActivas() }
+    fun incluir(id: Long) { omitidas = omitidas - id; prefs?.edit()?.putStringSet("omitidas", omitidas.map { "$it" }.toSet())?.apply() }
     fun restablecer() { omitidas = emptySet(); prefs?.edit()?.remove("omitidas")?.apply() }
 }
 
@@ -217,7 +222,7 @@ internal fun rememberResultadosGlobales(fuentes: List<FuenteUI>, consulta: Strin
     val ctx = androidx.compose.ui.platform.LocalContext.current
     remember { FuentesOmitidas.iniciar(ctx.applicationContext) }
     val resultados = remember { mutableStateMapOf<Long, EstadoBusqueda>() }
-    LaunchedEffect(consulta, fuentes) {
+    LaunchedEffect(consulta, fuentes, FuentesOmitidas.omitidas) {
         resultados.clear()
         if (consulta.isBlank() || motor == null) return@LaunchedEffect
         val q = consulta.trim()
@@ -227,7 +232,7 @@ internal fun rememberResultadosGlobales(fuentes: List<FuenteUI>, consulta: Strin
         val omitidas = if (fuentes.size > 1) FuentesOmitidas.omitidas else emptySet()
         fuentes.forEach { f ->
             resultados[f.id] = CacheBusquedas.leer(f.id, q)?.let { EstadoBusqueda.Hecho(it) }
-                ?: if (f.id in omitidas) EstadoBusqueda.Fallo("Omitida: cerró la app en una búsqueda anterior") else EstadoBusqueda.Cargando
+                ?: if (f.id in omitidas) EstadoBusqueda.Fallo("Omitida: cerró la app en una búsqueda anterior. Toca para volver a incluirla.", omitida = true) else EstadoBusqueda.Cargando
         }
         fuentes.filter { resultados[it.id] is EstadoBusqueda.Cargando }.forEach { f ->
             launch {
@@ -239,11 +244,12 @@ internal fun rememberResultadosGlobales(fuentes: List<FuenteUI>, consulta: Strin
                             FuentesOmitidas.empieza(f.id)
                             try { motor.buscar(f, q, 1).mangas.distinctBy { it.url }.take(20) } finally { FuentesOmitidas.termina(f.id) }
                         }
-                        val r = kotlinx.coroutines.withTimeout(12_000) { tarea.await() }
+                        // Al salir, cambiar el texto o pasar el tiempo se cancela: antes la búsqueda vieja seguía a
+                        // escondidas y se sumaba a la nueva.
+                        val r = try { kotlinx.coroutines.withTimeout(12_000) { tarea.await() } } finally { tarea.cancel() }
                         CacheBusquedas.guardar(f.id, q, r)
                         EstadoBusqueda.Hecho(r)
                     } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-                        com.example.lector.ext.FuentesEnUso.abortar(f.id) // que no siga trabajando a escondidas
                         EstadoBusqueda.Fallo("Tardó demasiado")
                     } catch (e: CancellationException) {
                         throw e
@@ -310,8 +316,9 @@ internal fun FilaResultados(
             }
             is EstadoBusqueda.Fallo -> Text(
                 e.motivo, style = TipoBase.bodySmall.copy(fontSize = 12.sp),
-                modifier = Modifier.padding(start = MargenLateral, end = MargenLateral, top = 10.dp),
-                color = LectorColors.Error, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = (if (e.omitida) Modifier.clickable { FuentesOmitidas.incluir(f.id) } else Modifier)
+                    .fillMaxWidth().padding(horizontal = MargenLateral, vertical = 10.dp),
+                color = LectorColors.Error, maxLines = 3, overflow = TextOverflow.Ellipsis,
             )
             is EstadoBusqueda.Hecho -> if (e.mangas.isEmpty()) {
                 Text(

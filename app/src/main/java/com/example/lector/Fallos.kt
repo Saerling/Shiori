@@ -31,6 +31,11 @@ object Fallos {
         val app = ctx.applicationContext
         val anterior = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { hilo, error ->
+            // Un hilo de red que muere por falta de memoria no arrastra a la app: OkHttp cierra esa conexión y crea otro.
+            if (error is OutOfMemoryError && hilo.name.startsWith("OkHttp")) {
+                runCatching { com.example.lector.ext.FuentesEnUso.abortar(null) }
+                return@setDefaultUncaughtExceptionHandler
+            }
             runCatching {
                 val traza = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
                 val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull()

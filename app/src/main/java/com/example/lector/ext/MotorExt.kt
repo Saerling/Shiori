@@ -131,7 +131,7 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
     override suspend fun ficha(fuente: FuenteUI, manga: MangaFuente): FichaManga = withContext(Dispatchers.IO) {
         val s = fuenteReal(fuente)
         val entrada = sManga(fuente, manga)
-        val r = s.getMangaUpdate(entrada, emptyList(), fetchDetails = true, fetchChapters = true)
+        val r = FuentesEnUso.con(fuente) { s.getMangaUpdate(entrada, emptyList(), fetchDetails = true, fetchChapters = true) }
         val m = r.manga
         // Como SyncChaptersWithSource de Komikku: el número de cada capítulo se reconoce de su nombre si la fuente no lo da.
         val tituloNum = m.title.ifBlank { manga.titulo }
@@ -279,7 +279,7 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
         val clave = "${fuente.id}|$urlManga|${capitulo.url}|${capitulo.memo.orEmpty()}"
         synchronized(paginasCache) { paginasCache[clave] }?.let { return it }
         val src = fuenteReal(fuente)
-        val deExt = runCatching { src.getPageList(sCapitulo(capitulo)) }
+        val deExt = runCatching { FuentesEnUso.con(fuente) { src.getPageList(sCapitulo(capitulo)) } }
         deExt.exceptionOrNull()?.let {
             // Cancelado, o «429/503» (la web pide esperar): eso lo maneja conReintentos, no el WebView.
             if (it is kotlinx.coroutines.CancellationException || it.message.orEmpty().let { m -> "429" in m || "503" in m }) throw it
@@ -508,8 +508,10 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
         // Como Komikku: lo que dé la extensión (y su búsqueda por palabras clave), como mucho 15 s.
         kotlinx.coroutines.withTimeoutOrNull(15_000) {
             runCatching {
-                s.getRelatedMangaList(sManga(fuente, manga), {}) { (_, lista), _ ->
-                    lista.forEach { res += MangaFuente(it.url, it.title, it.thumbnail_url, it.memo.aTexto()) }
+                FuentesEnUso.con(fuente) {
+                    s.getRelatedMangaList(sManga(fuente, manga), {}) { (_, lista), _ ->
+                        lista.forEach { res += MangaFuente(it.url, it.title, it.thumbnail_url, it.memo.aTexto()) }
+                    }
                 }
             }
         }
@@ -540,70 +542,6 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
         return withContext(Dispatchers.IO) {
             calcularCabeceras(fuente).also { if (it.isNotEmpty()) cabecerasCache[fuente.id] = it }
         }
-    }
-}
-
-/**
- * Qué fuentes están trabajando ahora mismo, y el freno para las que se descontrolan (sin cerrar la app ni la
- * extensión): si una tarda demasiado o la memoria se acerca al límite, su hilo queda marcado y la siguiente petición
- * de red que haga falla con IOException (ver [CorteRed]). Las extensiones que entran en bucle suelen pedir página tras
- * página, así que el bucle se corta solo y la extensión sigue sirviendo para lo demás. Mientras no hay fuentes
- * trabajando, no se vigila nada (no gasta).
- */
-object FuentesEnUso {
-    class Tarea(val id: Long, val nombre: String, val hilo: Thread)
-    val tareas = java.util.concurrent.ConcurrentHashMap<Thread, Tarea>()
-    val activas: Map<Long, String> get() = tareas.values.associate { it.id to it.nombre }
-    private val abortados: MutableSet<Thread> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-    @Volatile private var vigilando = false
-    var alLiberarMemoria: () -> Unit = {}
-
-    fun abortado(t: Thread = Thread.currentThread()) = t in abortados
-
-    /** Frena las tareas de esa fuente (o todas con null). */
-    fun abortar(id: Long?) {
-        tareas.values.filter { id == null || it.id == id }.forEach { abortados.add(it.hilo) }
-    }
-
-    inline fun <T> con(f: FuenteUI, bloque: () -> T): T {
-        val h = Thread.currentThread()
-        tareas[h] = Tarea(f.id, f.nombre, h)
-        vigilar()
-        try { return bloque() } finally { tareas.remove(h); soltar(h) }
-    }
-
-    fun soltar(h: Thread) { abortados.remove(h) }
-
-    /** Vigía de memoria: cada medio segundo, solo mientras hay fuentes trabajando. */
-    fun vigilar() {
-        if (vigilando) return
-        vigilando = true
-        Thread {
-            val rt = Runtime.getRuntime()
-            while (tareas.isNotEmpty()) {
-                val usada = rt.totalMemory() - rt.freeMemory()
-                if (usada > rt.maxMemory() * 0.8) {
-                    android.util.Log.w("LectorPrueba", "memoria al ${usada * 100 / rt.maxMemory()} %: freno ${activas.values}")
-                    alLiberarMemoria()
-                    abortar(null)
-                }
-                Thread.sleep(500)
-            }
-            vigilando = false
-        }.apply { isDaemon = true; name = "vigia-memoria" }.start()
-    }
-}
-
-/** Interceptor que corta las peticiones de un hilo frenado por [FuentesEnUso]. */
-object CorteRed : okhttp3.Interceptor {
-    override fun intercept(chain: okhttp3.Interceptor.Chain): okhttp3.Response {
-        if (FuentesEnUso.abortado()) throw java.io.IOException("Cancelado: la fuente tardaba demasiado o gastaba demasiada memoria")
-        val r = chain.proceed(com.example.lector.ui.PruebaMemoria.peticion(chain.request()))
-        if (com.example.lector.ui.PruebaMemoria.activa) Log.i(
-            "LectorPrueba", "red ${r.code} ${r.header("Content-Length") ?: "?"} pedido=${chain.request().header("Range") ?: "entero"} " +
-                "dado=${r.header("Content-Range") ?: "-"} cache=${r.cacheResponse != null} ${r.request.url.encodedPath.takeLast(60)}",
-        )
-        return r
     }
 }
 
