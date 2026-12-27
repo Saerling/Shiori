@@ -1503,6 +1503,7 @@ class Almacen private constructor(private val contexto: Context) {
     /** Escribe ya lo que esperaba turno (al salir de la app). */
     fun guardarPendiente() {
         archHistorial.guardarYa()
+        archNovedades.guardarYa()
         if (guardadoProgramado.get()) guardarBibliotecaYa()
     }
 
@@ -1726,6 +1727,8 @@ class Almacen private constructor(private val contexto: Context) {
     }
 
     // ---- Actualizaciones: capítulos nuevos de los mangas en línea de la biblioteca ----
+    // En su propio archivo: dentro de las preferencias se reescribía la lista entera, con todos los ajustes, por cada manga con novedades.
+    private val archNovedades = ArchivoAgrupado(File(contexto.filesDir, "novedades.txt"))
     var actualizaciones by mutableStateOf(leerActualizaciones())
         private set
     var ultimaActualizacion by mutableStateOf(prefs.getLong("ult_actualizacion", 0L))
@@ -1747,7 +1750,12 @@ class Almacen private constructor(private val contexto: Context) {
         prefs.edit().putString("errores_act", a.toString()).apply()
     }
 
-    private fun leerActualizaciones(): List<ActualizacionCap> = runCatching {
+    private fun leerActualizaciones(): List<ActualizacionCap> =
+        if (archNovedades.existe()) runCatching { LineaNovedad.leer(archNovedades.leer()) }.getOrDefault(emptyList())
+        else leerActualizacionesViejas()
+
+    /** Las que guardaban en las preferencias las versiones hasta la 0.87. */
+    private fun leerActualizacionesViejas(): List<ActualizacionCap> = runCatching {
         val a = JSONArray(prefs.getString("actualizaciones", "[]"))
         List(a.length()) { i ->
             val o = a.getJSONObject(i)
@@ -1762,16 +1770,7 @@ class Almacen private constructor(private val contexto: Context) {
     }.getOrDefault(emptyList())
 
     private fun guardarActualizaciones(lista: List<ActualizacionCap>) {
-        val a = JSONArray()
-        lista.forEach {
-            a.put(
-                JSONObject().put("fuente", it.fuenteId).put("manga", it.urlManga).put("titulo", it.titulo)
-                    .put("portada", it.portadaUrl ?: "").put("cap", it.capUrl).put("nombre", it.capNombre)
-                    .put("numero", it.capNumero.toDouble()).put("fecha", it.capFecha)
-                    .put("scan", it.scanlator ?: "").put("detectado", it.detectado),
-            )
-        }
-        prefs.edit().putString("actualizaciones", a.toString()).apply()
+        archNovedades.guardar { lista.asSequence().map(LineaNovedad::escribir) }
     }
 
     /** URLs de capítulos conocidas de un manga (las que se guardaron al revisar). Vacío si nunca se revisó. */
@@ -1805,7 +1804,12 @@ class Almacen private constructor(private val contexto: Context) {
         val entradas = nuevos.map {
             ActualizacionCap(fuenteId, urlManga, titulo, portadaUrl, it.url, it.nombre, it.numero, it.fecha, it.scanlator, ahora)
         }
-        val lista = (entradas + actualizaciones).distinctBy { Triple(it.fuenteId, it.urlManga, it.capUrl) }.take(500)
+        // Lo nuevo va primero y reemplaza a lo que ya hubiera de ese mismo capítulo.
+        val urls = nuevos.mapTo(HashSet()) { it.url }
+        val lista = (
+            entradas.distinctBy { it.capUrl } +
+                actualizaciones.filterNot { it.fuenteId == fuenteId && it.capUrl in urls && it.urlManga == urlManga }
+            ).take(MAX_NOVEDADES)
         actualizaciones = lista
         guardarActualizaciones(lista)
         return nuevos
@@ -1827,12 +1831,14 @@ class Almacen private constructor(private val contexto: Context) {
         }
     }
 
+    @Synchronized
     fun limpiarActualizaciones() {
         actualizaciones = emptyList()
         guardarActualizaciones(emptyList())
     }
 
     /** Claves «fuente|urlManga|urlCapítulo» (las de la pantalla Novedades). */
+    @Synchronized
     fun quitarActualizaciones(claves: Set<String>) {
         val lista = actualizaciones.filterNot { "${it.fuenteId}|${it.urlManga}|${it.capUrl}" in claves }
         actualizaciones = lista
@@ -2004,6 +2010,13 @@ class Almacen private constructor(private val contexto: Context) {
             Persistencia.enFondo {
                 if (!archHistorial.existe()) Persistencia.escribirLineas(File(contexto.filesDir, "historial_linea.txt"), h.asSequence().map { entradaAJson(it).toString() })
                 if (archHistorial.existe()) prefs.edit().remove("historial_linea").apply()
+            }
+        }
+        // Lo mismo con las novedades (hasta la 0.87 iban en las preferencias).
+        if (prefs.contains("actualizaciones")) actualizaciones.let { n ->
+            Persistencia.enFondo {
+                if (!archNovedades.existe()) Persistencia.escribirLineas(File(contexto.filesDir, "novedades.txt"), n.asSequence().map(LineaNovedad::escribir))
+                if (archNovedades.existe()) prefs.edit().remove("actualizaciones").apply()
             }
         }
         // Capítulos conocidos guardados en texto plano por versiones anteriores: se comprimen una vez, en segundo plano.

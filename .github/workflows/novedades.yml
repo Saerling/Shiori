@@ -1,0 +1,51 @@
+name: Medir Novedades
+
+# Compara la versión de «base» con la actual: abrir la app, memoria y deslizar Novedades con 500 y con 3000 capítulos.
+on:
+  workflow_dispatch:
+    inputs:
+      base: { description: 'Commit de antes', default: 'ce54d18' }
+  push:
+    branches: ['main']
+    paths: ['.github/scripts/novedades.sh', '.github/scripts/novedades.py', '.github/workflows/novedades.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  medir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      BASE: ${{ inputs.base || 'ce54d18' }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.9 }
+      - name: Compilar las dos versiones
+        run: |
+          raiz=$PWD; apk=app/build/outputs/apk/silencio/app-silencio.apk
+          git worktree add ../antes "$BASE"
+          for v in antes ahora; do
+            [ $v = antes ] && cd "$raiz/../antes" || cd "$raiz"
+            gradle assembleSilencio && cp $apk "$raiz/$v-real.apk"
+            gradle assembleSilencio -Pprueba && cp $apk "$raiz/$v-prueba.apk"
+          done
+      - name: Activar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulador
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          target: google_apis
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash .github/scripts/novedades.sh

@@ -947,3 +947,10 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - Con otra pantalla debajo (un aviso, «Ver animación»), el signo y el número se van al final. En pantallas anchas se centran en lo que deja el riel (`Hojeo.margen`).
 - Las hojas se pintan en `Dispatchers.IO` con un tope de 350 ms: al arrancar, las extensiones llenan `Default`.
 - Auditor aparte: 9 hallazgos, corregidos. Emulador (sin GPU): 85 pantallas sin cierres, 0 fotogramas en reposo, memoria 146 MB (145), arranque en frío 1,5 s recién actualizada (1,2 s; la variación entre corridas es de ese orden). Sin probar en el celular.
+
+## 2cl. PASO 90 (0.88) — Novedades guarda 3000 capítulos
+- Juan pidió más de 500 («como de 1000 o 3000»): `MAX_NOVEDADES` en `LineaNovedad.kt`.
+- La lista pasa de las preferencias (JSON, clave `actualizaciones`) a su archivo `files/novedades.txt`: una línea por capítulo con tabuladores, escrituras agrupadas y fuera del hilo principal, y también al salir y al acabar una revisión. Al actualizar se conservan las que hubiera.
+- La copia de seguridad de la app nunca llevó las novedades y sigue igual; la de Google incluye el archivo.
+- `novedadesPorDia` mira el calendario una vez por día y no por capítulo.
+- Medir: workflow «Medir Novedades» (compara un commit de antes con el actual, con 500 y 3000 capítulos).

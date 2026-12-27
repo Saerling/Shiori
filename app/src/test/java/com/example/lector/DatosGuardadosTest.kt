@@ -108,4 +108,50 @@ class DatosGuardadosTest {
         a.quitarActualizaciones(setOf("1|/m/a|/c/1"))
         assertEquals(listOf("/m/b"), a.actualizaciones.map { it.urlManga })
     }
+
+    private fun cap(n: Int) = com.example.lector.ext.CapituloFuente("/c/$n", "Capítulo $n", 1000L + n, null, n.toFloat())
+
+    @Test fun `las novedades pasan de las preferencias a su archivo sin perderse`() {
+        val viejas = org.json.JSONArray().apply {
+            repeat(500) { put(org.json.JSONObject("""{"fuente":6247824327199706550,"manga":"/m/${it % 7}","titulo":"T\n\"é\t\\n $it","portada":"","cap":"/c/$it","nombre":"Cap $it","numero":$it.5,"fecha":3,"scan":"","detectado":${9000 - it}}""")) }
+        }
+        prefs("lector").edit().putString("actualizaciones", viejas.toString()).commit()
+        val antes = abrirAlmacen().actualizaciones
+        assertEquals(500, antes.size); assertEquals("T\n\"é\t\\n 3", antes[3].titulo); assertEquals(3.5f, antes[3].capNumero)
+        esperarEscrituras()
+        assertFalse(prefs("lector").contains("actualizaciones"))
+        assertEquals(antes, abrirAlmacen().actualizaciones)
+    }
+
+    @Test fun `novedades guarda hasta 3000 y quedan las mas recientes`() {
+        val a = abrirAlmacen()
+        a.registrarCapitulos(1L, "/m/a", "A", null, listOf(cap(0))) // la primera vez solo anota lo que hay
+        esperarEscrituras()
+        a.registrarCapitulos(1L, "/m/a", "A", "p", (0..2000).map(::cap)); esperarEscrituras()
+        assertEquals(2000, a.actualizaciones.size)
+        a.registrarCapitulos(1L, "/m/a", "A", "p", (0..3500).map(::cap)); a.guardarPendiente(); esperarEscrituras()
+        assertEquals(3000, a.actualizaciones.size)
+        assertEquals("/c/2001", a.actualizaciones[0].capUrl); assertEquals("/c/1", a.actualizaciones[1500].capUrl)
+        val b = abrirAlmacen()
+        assertEquals(a.actualizaciones, b.actualizaciones)
+        b.limpiarActualizaciones(); b.guardarPendiente(); esperarEscrituras()
+        assertTrue(abrirAlmacen().actualizaciones.isEmpty())
+    }
+
+    @Test fun `una linea de novedades rota no borra las demas`() {
+        val n = ActualizacionCap(1L, "/m/a", "A\r\n\\t", null, "/c/1", "", 1.25f, 5L, "Grupo", 9L)
+        File(ctx.filesDir, "novedades.txt").writeText("${LineaNovedad.escribir(n)}\nrota\t1\n${LineaNovedad.escribir(n.copy(capUrl = "/c/2"))}\n")
+        assertEquals(listOf(n, n.copy(capUrl = "/c/2")), abrirAlmacen().actualizaciones)
+    }
+
+    @Test fun `las novedades se reparten bien por dia`() {
+        val h = 3_600_000L
+        val l = List(3000) { ActualizacionCap(1L, "/m/${it % 40}", "T", null, "/c/$it", "", 1f, 0L, null, 1_790_000_000_000L - (it * 37 % 3000) * h / 3) }
+        fun inicio(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+            .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val r = com.example.lector.ui.novedadesPorDia(l, true)
+        assertEquals(l.map { inicio(it.detectado) }.distinct().sortedDescending(), r.map { it.first })
+        r.forEach { (d, g) -> g.forEach { f -> assertEquals(1, f.map { it.urlManga }.distinct().size); f.forEach { assertEquals(d, inicio(it.detectado)) } } }
+        assertEquals(3000, r.sumOf { (_, g) -> g.sumOf { it.size } })
+    }
 }

@@ -181,6 +181,7 @@ object RevisorBiblioteca {
         alm.guardarErrores(errores.toList())
         alm.marcarActualizado()
         alm.guardarBibliotecaYa()
+        alm.guardarPendiente()
         ResultadoRevision(nuevos.toMap(), errores.size, lista.size, porManga.toList())
     }
 

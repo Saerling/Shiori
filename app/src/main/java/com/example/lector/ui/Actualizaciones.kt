@@ -54,6 +54,15 @@ private fun inicioDelDia(ms: Long): Long = Calendar.getInstance().apply {
     set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
 }.timeInMillis
 
+/** Novedades por día (el más reciente primero) y, dentro del día, por manga o de una en una. */
+internal fun novedadesPorDia(lista: List<ActualizacionCap>, agrupar: Boolean): List<Pair<Long, List<List<ActualizacionCap>>>> {
+    // Van ordenadas: mientras no se baje del comienzo del día anterior es el mismo día, sin volver a mirar el calendario.
+    var dia = Long.MAX_VALUE
+    return lista.sortedByDescending { it.detectado }
+        .groupBy { a -> if (a.detectado < dia) dia = inicioDelDia(a.detectado); dia }
+        .map { (d, filas) -> d to filas.groupBy { if (agrupar) "${it.fuenteId}|${it.urlManga}" else clave(it) }.values.toList() }
+}
+
 fun etiquetaDia(inicio: Long): String {
     val hoy = inicioDelDia(System.currentTimeMillis())
     val dia = 24L * 60 * 60 * 1000
@@ -124,9 +133,7 @@ fun ActualizacionesScreen(
         filtros.aplicar(lista, almacen, ext)
     }
     val grupos = remember(visibles, filtros.agrupar) {
-        visibles.sortedByDescending { it.detectado }
-            .groupBy { inicioDelDia(it.detectado) }
-            .map { (dia, filas) -> dia to filas.groupBy { if (filtros.agrupar) "${it.fuenteId}|${it.urlManga}" else clave(it) }.values.toList() }
+        novedadesPorDia(visibles, filtros.agrupar)
     }
     val comics: Map<String, Comic> = remember(almacen.version) {
         almacen.cargar().filter { it.enLinea }.associateBy { "${it.fuenteId}|${it.urlManga}" }
