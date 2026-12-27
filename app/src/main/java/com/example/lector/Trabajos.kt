@@ -180,8 +180,7 @@ object RevisorBiblioteca {
         }
         alm.guardarErrores(errores.toList())
         alm.marcarActualizado()
-        alm.guardarBibliotecaYa()
-        alm.guardarPendiente()
+        alm.guardarPendiente() // biblioteca, historial y novedades
         ResultadoRevision(nuevos.toMap(), errores.size, lista.size, porManga.toList())
     }
 

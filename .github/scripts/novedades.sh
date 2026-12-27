@@ -19,11 +19,16 @@ medir() { # $1 = nombre, $2 = APK real
   adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml u.xml >/dev/null 2>&1
   echo "$1 | entrar a Novedades: cpu=$((b-a))ms; se ve: $(grep -oE 'text="[^"]+"' u.xml | sed 's/text=//' | head -8 | tr '\n' ' ')" >> $OUT
   adb shell dumpsys gfxinfo $PKG reset >/dev/null; a=$(cpu_ms)
-  for i in $(seq 1 14); do adb shell input swipe $((W/2)) $((H*80/100)) $((W/2)) $((H*25/100)) 100; sleep 0.4; done
-  for i in $(seq 1 14); do adb shell input swipe $((W/2)) $((H*25/100)) $((W/2)) $((H*80/100)) 100; sleep 0.4; done
+  # Pocos y más hacia abajo que hacia arriba: sin llegar al final con 500 ni volver arriba del todo (tirar ahí lanza una revisión).
+  for t in 1 2; do
+    for i in 1 2 3 4; do adb shell input swipe $((W/2)) $((H*80/100)) $((W/2)) $((H*35/100)) 160; sleep 0.5; done
+    for i in 1 2 3; do adb shell input swipe $((W/2)) $((H*35/100)) $((W/2)) $((H*80/100)) 160; sleep 0.5; done
+  done
   sleep 1; b=$(cpu_ms)
   echo "$1 | deslizar: cpu=$((b-a))ms $(adb shell dumpsys gfxinfo $PKG | grep -E 'Total frames rendered|50th percentile|90th percentile|99th percentile' | head -4 | sed 's/  */ /g' | tr '\n' ';')" >> $OUT
   echo "$1 | memoria tras deslizar: $(adb shell dumpsys meminfo $PKG | grep -E 'Java Heap:|TOTAL PSS:' | sed 's/  */ /g' | tr '\n' ';' | cut -c1-90)" >> $OUT
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml u.xml >/dev/null 2>&1
+  echo "$1 | al final se ve: $(grep -oE 'text="[^"]+"' u.xml | sed 's/text=//' | grep -E 'nuevos|numero|número|Revisando' | head -4 | tr '\n' ' ')" >> $OUT
   adb shell am force-stop $PKG; }
 
 # Biblioteca de prueba grande, una sola vez.

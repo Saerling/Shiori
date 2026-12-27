@@ -952,5 +952,6 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - Juan pidió más de 500 («como de 1000 o 3000»): `MAX_NOVEDADES` en `LineaNovedad.kt`.
 - La lista pasa de las preferencias (JSON, clave `actualizaciones`) a su archivo `files/novedades.txt`: una línea por capítulo con tabuladores, escrituras agrupadas y fuera del hilo principal, y también al salir y al acabar una revisión. Al actualizar se conservan las que hubiera.
 - La copia de seguridad de la app nunca llevó las novedades y sigue igual; la de Google incluye el archivo.
+- Un capítulo solo pasa a «conocido» (`CapitulosConocidos.guardarEnEspera`) cuando su novedad ya está en el disco; si falla una escritura agrupada, se reintenta en la siguiente. `escribirLineas` hace fsync.
 - `novedadesPorDia` mira el calendario una vez por día y no por capítulo.
 - Medir: workflow «Medir Novedades» (compara un commit de antes con el actual, con 500 y 3000 capítulos).

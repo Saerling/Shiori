@@ -99,7 +99,7 @@ object FiltrosActualizaciones {
                 noLeidos.deja(!ext.esLeido(a.fuenteId, a.urlManga, a.capUrl)) &&
                 marcados.deja(ext.esMarcado(a.fuenteId, a.urlManga, a.capUrl)) &&
                 empezados.deja(!ext.esLeido(a.fuenteId, a.urlManga, a.capUrl) && ext.paginaDe(a.fuenteId, a.urlManga, a.capUrl) > 0) &&
-                descargados.deja(almacen.estaDescargado(a.fuenteId, a.urlManga, a.capUrl))
+                (descargados == Tri.IGNORAR || descargados.deja(almacen.estaDescargado(a.fuenteId, a.urlManga, a.capUrl)))
         }
     }
 }

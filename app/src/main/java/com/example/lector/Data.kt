@@ -1769,8 +1769,8 @@ class Almacen private constructor(private val contexto: Context) {
         }
     }.getOrDefault(emptyList())
 
-    private fun guardarActualizaciones(lista: List<ActualizacionCap>) {
-        archNovedades.guardar { lista.asSequence().map(LineaNovedad::escribir) }
+    private fun guardarActualizaciones(lista: List<ActualizacionCap>, alEscribir: (() -> Unit)? = null) {
+        archNovedades.guardar(alEscribir) { lista.asSequence().map(LineaNovedad::escribir) }
     }
 
     /** URLs de capítulos conocidas de un manga (las que se guardaron al revisar). Vacío si nunca se revisó. */
@@ -1799,7 +1799,6 @@ class Almacen private constructor(private val contexto: Context) {
             if (!ya.containsAll(actuales)) conocidos.guardar(fuenteId, urlManga, ya + actuales)
             return emptyList()
         }
-        conocidos.guardar(fuenteId, urlManga, ya + actuales)
         val ahora = System.currentTimeMillis()
         val entradas = nuevos.map {
             ActualizacionCap(fuenteId, urlManga, titulo, portadaUrl, it.url, it.nombre, it.numero, it.fecha, it.scanlator, ahora)
@@ -1811,7 +1810,7 @@ class Almacen private constructor(private val contexto: Context) {
                 actualizaciones.filterNot { it.fuenteId == fuenteId && it.capUrl in urls && it.urlManga == urlManga }
             ).take(MAX_NOVEDADES)
         actualizaciones = lista
-        guardarActualizaciones(lista)
+        guardarActualizaciones(lista, conocidos.guardarEnEspera(fuenteId, urlManga, ya + actuales))
         return nuevos
     }
 
@@ -1894,7 +1893,7 @@ class Almacen private constructor(private val contexto: Context) {
     }
 
     fun estaDescargado(fuenteId: Long, urlManga: String, capUrl: String): Boolean =
-        archivoDescarga(fuenteId, urlManga, capUrl).name in nombresDescargados()
+        nombresDescargados().isNotEmpty() && archivoDescarga(fuenteId, urlManga, capUrl).name in nombresDescargados()
 
     /** Cuántos capítulos descargados tiene un manga (insignia de la biblioteca). */
     fun descargasDe(fuenteId: Long, urlManga: String): Int {

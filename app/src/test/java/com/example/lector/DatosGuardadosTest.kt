@@ -154,4 +154,18 @@ class DatosGuardadosTest {
         r.forEach { (d, g) -> g.forEach { f -> assertEquals(1, f.map { it.urlManga }.distinct().size); f.forEach { assertEquals(d, inicio(it.detectado)) } } }
         assertEquals(3000, r.sumOf { (_, g) -> g.sumOf { it.size } })
     }
+
+    @Test fun `si la app se cierra antes de guardar la novedad vuelve a salir`() {
+        abrirAlmacen().registrarCapitulos(1L, "/m/a", "A", null, listOf(cap(0))); esperarEscrituras()
+        val tapon = File(ctx.filesDir, "novedades.txt.tmp").apply { mkdirs() } // no deja escribir: como si no llegara a guardarse
+        val a = abrirAlmacen()
+        assertEquals(1, a.registrarCapitulos(1L, "/m/a", "A", null, listOf(cap(0), cap(1))).size)
+        assertEquals(0, a.registrarCapitulos(1L, "/m/a", "A", null, listOf(cap(0), cap(1))).size) // en la misma sesión ya se conoce
+        a.guardarPendiente(); esperarEscrituras()
+        assertEquals(setOf("/c/0"), abrirAlmacen().capitulosConocidos(1L, "/m/a"))
+        tapon.delete()
+        a.guardarPendiente(); esperarEscrituras() // lo que falló se vuelve a intentar
+        val b = abrirAlmacen()
+        assertEquals(setOf("/c/0", "/c/1"), b.capitulosConocidos(1L, "/m/a")); assertEquals(listOf("/c/1"), b.actualizaciones.map { it.capUrl })
+    }
 }

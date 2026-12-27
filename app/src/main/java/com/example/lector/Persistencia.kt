@@ -17,11 +17,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 object Persistencia {
     internal val hilo = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "lector-guardado").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
 
-    /** Escribe [lineas] en [archivo] de forma segura (tmp + renombrar). */
+    /** Escribe [lineas] en [archivo] de forma segura (tmp en disco de verdad + renombrar: un apagón no lo deja vacío). */
     fun escribirLineas(archivo: File, lineas: Sequence<String>) {
         archivo.parentFile?.mkdirs()
         val tmp = File(archivo.path + ".tmp")
-        tmp.bufferedWriter(Charsets.UTF_8, 64 * 1024).use { w -> lineas.forEach { w.write(it); w.write('\n'.code) } }
+        java.io.FileOutputStream(tmp).use { fo ->
+            val w = fo.bufferedWriter(Charsets.UTF_8, 64 * 1024)
+            lineas.forEach { w.write(it); w.write('\n'.code) }
+            w.flush(); fo.fd.sync()
+        }
         if (!tmp.renameTo(archivo)) { archivo.delete(); tmp.renameTo(archivo) }
     }
 
@@ -61,13 +65,16 @@ object Persistencia {
  */
 class ArchivoAgrupado(private val archivo: File, private val esperaMs: Long = 400) {
     private val pendiente = java.util.concurrent.atomic.AtomicReference<(() -> Sequence<String>)?>(null)
+    private val despues = java.util.concurrent.ConcurrentLinkedQueue<() -> Unit>()
     private val programado = AtomicBoolean(false)
 
     fun existe() = archivo.exists()
     fun leer(): List<String> = Persistencia.leerLineas(archivo)
 
-    fun guardar(lineas: () -> Sequence<String>) {
+    /** [alEscribir]: lo que solo debe hacerse cuando [lineas] ya esté en el disco. */
+    fun guardar(alEscribir: (() -> Unit)? = null, lineas: () -> Sequence<String>) {
         pendiente.set(lineas)
+        alEscribir?.let { despues.add(it) }
         if (programado.compareAndSet(false, true)) {
             Persistencia.hilo.schedule({
                 programado.set(false)
@@ -81,7 +88,16 @@ class ArchivoAgrupado(private val archivo: File, private val esperaMs: Long = 40
 
     // Se retira y se lee en un solo paso: un cambio que llegue justo ahora queda para la siguiente escritura, no se pierde.
     private fun escribirPendiente() {
-        pendiente.getAndSet(null)?.let { p -> runCatching { Persistencia.escribirLineas(archivo, p()) } }
+        // Las tareas se apuntan después que sus datos: las que se retiren aquí van seguro en esta escritura o en una anterior.
+        val tareas = generateSequence { despues.poll() }.toList()
+        val p = pendiente.getAndSet(null)
+        val fallo = p?.let { runCatching { Persistencia.escribirLineas(archivo, it()) }.exceptionOrNull() }
+        if (fallo == null) tareas.forEach { runCatching(it) } else {
+            // Sin espacio o sin memoria: queda para el siguiente guardado (o al salir), salvo que ya haya algo más nuevo.
+            android.util.Log.e("Lector", "no se pudo guardar ${archivo.name}", fallo)
+            pendiente.compareAndSet(null, p)
+            despues.addAll(tareas)
+        }
     }
 }
 
@@ -91,6 +107,9 @@ class ArchivoAgrupado(private val archivo: File, private val esperaMs: Long = 40
  */
 class CapitulosConocidos(carpetaBase: File) {
     private val carpeta = File(carpetaBase, "conocidos").apply { mkdirs() }
+
+    // Listas que esperan a que sus novedades estén en el disco (nombre del archivo -> direcciones).
+    private val enEspera = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
 
     private fun archivo(fuenteId: Long, urlManga: String): File {
         val h = MessageDigest.getInstance("SHA-1").digest("$fuenteId|$urlManga".toByteArray()).aHex()
@@ -105,17 +124,37 @@ class CapitulosConocidos(carpetaBase: File) {
     /** null = nunca se registró (no es lo mismo que una lista vacía). */
     fun leer(fuenteId: Long, urlManga: String): Set<String>? {
         val f = archivo(fuenteId, urlManga)
+        enEspera[f.name]?.let { return it }
         return if (f.exists()) runCatching { Persistencia.leerLineasGzOTexto(f).toHashSet() }.getOrDefault(HashSet()) else null
     }
 
     fun guardar(fuenteId: Long, urlManga: String, urls: Set<String>) {
         val f = archivo(fuenteId, urlManga)
+        // Si ese manga espera a sus novedades, se cambia lo que espera; escribirlo ya se adelantaría a ellas.
+        if (enEspera.computeIfPresent(f.name) { _, _ -> urls.toHashSet() } != null) return
         val copia = urls.toList()
         Persistencia.enFondo { Persistencia.escribirLineasGz(f, copia.asSequence()) }
     }
 
+    /**
+     * Como [guardar], pero no escribe hasta que se llame a lo que devuelve (en el hilo de guardado). Así un capítulo
+     * nuevo solo pasa a «conocido» cuando su novedad ya está guardada: si la app se cierra en medio, vuelve a salir.
+     */
+    fun guardarEnEspera(fuenteId: Long, urlManga: String, urls: Set<String>): () -> Unit {
+        val f = archivo(fuenteId, urlManga)
+        enEspera[f.name] = urls
+        return {
+            while (true) {
+                val v = enEspera[f.name] ?: break
+                Persistencia.escribirLineasGz(f, v.asSequence())
+                if (enEspera.remove(f.name, v)) break
+            }
+        }
+    }
+
     fun olvidar(fuenteId: Long, urlManga: String) {
         val f = archivo(fuenteId, urlManga)
+        enEspera.remove(f.name)
         Persistencia.enFondo { f.delete() }
     }
 
