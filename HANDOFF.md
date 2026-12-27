@@ -965,3 +965,4 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - `con` repite si falla un archivo de caché: Hitomi usa una sola carpeta para todos sus idiomas y se pisan.
 - Medir: un commit con «[memoria]» o el flujo «Memoria con Hitomi» compara la 0.87 con la actual. Título largo en es, en y ja: la 0.87 llena los 512 MB y falla en los tres; la 0.88 termina los tres. Con 200 o 300 MB ya ocupados, la 0.87 se cierra y la 0.88 no. El máximo que se lee en la 0.88 puede acercarse a 500 MB: es basura que Android recoge, no memoria viva.
 - Dos auditorías aparte. Sin probar en el celular.
+- Toques al azar en el emulador: 2 de 5 corridas del 27 dic se colgaron (una antes de este motor, en 85407d8, y otra en 5365c12); las dos últimas llegaron a 2500 sin colgarse. Causa sin encontrar: si vuelve a pasar, `silencio.sh` imprime qué hacía el hilo principal («Colgada (ANR)»).
