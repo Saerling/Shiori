@@ -957,3 +957,11 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - Auditor aparte, dos pasadas: corregido todo menos una escritura repetida de la biblioteca al acabar una revisión (no pierde datos).
 - Medido en el emulador (sin GPU, dos vueltas, mediana): abrir en frío 1,44 y 1,39 s antes con 500; 1,50 y 1,42 s con 3000. Memoria en Inicio 141 y 147 MB antes; 144 y 159 MB con 3000 (con 500 en la nueva, 142 y 158: es la vuelta, no la lista). Deslizar: fotograma típico 150 ms en todos los casos. Al actualizar pasan las 500. Sin probar en el celular.
 - Medir: workflow «Medir Novedades» (compara un commit de antes con el actual, con 500 y 3000 capítulos).
+
+## 2cm. PASO 91 (0.88) — Las fuentes ya no pueden llenar la memoria
+- Cierre de Juan (Galaxy A57, 0.87): 511 de 512 MB con tres Hitomi buscando. Una búsqueda global larga hace que cada idioma baje una lista por palabra (las de Hitomi se abren como millones de objetos). El freno marcaba hilos, y las extensiones con corrutinas piden y leen en otros: saltaba y no cortaba nada.
+- `ext/FrenoMemoria.kt`: cada trabajo es una `Tarea` que viaja con la corrutina y queda unida a sus peticiones (`EscuchaRed`, un EventListener.Factory). `Memoria` aparta sitio antes de leer una respuesta de más de 512 KB (tope 75 %) y espera su turno; el vigía frena desde el 80 %. Un corte es `FuenteFrenada`, un error normal de esa fuente. `FuentesEnUso.con` cubre también ficha, páginas y relacionados.
+- Búsqueda global: los idiomas de una extensión van de dos en dos (la espera no cuenta en los 12 s), y al salir o cambiar el texto la búsqueda vieja se cancela. Las fuentes «omitidas» antes de la 0.88 vuelven solas (`freno_088`); si alguna se omite, se toca su aviso para incluirla.
+- `con` repite si falla un archivo de caché: Hitomi usa una sola carpeta para todos sus idiomas y se pisan.
+- Medir: un commit con «[memoria]» o el flujo «Memoria con Hitomi» compara la 0.87 con la actual. Título largo en es, en y ja: la 0.87 llena los 512 MB y falla en los tres; la 0.88 termina los tres. Con 200 o 300 MB ya ocupados, la 0.87 se cierra y la 0.88 no. El máximo que se lee en la 0.88 puede acercarse a 500 MB: es basura que Android recoge, no memoria viva.
+- Dos auditorías aparte. Sin probar en el celular.

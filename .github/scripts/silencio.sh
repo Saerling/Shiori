@@ -123,11 +123,20 @@ adb shell settings put system user_rotation 0; sleep 3
 
 # ── Monkey: 2500 toques al azar para cazar cierres
 adb shell monkey -p $PKG --throttle 120 --pct-syskeys 0 --pct-appswitch 2 -s 7 -v 2500 > monkey.txt 2>&1
+# Si se colgó, qué estaba haciendo el hilo principal (y quién tenía lo que esperaba).
+if grep -q "ANR in" monkey.txt; then
+  adb root >/dev/null 2>&1; sleep 3
+  { echo "===== Colgada (ANR) ====="; grep -A4 "ANR in" monkey.txt | cut -c1-220
+    f=$(adb shell ls -t /data/anr 2>/dev/null | head -1 | tr -d '\r'); adb shell cat "/data/anr/$f" > anr.txt
+    grep -m1 -A45 '^"main"' anr.txt; echo "-- hilos de la app:"; grep -E '^"' anr.txt | cut -c1-90 | head -60
+    grep -E "waiting to lock|locked <" anr.txt | sort | uniq -c | sort -rn | head -12; grep -E "Total number of allocations|Heap:|Total time waiting for GC" anr.txt; } > colgada.txt
+fi
 cap tras-monkey
 
 adb logcat -d > logcat-silencio.txt
 { echo "===== Recorrido ====="; cat $R
   echo "===== Cierres (FATAL) ====="; grep -B2 -A30 "FATAL EXCEPTION" logcat-silencio.txt | head -200
+  [ -f colgada.txt ] && cat colgada.txt
   echo "===== Monkey ====="; grep -E "CRASH|ANR|Monkey finished|Events injected" monkey.txt | head -20
   echo "===== Errores de Compose / avisos graves ====="; grep -E "E AndroidRuntime|IllegalArgument|IllegalState|NullPointer|IndexOutOfBounds" logcat-silencio.txt | head -40
   echo "===== Red / fuente (catálogo) ====="; grep -iE "eternal|HttpException|SocketTimeout|UnknownHost|SSLHandshake|cloudflare|HTTP error|LectorPrueba" logcat-silencio.txt | tail -20 | cut -c1-260
