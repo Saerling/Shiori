@@ -87,7 +87,7 @@ fun HistorialScreen(
 
     val idsVisibles = remember(comics) { comics.map { it.id }.toSet() }
     val porClave = remember(almacen.version) { almacen.cargar().filter { it.enLinea }.associateBy { "${it.fuenteId}|${it.urlManga}" } }
-    val entradas = remember(comics, almacen.historialLinea, porClave, consulta, com.example.lector.ModoContenido.modo) {
+    val todas = remember(comics, almacen.historialLinea, porClave, com.example.lector.ModoContenido.modo) {
         val locales = comics.filter { it.leido > 0 && !it.enLinea }.map { ItemHistorial.Local(it) }
         // Un manga de una categoría oculta tampoco sale aquí.
         val enLinea = almacen.historialLinea.mapNotNull { e ->
@@ -96,8 +96,11 @@ fun HistorialScreen(
             else if (!com.example.lector.ModoContenido.permite(e.fuenteId, c?.generos)) null
             else ItemHistorial.EnLinea(e, c)
         }
+        (locales + enLinea).sortedByDescending { it.tiempo }
+    }
+    val entradas = remember(todas, consulta) {
         val q = consulta.trim()
-        (locales + enLinea).filter { q.isEmpty() || it.titulo.contains(q, ignoreCase = true) }.sortedByDescending { it.tiempo }
+        if (q.isEmpty()) todas else todas.filter { it.titulo.contains(q, ignoreCase = true) }
     }
     var diaFx by remember { mutableStateOf<Int?>(null) }
     val gruposTodos = remember(entradas) { entradas.groupBy { inicioDelDiaH(it.tiempo) } }

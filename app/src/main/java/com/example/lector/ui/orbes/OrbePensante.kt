@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -30,7 +29,7 @@ fun OrbePensante(
     quieto: Boolean = false,
 ) {
     val reloj = remember { mutableDoubleStateOf(0.6) }
-    if (!quieto) LaunchedEffect(Unit) { while (true) withFrameNanos { reloj.doubleValue = it / 1e9 } }
+    if (!quieto) LaunchedEffect(Unit) { while (true) reloj.doubleValue = com.example.lector.ui.pulso() / 1e9 }
     Spacer(
         modifier.semantics { contentDescription = estado.etiqueta }.drawBehind {
             val lado = size.minDimension

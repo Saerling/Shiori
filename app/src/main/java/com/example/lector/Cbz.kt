@@ -37,21 +37,14 @@ object Cbz {
             return b
         }
 
-        // Se mira un píxel de cada 4 para ir rápido.
+        // Se mira un píxel de cada 4 para ir rápido, y por filas enteras: pedirlos de uno en uno era lo más lento.
+        val fila = IntArray(w)
         fun filaConContenido(y: Int): Boolean {
+            b.getPixels(fila, 0, w, 0, y, w, 1)
             var x = 0
             while (x < w) {
-                if (distinto(b.getPixel(x, y), fondo)) return true
+                if (distinto(fila[x], fondo)) return true
                 x += 4
-            }
-            return false
-        }
-
-        fun columnaConContenido(x: Int): Boolean {
-            var y = 0
-            while (y < h) {
-                if (distinto(b.getPixel(x, y), fondo)) return true
-                y += 4
             }
             return false
         }
@@ -62,10 +55,19 @@ object Cbz {
 
         var abajo = h - 1
         while (abajo > arriba && !filaConContenido(abajo)) abajo--
-        var izquierda = 0
-        while (izquierda < w && !columnaConContenido(izquierda)) izquierda++
-        var derecha = w - 1
-        while (derecha > izquierda && !columnaConContenido(derecha)) derecha--
+        // Primera y última columna con algo, mirando una fila de cada 4.
+        var izquierda = w
+        var derecha = -1
+        var y = 0
+        while (y < h) {
+            b.getPixels(fila, 0, w, 0, y, w, 1)
+            var x = 0
+            while (x < izquierda) { if (distinto(fila[x], fondo)) { izquierda = x; break }; x++ }
+            x = w - 1
+            while (x > derecha) { if (distinto(fila[x], fondo)) { derecha = x; break }; x-- }
+            y += 4
+        }
+        if (derecha < izquierda) return b
 
         // Un pequeño margen de seguridad para no morder el dibujo.
         val margen = 6

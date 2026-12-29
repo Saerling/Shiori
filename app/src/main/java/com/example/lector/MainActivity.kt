@@ -444,7 +444,8 @@ private fun Contenido(almacen: Almacen, destino: String?, alConsumirDestino: () 
     // Inicio se queda en composición mientras lees: así, al cerrar el capítulo, vuelves exactamente donde estabas
     // (ficha abierta, scroll, lista de la extensión...) en vez de recargar todo desde cero.
     Box(Modifier.fillMaxSize()) {
-        Inicio(
+        // Con el lector encima no se dibuja (el lector es opaco): sigue vivo, pero no gasta.
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (abierto != null) 0f else 1f }) { Inicio(
             tab = tab,
             onTab = { tab = it },
             comics = comics,
@@ -460,7 +461,7 @@ private fun Contenido(almacen: Almacen, destino: String?, alConsumirDestino: () 
             destino = destino,
             alConsumirDestino = alConsumirDestino,
             activo = actual == null,
-        )
+        ) }
         if (actual != null) {
             val cerrar = {
                 abierto = null

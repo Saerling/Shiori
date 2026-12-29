@@ -7,6 +7,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import com.example.lector.ext.EscuchaRed
 import eu.kanade.tachiyomi.network.AndroidCookieJar
 import eu.kanade.tachiyomi.util.system.isOutdated
 import eu.kanade.tachiyomi.util.system.toast
@@ -17,7 +18,10 @@ import okhttp3.Request
 import okhttp3.Response
 import org.jsoup.Jsoup
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 
 class CloudflareInterceptor(
     private val context: Context,
@@ -53,7 +57,21 @@ class CloudflareInterceptor(
             cookieManager.remove(request.url, COOKIE_NAMES, 0)
             val oldCookie = cookieManager.get(request.url)
                 .firstOrNull { it.name == "cf_clearance" }
-            resolveWithWebView(request, oldCookie)
+            // Shiori: cada intento abre un navegador invisible con la página entera, lo más caro de una búsqueda global. Buscando en
+            // muchas fuentes van de dos en dos, y la que acaba de no pasar no se reintenta en 10 min (al abrirla sola, sí).
+            val masa = EscuchaRed.tareaDe(chain.call())?.enMasa == true
+            val host = request.url.host
+            val sobra = { cancelada(chain) }
+            if (masa && (fallidas[host] ?: 0L) > System.currentTimeMillis()) throw CloudflareBypassException()
+            if (masa) while (!turnos.tryAcquire(250, TimeUnit.MILLISECONDS)) if (sobra()) throw IOException("Canceled")
+            val desde = System.currentTimeMillis()
+            try {
+                resolveWithWebView(request, oldCookie, sobra)
+                fallidas.remove(host)
+            } catch (e: CloudflareBypassException) {
+                if (!sobra() || System.currentTimeMillis() - desde > 8_000) fallidas[host] = System.currentTimeMillis() + 10 * 60_000
+                throw e
+            } finally { if (masa) turnos.release() }
 
             return chain.proceed(request)
         }
@@ -66,7 +84,11 @@ class CloudflareInterceptor(
         }
     }
 
-    private fun resolveWithWebView(originalRequest: Request, oldCookie: Cookie?) {
+    /** Quien pidió esto ya no lo espera (salió, cambió el texto o se le pasó el tiempo). */
+    private fun cancelada(chain: Interceptor.Chain): Boolean =
+        chain.call().isCanceled() || EscuchaRed.tareaDe(chain.call())?.motivo != null
+
+    private fun resolveWithWebView(originalRequest: Request, oldCookie: Cookie?, sobra: () -> Boolean) {
         // We need to lock this thread until the WebView finds the challenge solution url, because
         // OkHttp doesn't support asynchronous interceptors.
         val latch = CountDownLatch(1)
@@ -122,7 +144,8 @@ class CloudflareInterceptor(
             webview.loadUrl(origRequestUrl, headers)
         }
 
-        latch.awaitFor30Seconds()
+        // Shiori: si la petición se cancela, el navegador invisible se cierra ya; antes seguía hasta 30 s trabajando para nadie.
+        for (i in 0 until 120) { if (latch.await(250, TimeUnit.MILLISECONDS) || sobra()) break }
 
         executor.execute {
             if (!cloudflareBypassed) {
@@ -150,5 +173,7 @@ class CloudflareInterceptor(
 private val ERROR_CODES = listOf(403, 503)
 private val SERVER_CHECK = arrayOf("cloudflare-nginx", "cloudflare")
 private val COOKIE_NAMES = listOf("cf_clearance")
+private val turnos = Semaphore(2)
+private val fallidas = ConcurrentHashMap<String, Long>()
 
 private class CloudflareBypassException : Exception()

@@ -72,6 +72,7 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -1345,16 +1346,35 @@ private fun Aviso(texto: String, accion: String, onAccion: () -> Unit) {
 @Composable
 fun IconoExt(pkg: String, url: String?, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
-    val local = remember(pkg) {
-        runCatching { ctx.packageManager.getApplicationIcon(pkg).toBitmap(128, 128).asImageBitmap() }.getOrNull()
-            // Extensión privada: el icono se saca de su APK guardado en la app.
-            ?: runCatching {
-                com.example.lector.ext.CargadorExt.info(ctx, pkg)?.first?.applicationInfo?.loadIcon(ctx.packageManager)?.toBitmap(128, 128)?.asImageBitmap()
-            }.getOrNull()
-    }
+    val version = ExtManager.obtener(ctx).instaladas.firstOrNull { it.pkg == pkg }?.versionCode ?: 0L
+    // Leer el icono abre el APK de la extensión: en cada fila y en el hilo de la interfaz, la lista iba a tirones. Ahora se lee una
+    // vez, aparte, y queda guardado; [hay] es null mientras no se sabe.
+    var hay by remember(pkg, version) { mutableStateOf(IconosExt.guardado(pkg, version)) }
+    LaunchedEffect(pkg, version) { if (hay == null) hay = IconosExt.leer(ctx, pkg, version) }
     val forma = SuaveShape(12.dp)
-    if (local != null) Image(local, null, modifier.clip(forma), contentScale = ContentScale.Crop)
-    else ImagenRemota(url, modifier.clip(forma))
+    val icono = hay?.imagen
+    when {
+        icono != null -> Image(icono, null, modifier.clip(forma), contentScale = ContentScale.Crop)
+        hay == null -> Box(modifier.clip(forma).background(LectorColors.CardHigh))
+        else -> ImagenRemota(url, modifier.clip(forma))
+    }
+}
+
+/** Iconos de las extensiones ya leídos (también los que no tienen). */
+private object IconosExt {
+    class Icono(val imagen: ImageBitmap?)
+    private val leidos = LruCache<String, Icono>(400)
+    fun guardado(pkg: String, version: Long): Icono? = leidos.get("$pkg:$version")
+
+    suspend fun leer(ctx: Context, pkg: String, version: Long): Icono = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        guardado(pkg, version) ?: Icono(
+            runCatching { ctx.packageManager.getApplicationIcon(pkg).toBitmap(128, 128).asImageBitmap() }.getOrNull()
+                // Extensión privada: el icono se saca de su APK guardado en la app.
+                ?: runCatching {
+                    com.example.lector.ext.CargadorExt.info(ctx, pkg)?.first?.applicationInfo?.loadIcon(ctx.packageManager)?.toBitmap(128, 128)?.asImageBitmap()
+                }.getOrNull(),
+        ).also { leidos.put("$pkg:$version", it) }
+    }
 }
 
 /**
@@ -1582,22 +1602,33 @@ fun ImagenRemota(
         }
     }
     val suave = tardo && efectosPortada && !MovimientoReducido.activo && !Aspecto.ahorroFx
+    // «Desenfocada» = la misma portada en miniatura estirada, y encima la nítida que va apareciendo. Un desenfoque de verdad se
+    // calculaba entero en cada fotograma de cada portada, y en una búsqueda llegan decenas a la vez.
+    val entrando by remember(url) { derivedStateOf { entra.value < 1f } }
+    val borrosa = remember(img, suave, entrando) {
+        val i = img
+        if (!suave || i == null || !entrando) null
+        else runCatching { android.graphics.Bitmap.createScaledBitmap(i.asAndroidBitmap(), 9, (9f * i.height / i.width).toInt().coerceIn(1, 30), true).asImageBitmap() }.getOrNull()
+    }
     val oscuro = TemaActual.oscuro
     val hueco = remember(url, oscuro) { ColoresPortada.de(url, oscuro) } ?: LectorColors.CardHigh
     Box(modifier.background(hueco)) {
         val i = img
+        if (borrosa != null) Image(
+            bitmap = borrosa, contentDescription = null, contentScale = escala, filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                val t = entra.value
+                alpha = (t * 3f).coerceAtMost(1f); scaleX = 1.05f - 0.05f * t; scaleY = scaleX
+            },
+        )
         if (i != null) Image(
             bitmap = i, contentDescription = null, contentScale = escala,
             modifier = Modifier.fillMaxSize().graphicsLayer {
                 val t = entra.value
-                alpha = t
+                alpha = if (borrosa != null) ((t - 0.25f) / 0.75f).coerceIn(0f, 1f) else t
                 if (suave && t < 1f) {
                     val e = 1.05f - 0.05f * t
                     scaleX = e; scaleY = e
-                    if (android.os.Build.VERSION.SDK_INT >= 31) {
-                        val r = (1f - t) * 14.dp.toPx()
-                        if (r > 0.5f) renderEffect = androidx.compose.ui.graphics.BlurEffect(r, r, androidx.compose.ui.graphics.TileMode.Clamp)
-                    }
                 }
             },
         )

@@ -104,6 +104,8 @@ import com.example.lector.colorTinte
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -248,7 +250,8 @@ fun Visor(
     var webCap by remember { mutableStateOf<String?>(null) }
     // (capítulo, página): en la tira continua la página puede ser del capítulo anterior o del siguiente.
     var menuPagina by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-    var tocando by remember { mutableStateOf(false) }
+    // Solo la mira el autodesplazamiento, y desde su tarea: leída aquí, cada toque volvía a componer el lector entero.
+    val tocando = remember { mutableStateOf(false) }
 
     val refs = remember(cap.clave) { mutableStateListOf<RefPagina>() }
     // Tira continua (como Komikku): páginas de cada capítulo ya conocido, para encadenar anterior, actual y siguiente.
@@ -413,29 +416,37 @@ fun Visor(
         kotlinx.coroutines.coroutineScope {
             // Empieza por donde lees (no por la página 1) para no retrasar la que ves.
             val desde = destinoDescarga[0].coerceIn(0, n - 1)
-            for (p in (desde until n) + (0 until desde)) launch(Dispatchers.IO) { cupo.acquire(); try { runCatching { origen.bytes(p) } } finally { cupo.release() } }
+            for (p in (desde until n) + (0 until desde)) launch(Dispatchers.IO) { cupo.acquire(); try { runCatching { origen.asegurar(p) } } finally { cupo.release() } }
         }
     }
 
-    // Precarga de las páginas siguientes (y del total del capítulo siguiente al acercarse al final).
-    LaunchedEffect(cap.clave, paginaReal, total, anchoDecodificar, recortar) {
+    // Precarga de las páginas siguientes (y del total del capítulo siguiente al acercarse al final). Una sola tarea que sigue a
+    // la página: antes se reiniciaba en cada una, tiraba la imagen que estaba abriendo a medias y volvía a empezarla.
+    val paginaAhora = rememberUpdatedState(paginaReal)
+    LaunchedEffect(cap.clave, total, anchoDecodificar, recortar) {
         val n = total ?: return@LaunchedEffect
-        val cuantas = almacen.precargaPaginas.coerceIn(1, 10)
-        for (k in 1..cuantas) {
-            val p = paginaReal + k
-            if (p >= n) break
-            try {
-                CacheVisor.obtener(cap.origen, p, 0, anchoDecodificar, recortar)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
+        suspend fun abrir(o: OrigenPaginas, p: Int): PaginaLista? = try {
+            CacheVisor.obtener(o, p, 0, anchoDecodificar, recortar)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) { null }
+        snapshotFlow { paginaAhora.value }.conflate().collect { pagina ->
+            // Las que quepan: con páginas muy grandes, cuatro por delante no cabían en la memoria y se abrían sin parar.
+            var ocupado = CacheVisor.enMemoria(CacheVisor.clave(cap.origen, pagina, 0, anchoDecodificar, recortar))?.bytesMemoria ?: 0
+            for (k in 1..almacen.precargaPaginas.coerceIn(1, 10)) {
+                if (pagina + k >= n || paginaAhora.value != pagina) break // ya vas por otra: se sigue desde ahí
+                if (k > 1 && ocupado >= CacheVisor.cupoAdelanto) break
+                ocupado += abrir(cap.origen, pagina + k)?.bytesMemoria ?: 0
             }
-        }
-        if (paginaReal >= n - 3 && haySiguiente) {
-            // Como Komikku: cerca del final se preparan ya las primeras páginas del capítulo siguiente.
-            val sig = capitulos[ci + 1].origen
-            val m = runCatching { sig.total() }.getOrNull() ?: 0
-            for (p in 0 until minOf(2, m)) try { CacheVisor.obtener(sig, p, 0, anchoDecodificar, recortar) } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+            if (pagina >= n - 3 && haySiguiente && paginaAhora.value == pagina) {
+                // Como Komikku: cerca del final se preparan ya las primeras páginas del capítulo siguiente.
+                val sig = capitulos[ci + 1].origen
+                val m = try { sig.total() } catch (e: CancellationException) { throw e } catch (_: Exception) { 0 }
+                for (p in 0 until minOf(2, m)) {
+                    if (p > 0 && ocupado >= CacheVisor.cupoAdelanto) break
+                    ocupado += abrir(sig, p)?.bytesMemoria ?: 0
+                }
+            }
         }
     }
 
@@ -522,8 +533,10 @@ fun Visor(
             if (delta > 0) siguiente() else anterior()
         }
     }
-    LaunchedEffect(auto, barras, modo, total, tocando) {
-        if (!auto || barras || total == null || tocando) return@LaunchedEffect
+    LaunchedEffect(auto, barras, modo, total) {
+        if (!auto || barras || total == null) return@LaunchedEffect
+        // Con un dedo en la pantalla se para; al levantarlo, sigue.
+        snapshotFlow { tocando.value }.collectLatest { toca -> if (!toca) {
         if (paginado) {
             while (true) {
                 delay(((11f - almacen.velocidadAuto.coerceIn(1f, 10f)) * 1000f).toLong())
@@ -544,6 +557,7 @@ fun Visor(
                 antes = ahora
             }
         }
+        } }
     }
 
     // ---- Pantalla ----
@@ -579,7 +593,7 @@ fun Visor(
                     while (true) {
                         val ev = awaitPointerEvent(PointerEventPass.Initial)
                         val abajo = ev.changes.any { it.pressed }
-                        if (abajo != tocando) tocando = abajo
+                        if (abajo != tocando.value) tocando.value = abajo
                     }
                 }
             }
@@ -634,6 +648,7 @@ fun Visor(
                             detectarAncha = dividir, onAncha = { dividirPagina(it.ref.indice) },
                             onToque = ::toque, onLargo = { menuPagina = ci to it.ref.indice },
                             rotarAnchas = almacen.rotarAnchas,
+                            alaVista = i == pager.currentPage || i == pager.targetPage,
                         )
                         is ItemVisor.Transicion -> Transicion(
                             siguiente = it.siguiente,
@@ -992,10 +1007,11 @@ private fun AccionVisor(icono: ImageVector, texto: String, onClick: () -> Unit) 
 
 /** Esqueleto de una página que aún carga: bloque redondeado con el indicador y el número de página. */
 @Composable
-private fun EsqueletoPagina(numero: Int, modifier: Modifier) {
+private fun EsqueletoPagina(numero: Int, modifier: Modifier, alaVista: Boolean = true) {
     Box(modifier.clip(FormaEsqueleto).background(ColorEsqueleto), Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            IndicadorCarga(Modifier.size(40.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f), estado = null)
+            // La página de al lado también se prepara: que no anime un indicador que nadie ve mientras lees esta.
+            IndicadorCarga(Modifier.size(40.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f), estado = null, quieto = !alaVista)
             Spacer(Modifier.height(14.dp))
             Text(
                 "$numero", style = EstiloContador, color = GrisNeutro,
@@ -1076,7 +1092,7 @@ private fun PaginaPaginada(
     origen: OrigenPaginas, ref: RefPagina, anchoMax: Int, recortar: Boolean, escala: EscalaPagina,
     filtro: ColorFilter?, dobleToque: Boolean, detectarAncha: Boolean,
     onAncha: () -> Unit, onToque: (Offset, IntSize) -> Unit, onLargo: () -> Unit,
-    rotarAnchas: Boolean = false,
+    rotarAnchas: Boolean = false, alaVista: Boolean = true,
 ) {
     // Girar las páginas anchas: al ver que lo es, se vuelve a pedir girada (mitad 3).
     var girada by remember(origen.id, ref.indice) { mutableStateOf(false) }
@@ -1109,7 +1125,7 @@ private fun PaginaPaginada(
             },
             Alignment.Center,
         ) {
-            if (fallo == null) EsqueletoPagina(ref.indice + 1, Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 64.dp))
+            if (fallo == null) EsqueletoPagina(ref.indice + 1, Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 64.dp), alaVista)
             else FalloPagina(ref.indice + 1, fallo ?: "") { intento++ }
         }
         p.partes.size == 1 && escala != EscalaPagina.AJUSTAR_ANCHO ->

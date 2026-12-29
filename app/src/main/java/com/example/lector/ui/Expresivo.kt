@@ -215,13 +215,13 @@ fun IndicadorTirar(
 @Composable
 fun IndicadorCarga(
     modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, @Suppress("UNUSED_PARAMETER") strokeWidth: Dp = 0.dp,
-    @Suppress("UNUSED_PARAMETER") estado: Any? = null,
+    @Suppress("UNUSED_PARAMETER") estado: Any? = null, quieto: Boolean = false,
 ) {
     com.example.lector.ui.orbes.OrbePensante(
         com.example.lector.ui.orbes.EstadoOrbe.WORKING, modifier.size(28.dp),
         // Sobre una capa oscura (color blanco) o con el tema oscuro, la tinta se invierte: los puntos cercanos brillan.
         oscuro = color == Color.White || TemaActual.oscuro,
-        quieto = Mov.reducido,
+        quieto = quieto || Mov.reducido,
     )
 }
 

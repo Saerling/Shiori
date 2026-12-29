@@ -36,7 +36,10 @@ object FuentesEnUso {
     const val SIN_MEMORIA = "Pedía más memoria de la que hay. Prueba con una búsqueda más concreta."
     private const val CORTADA = "Cancelado"
 
-    class Tarea(val id: Long, val nombre: String) {
+    /** Marca las corrutinas de una búsqueda en muchas fuentes a la vez (la global). */
+    internal val enMasa = ThreadLocal<Boolean?>()
+
+    class Tarea(val id: Long, val nombre: String, val enMasa: Boolean = false) {
         @Volatile var motivo: String? = null; private set
         @Volatile internal var trabajo: Job? = null
         @Volatile internal var frenadaEn = 0L
@@ -82,7 +85,7 @@ object FuentesEnUso {
     }
 
     private suspend fun <T> unaVez(f: FuenteUI, bloque: suspend () -> T): T {
-        val t = Tarea(f.id, f.nombre)
+        val t = Tarea(f.id, f.nombre, enMasa.get() == true)
         tareas.add(t)
         vigilar()
         try {

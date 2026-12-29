@@ -1,6 +1,7 @@
 package com.example.lector.ui
 
 import kotlinx.coroutines.async
+import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.asCoroutineDispatcher
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -248,7 +249,7 @@ internal fun rememberResultadosGlobales(fuentes: List<FuenteUI>, consulta: Strin
                     resultados[f.id] = try {
                         // En su propio grupo de hilos: una fuente colgada no deja sin hilos al resto de la app.
                         // La búsqueda va aparte: si se cuelga, se deja de esperar a los 12 s y no retiene el turno.
-                        val tarea = ambitoBusqueda.async {
+                        val tarea = ambitoBusqueda.async(com.example.lector.ext.FuentesEnUso.enMasa.asContextElement(true)) {
                             FuentesOmitidas.empieza(f.id)
                             try { motor.buscar(f, q, 1).mangas.distinctBy { it.url }.take(20) } finally { FuentesOmitidas.termina(f.id) }
                         }

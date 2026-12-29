@@ -418,8 +418,22 @@ fun Inicio(
         else retroceso.animateTo(0f, tween(ContenedorCierreMs, easing = CierreEasing))
     }
 
+    // Páginas de la pila (o la capa «capa») ya quietas y a pantalla completa: lo que tienen debajo no se dibuja. En cuanto empiezan a
+    // cerrarse, o al deslizar para volver, se vuelve a dibujar.
+    val quietas = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
+    val pilaAhora by rememberUpdatedState(pila)
+    val capaAhora by rememberUpdatedState(capa)
+    fun tapada(desde: Ruta?): Boolean {
+        if (GestoAtras.progreso != 0f) return false
+        val i = if (desde == null) -1 else pilaAhora.indexOf(desde)
+        if (desde != null && i < 0) return false // esta se está cerrando: es la de encima
+        return detalleId == null && pilaAhora.drop(i + 1).any { quietas[it.name] == true }
+    }
+    // El detalle de un cómic local («d:…») se arrastra para cerrarlo y deja ver lo de debajo: no cuenta.
+    fun pestanasTapadas() = tapada(null) || (GestoAtras.progreso == 0f && capaAhora.isNotEmpty() && !capaAhora.startsWith("d:") && quietas[capaAhora] == true)
+
     Box(
-        Modifier.fillMaxSize().fondoPantalla()
+        Modifier.fillMaxSize().fondoPantalla { !pestanasTapadas() }
             // Dónde se tocó por última vez (sin consumir el toque): la ficha crece desde ahí, .
             .onSizeChanged { OrigenToque.tam = it }
             .pointerInput(Unit) {
@@ -438,6 +452,7 @@ fun Inicio(
             targetState = tab, label = "tabs",
             modifier = Modifier.padding(start = if (riel) AnchoRiel else 0.dp)
                 .nestedScroll(BarraCompacta.conexion).graphicsLayer {
+                if (pestanasTapadas()) { alpha = 0f; return@graphicsLayer }
                 val r = retroceso.value
                 if (r > 0f) {
                     val e = 1f - 0.08f * r
@@ -567,6 +582,7 @@ fun Inicio(
             }
         ) { clave ->
           // Gesto atrás predictivo: la página sigue al dedo (se encoge y redondea) antes de soltarla.
+          if (clave.isNotEmpty()) AnotarQuieta(clave, transition, quietas)
           Box(
               Modifier.fillMaxSize()
                   .arrastrarParaCerrar(clave == capa && clave.startsWith("d:")) { detalleId = null }
@@ -682,8 +698,9 @@ fun Inicio(
                             else tween(ContenedorCierreMs, easing = CierreEasing)
                         }, label = "contenedor",
                     ) { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
-                    // Fondo opaco y toques propios: la pantalla de debajo no se ve ni recibe toques.
-                    Box(Modifier.fillMaxSize().contenedor(rectOrigen) { p }.gestoAtras(r == ruta).fondoPantalla().pointerInput(Unit) { detectTapGestures { } }) {
+                    AnotarQuieta(r.name, transition, quietas)
+                    // Fondo opaco y toques propios: la pantalla de debajo no se ve ni recibe toques. El lector pone el suyo.
+                    Box(Modifier.fillMaxSize().sinPintarSi { tapada(r) }.contenedor(rectOrigen) { p }.gestoAtras(r == ruta).then(if (r == Ruta.LeerOnline) Modifier else Modifier.fondoPantalla()).pointerInput(Unit) { detectTapGestures { } }) {
                         when (r) {
                         Ruta.FuenteDetalle -> estadosPantallas.SaveableStateProvider("fuente_${fuenteId}") { FuenteDetalleScreen(
                             ext, fuenteId ?: 0L,
@@ -807,6 +824,15 @@ fun Inicio(
         // Avisos (en lugar de Toast): píldora que cae desde arriba.
         AvisosHost(Modifier.align(Alignment.TopCenter))
     }
+}
+
+/** Anota en [quietas] si la página [clave] ya terminó de abrirse (ver «tapada»). */
+@Composable
+private fun AnotarQuieta(clave: String, t: androidx.compose.animation.core.Transition<androidx.compose.animation.EnterExitState>, quietas: MutableMap<String, Boolean>) {
+    val visible = androidx.compose.animation.EnterExitState.Visible
+    val quieta = t.currentState == visible && t.targetState == visible
+    SideEffect { if (quietas[clave] != quieta) quietas[clave] = quieta }
+    DisposableEffect(clave) { onDispose { quietas.remove(clave) } }
 }
 
 /** Curva de cierre de las páginas (empieza suave: un primer fotograma lento no se nota). */

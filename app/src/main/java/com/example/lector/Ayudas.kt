@@ -85,13 +85,14 @@ class ConsultaBiblioteca(texto: String) {
 
     val vacia: Boolean get() = terminos.isEmpty()
 
+    // Comparar sin mayúsculas en vez de pasar a minúsculas cada texto: no crea cuatro textos nuevos por manga y letra.
     fun coincide(c: Comic, nombreFuente: String): Boolean = terminos.all { t ->
         val hay = when (t.campo) {
-            "fuente", "src", "f" -> nombreFuente.lowercase().contains(t.valor)
-            "autor", "aut", "a" -> c.autor.orEmpty().lowercase().contains(t.valor)
-            "genero", "género", "tag", "g" -> c.generos.any { it.lowercase().contains(t.valor) }
-            else -> c.titulo.lowercase().contains(t.valor) || c.autor.orEmpty().lowercase().contains(t.valor) ||
-                c.generos.any { it.lowercase() == t.valor } || nombreFuente.lowercase() == t.valor
+            "fuente", "src", "f" -> nombreFuente.contains(t.valor, ignoreCase = true)
+            "autor", "aut", "a" -> c.autor.orEmpty().contains(t.valor, ignoreCase = true)
+            "genero", "género", "tag", "g" -> c.generos.any { it.contains(t.valor, ignoreCase = true) }
+            else -> c.titulo.contains(t.valor, ignoreCase = true) || c.autor.orEmpty().contains(t.valor, ignoreCase = true) ||
+                c.generos.any { it.equals(t.valor, ignoreCase = true) } || nombreFuente.equals(t.valor, ignoreCase = true)
         }
         if (t.excluir) !hay else hay
     }

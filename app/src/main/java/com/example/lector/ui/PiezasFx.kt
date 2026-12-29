@@ -65,9 +65,9 @@ import androidx.compose.ui.unit.sp
 /** Esqueleto con un brillo que lo recorre (Magic UI, skeleton shimmer). */
 fun Modifier.brilloEsqueleto(base: Color): Modifier = composed {
     if (!Fx.bucles) return@composed this.background(base)
-    val t = rememberInfiniteTransition(label = "esqueleto")
-    val x by t.animateFloat(-1f, 2f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "x")
+    val ola = LocalOla.current ?: rememberFase(1500)
     this.drawBehind {
+        val x = -1f + 3f * ola.value
         drawRect(base)
         val w = size.width
         drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.07f), Color.Transparent), Offset(w * (x - 0.5f), 0f), Offset(w * (x + 0.5f), size.height)))

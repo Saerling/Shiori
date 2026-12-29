@@ -662,13 +662,13 @@ private fun NavegarFuente(
     }
     val enLista = vista == com.example.lector.VistaExplorar.LISTA
     // Filtro «en la biblioteca» y orden (sobre lo ya cargado; «orden de la fuente» = como lo da la fuente).
-    val filtroBiblio = almacen.explorarEnBiblioteca
-    val visibles = lista.filter { filtroBiblio.deja("${f.id}|${it.url}" in enBiblioteca) }.let { l ->
+    // Escribir en el buscador recompone esta pantalla: que no vuelva a filtrar y ordenar todo lo cargado en cada letra.
+    val visibles by remember(enBiblioteca, f.id) { derivedStateOf { val filtroBiblio = almacen.explorarEnBiblioteca; lista.filter { filtroBiblio.deja("${f.id}|${it.url}" in enBiblioteca) }.let { l ->
         when (almacen.explorarOrden) {
             1 -> l.sortedBy { it.titulo.lowercase() }.let { if (almacen.explorarDescendente) it.asReversed() else it }
-            else -> if (almacen.explorarDescendente) l.asReversed() else l
+            else -> if (almacen.explorarDescendente) l.reversed() else l
         }
-    }
+    } } }
     suspend fun cargarMas() {
         if (cargando || !hay || lista.isEmpty()) return
         cargando = true

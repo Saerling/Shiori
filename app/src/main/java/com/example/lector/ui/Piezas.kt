@@ -391,10 +391,9 @@ fun FilaCategorias(categories: List<String>, selectedIndex: Int, onSelect: (Int)
 /** Tres puntos que laten mientras se busca. */
 @Composable
 fun PuntosCarga(modifier: Modifier = Modifier, color: Color = LectorColors.Muted) {
-    val t = rememberInfiniteTransition(label = "puntos")
-    val f by t.animateFloat(0f, 3f, infiniteRepeatable(tween(900, easing = androidx.compose.animation.core.LinearEasing)), label = "f")
+    val fase = rememberFase(900)
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        repeat(3) { i -> Box(Modifier.size(6.dp).graphicsLayer { alpha = if (Mov.reducido) 0.7f else 0.3f + 0.7f * (1f - abs(((f - i + 3) % 3) - 0.5f).coerceIn(0f, 1f)) }.clip(CircleShape).background(color)) }
+        repeat(3) { i -> Box(Modifier.size(6.dp).graphicsLayer { alpha = if (Mov.reducido) 0.7f else 0.3f + 0.7f * (1f - abs(((fase.value * 3f - i + 3) % 3) - 0.5f).coerceIn(0f, 1f)) }.clip(CircleShape).background(color)) }
     }
 }
 

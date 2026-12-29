@@ -36,6 +36,12 @@ fun Modifier.fondoPantalla(): Modifier = composed {
     else { val luz = rememberLuz(); drawBehind { with(luz) { pintar() } } }
 }
 
+/** El fondo de la raíz: igual, pero no se pinta mientras una página lo tapa entero. */
+fun Modifier.fondoPantalla(visible: () -> Boolean): Modifier = composed {
+    if (!TemaActual.conLuz) { val c = LectorColors.Bg; drawBehind { if (visible()) drawRect(c) } }
+    else { val luz = rememberLuz(); drawBehind { if (visible()) with(luz) { pintar() } } }
+}
+
 /** Fondo de una pestaña: con la luz, ninguno (se ve la de la raíz, que no se mueve al cambiar de pestaña). */
 fun Modifier.fondoPestana(): Modifier = composed { if (TemaActual.conLuz) this else background(LectorColors.Bg) }
 

@@ -110,6 +110,26 @@ private fun nombreAgrupar(a: Agrupar) = when (a) {
     Agrupar.NINGUNO -> "Sin agrupar"
 }
 
+/** Orden de la biblioteca. Es estable: filtrar lo ordenado da lo mismo que ordenar lo filtrado. */
+private fun ordenarBiblioteca(l: List<Comic>, orden: Orden, asc: Boolean, semilla: Long): List<Comic> {
+    val r = when (orden) {
+        Orden.TITULO -> {
+            val claves = HashMap<String, String>(l.size)
+            l.forEach { claves[it.id] = it.titulo.lowercase() }
+            l.sortedWith { a, b -> com.example.lector.Cbz.compararNatural(claves.getValue(a.id), claves.getValue(b.id)) }
+        }
+        Orden.ULTIMO_LEIDO -> l.sortedBy { it.leido }
+        Orden.PROGRESO -> l.sortedBy { progresoDe(it) }
+        Orden.ANADIDO -> l.sortedBy { it.anadido }
+        Orden.SIN_LEER -> l.sortedBy { it.sinLeer }
+        Orden.TOTAL_CAPITULOS -> l.sortedBy { it.paginas }
+        Orden.ULTIMO_CAPITULO -> l.sortedBy { it.ultimoCapitulo }
+        Orden.ULTIMA_REVISION -> l.sortedBy { it.ultimaRevision }
+        Orden.ALEATORIO -> l.shuffled(java.util.Random(semilla))
+    }
+    return if (asc) r else r.asReversed()
+}
+
 /**
  * Biblioteca (como la de Komikku/TachiyomiSY):
  *  - pestañas por categoría (o agrupada por fuente o por estado) con su número de entradas;
@@ -164,12 +184,19 @@ fun BibliotecaScreen(
     val visibles = remember(comics, asignaciones, ocultas, mostrarOcultas, fusionadas) {
         comics.filter { c -> (mostrarOcultas || asignaciones[c.id].orEmpty().none { it in ocultas }) && "${c.fuenteId}|${c.urlManga}" !in fusionadas }
     }
-    val q = remember(consulta) { ConsultaBiblioteca(consulta) }
+    // Se busca cuando dejas de teclear un instante, no en cada letra (borrar todo sí es al momento).
+    val buscada by androidx.compose.runtime.produceState(consulta, consulta) { if (consulta.isNotBlank()) kotlinx.coroutines.delay(140); value = consulta }
+    val q = remember(buscada) { ConsultaBiblioteca(buscada) }
+    val orden = almacen.orden
+    val asc = almacen.ordenAscendente
+    val semilla = remember { System.currentTimeMillis() }
+    // Se ordena una vez y se busca sobre lo ya ordenado: ordenar miles de títulos en cada letra era lo que trababa el teclado.
+    val ordenados = remember(visibles, orden, asc) { ordenarBiblioteca(visibles, orden, asc, semilla) }
     val filtrados = remember(
-        visibles, q, version, descargas, almacen.fDescargados, almacen.fSinLeer, almacen.fEmpezados,
+        ordenados, q, version, descargas, almacen.fDescargados, almacen.fSinLeer, almacen.fEmpezados,
         almacen.fTerminados, almacen.fSeguimiento, almacen.fLocales, fuentes,
     ) {
-        visibles.filter { c ->
+        ordenados.filter { c ->
             (q.vacia || q.coincide(c, nombreFuente(c))) &&
                 almacen.fDescargados.deja(!c.enLinea || descargasDe(c) > 0) &&
                 almacen.fSinLeer.deja(c.sinLeer > 0) &&
@@ -179,49 +206,27 @@ fun BibliotecaScreen(
                 almacen.fLocales.deja(!c.enLinea)
         }
     }
-    val orden = almacen.orden
-    val asc = almacen.ordenAscendente
-    val semilla = remember { System.currentTimeMillis() }
-    fun ordenar(l: List<Comic>): List<Comic> {
-        val r = when (orden) {
-            Orden.TITULO -> {
-                val claves = HashMap<String, String>(l.size)
-                l.forEach { claves[it.id] = it.titulo.lowercase() }
-                l.sortedWith { a, b -> com.example.lector.Cbz.compararNatural(claves.getValue(a.id), claves.getValue(b.id)) }
-            }
-            Orden.ULTIMO_LEIDO -> l.sortedBy { it.leido }
-            Orden.PROGRESO -> l.sortedBy { progresoDe(it) }
-            Orden.ANADIDO -> l.sortedBy { it.anadido }
-            Orden.SIN_LEER -> l.sortedBy { it.sinLeer }
-            Orden.TOTAL_CAPITULOS -> l.sortedBy { it.paginas }
-            Orden.ULTIMO_CAPITULO -> l.sortedBy { it.ultimoCapitulo }
-            Orden.ULTIMA_REVISION -> l.sortedBy { it.ultimaRevision }
-            Orden.ALEATORIO -> l.shuffled(java.util.Random(semilla))
-        }
-        return if (asc) r else r.asReversed()
-    }
-
     val agrupar = almacen.agrupar
-    val grupos: List<GrupoBiblioteca> = remember(filtrados, agrupar, categorias, asignaciones, orden, asc, mostrarOcultas, fuentes) {
+    val grupos: List<GrupoBiblioteca> = remember(filtrados, agrupar, categorias, asignaciones, mostrarOcultas, fuentes) {
         when (agrupar) {
             Agrupar.CATEGORIA -> {
                 val visiblesCats = categorias.filter { mostrarOcultas || !it.oculta }
                 val idsCats = visiblesCats.map { it.id }.toSet()
                 val sinCategoria = filtrados.filter { c -> asignaciones[c.id].orEmpty().none { it in idsCats } }
                 buildList {
-                    if (sinCategoria.isNotEmpty() || visiblesCats.isEmpty()) add(GrupoBiblioteca("", "Predeterminada", ordenar(sinCategoria), null))
+                    if (sinCategoria.isNotEmpty() || visiblesCats.isEmpty()) add(GrupoBiblioteca("", "Predeterminada", sinCategoria, null))
                     visiblesCats.forEach { cat ->
-                        add(GrupoBiblioteca(cat.id, cat.nombre + if (cat.oculta) " •" else "", ordenar(filtrados.filter { cat.id in asignaciones[it.id].orEmpty() }), cat.id))
+                        add(GrupoBiblioteca(cat.id, cat.nombre + if (cat.oculta) " •" else "", filtrados.filter { cat.id in asignaciones[it.id].orEmpty() }, cat.id))
                     }
                 }
             }
             Agrupar.FUENTE -> filtrados.groupBy { if (it.enLinea) it.fuenteId else 0L }.map { (id, l) ->
-                GrupoBiblioteca("f$id", if (id == 0L) "Local" else ext.fuente(id)?.nombre ?: "Fuente $id", ordenar(l), null)
+                GrupoBiblioteca("f$id", if (id == 0L) "Local" else ext.fuente(id)?.nombre ?: "Fuente $id", l, null)
             }.sortedBy { it.nombre.lowercase() }
             Agrupar.ESTADO -> filtrados.groupBy { if (it.enLinea) estadoPublicacion(it.estado) else "Local" }.map { (n, l) ->
-                GrupoBiblioteca("e$n", n, ordenar(l), null)
+                GrupoBiblioteca("e$n", n, l, null)
             }.sortedBy { it.nombre }
-            Agrupar.NINGUNO -> listOf(GrupoBiblioteca("todo", "Biblioteca", ordenar(filtrados), null))
+            Agrupar.NINGUNO -> listOf(GrupoBiblioteca("todo", "Biblioteca", filtrados, null))
         }.ifEmpty { listOf(GrupoBiblioteca("", "Predeterminada", emptyList(), null)) }
     }
 

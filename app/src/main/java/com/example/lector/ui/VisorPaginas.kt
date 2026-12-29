@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.asAndroidColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import com.example.lector.Almacen
 import com.example.lector.Cbz
+import com.example.lector.aHex
 import com.example.lector.ext.CapituloFuente
 import com.example.lector.ext.FuenteUI
 import com.example.lector.ext.MotorFuentes
@@ -21,6 +22,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -67,12 +69,23 @@ class OrigenFuente(
     override suspend fun bytes(indice: Int): ByteArray {
         local()?.let { f -> runCatching { OrigenArchivo(f).bytes(indice) }.getOrNull()?.let { return it } }
         // Lo ya descargado se guarda en disco: volver a una página no la vuelve a pedir a la red.
-        CacheBytes.leer(id, indice)?.let { return it }
-        return motor.imagenPagina(fuente, cap, indice, urlManga).also { CacheBytes.guardar(id, indice, it) }
+        withContext(Dispatchers.IO) { CacheBytes.leer(id, indice) }?.let { return it }
+        // Una sola petición por página: el capítulo se baja entero por detrás y, a la vez, la pantalla pide la suya. Antes
+        // eran dos descargas de lo mismo, y la que estabas esperando hacía cola detrás de la otra.
+        return enRedAhora.esperar("$id|$indice") {
+            CacheBytes.leer(id, indice) ?: motor.imagenPagina(fuente, cap, indice, urlManga).also { CacheBytes.guardar(id, indice, it) }
+        }
     }
+
+    /** Deja la página en el disco sin abrirla en memoria. Si ya está, no hace nada. */
+    suspend fun asegurar(indice: Int) { if (!CacheBytes.tiene(id, indice)) bytes(indice) }
 
     /** ¿Hay que traer las páginas de la red? (no si está descargado). */
     val enRed: Boolean get() = local() == null
+
+    private companion object {
+        val enRedAhora = TareasCompartidas<ByteArray>(CoroutineScope(SupervisorJob() + Dispatchers.IO))
+    }
 }
 
 /**
@@ -89,10 +102,15 @@ object CacheBytes {
         com.example.lector.Persistencia.enFondo { recortar() }
     }
 
+    // El nombre de la carpeta es una cuenta cara y se pide varias veces por página: se recuerda la de los últimos capítulos.
+    private val nombres = LruCache<String, String>(32)
+
     private fun carpeta(id: String): File? = raiz?.let {
-        val h = java.security.MessageDigest.getInstance("SHA-1").digest(id.toByteArray()).joinToString("") { b -> "%02x".format(b) }.take(20)
+        val h = nombres.get(id) ?: java.security.MessageDigest.getInstance("SHA-1").digest(id.toByteArray()).aHex().take(20).also { n -> nombres.put(id, n) }
         File(it, h)
     }
+
+    fun tiene(id: String, i: Int): Boolean = carpeta(id)?.let { File(it, "$i").length() > 0 } == true
 
     fun leer(id: String, i: Int): ByteArray? = carpeta(id)?.let { File(it, "$i") }?.takeIf { it.length() > 0 }?.let { f ->
         runCatching { f.readBytes() }.getOrNull()?.also { f.parentFile?.setLastModified(System.currentTimeMillis()) }
@@ -145,8 +163,11 @@ object CacheVisor {
         override fun sizeOf(key: String, value: PaginaLista): Int = value.bytesMemoria.coerceAtLeast(1)
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val enVuelo = HashMap<String, Deferred<PaginaLista>>()
-    private val limite = Semaphore(3)
+    // Dos a la vez: con tres, abrir páginas grandes dejaba sin procesador a la pantalla mientras se desliza.
+    private val limite = Semaphore(2)
+
+    /** Cuánto se puede adelantar sin echar de la memoria lo que se está viendo (más allá se abriría todo una y otra vez). */
+    val cupoAdelanto: Int get() = cache.maxSize() * 6 / 10
 
     /** Proporción alto/ancho de la última página: reserva el hueco con la altura probable (la tira no "salta"). */
     @Volatile var proporcion = 1.45f
@@ -163,7 +184,9 @@ object CacheVisor {
         val k = clave(origen, indice, mitad, anchoMax, recortar)
         cache.get(k)?.let { return it }
         return tareas.esperar(k) {
-            val r = limite.withPermit { decodificar(origen.bytes(indice), anchoMax, recortar, mitad, permitirHardware) }
+            // Los bytes se piden fuera del turno: una descarga lenta no frena a las páginas que ya están en el disco.
+            val b = origen.bytes(indice)
+            val r = limite.withPermit { decodificar(b, anchoMax, recortar, mitad, permitirHardware) }
             cache.put(k, r)
             if (mitad == 0) proporcion = r.proporcion.coerceIn(0.5f, 3f)
             r
@@ -215,7 +238,7 @@ suspend fun decodificar(
         val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = muestra })
             ?: error("Imagen no válida")
         val girada = Bitmap.createBitmap(b, 0, 0, b.width, b.height, android.graphics.Matrix().apply { postRotate(90f) }, true)
-        return@withContext PaginaLista(listOf(girada.asImageBitmap()), h, w)
+        return@withContext PaginaLista(listOf((if (permitirHardware) aLaGpu(girada) else girada).asImageBitmap()), h, w)
     }
 
     // Página normal y entera: decodificación directa (de hardware si se puede).
@@ -228,11 +251,31 @@ suspend fun decodificar(
         var bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, op)
             ?: BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = muestra })
             ?: error("Imagen no válida")
-        if (recortar) bmp = runCatching { Cbz.recortarBordes(bmp) }.getOrDefault(bmp)
+        if (recortar) { bmp = runCatching { Cbz.recortarBordes(bmp) }.getOrDefault(bmp); if (permitirHardware) bmp = aLaGpu(bmp) }
         return@withContext PaginaLista(listOf(bmp.asImageBitmap()), w, h)
     }
 
-    // Mitades y tiras: con BitmapRegionDecoder (no admite GIF; en ese caso se decodifica entera y se corta).
+    // Tira muy alta: se abre UNA vez y se corta. Pedirla por trozos volvía a recorrer la imagen desde arriba en cada uno.
+    if (mitad == 0) {
+        val entera = try {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = muestra })
+        } catch (_: OutOfMemoryError) { null } // sin sitio para la imagen entera: por trozos, como antes
+        if (entera != null) {
+            val trozos = ArrayList<ImageBitmap>()
+            var y = 0
+            while (y < entera.height) {
+                ensureActive() // si ya nadie la espera, se deja aquí
+                val alto = minOf(ALTO_TIRA, entera.height - y)
+                val b = Bitmap.createBitmap(entera, 0, y, entera.width, alto)
+                trozos += (if (permitirHardware && b !== entera) aLaGpu(b) else b).asImageBitmap()
+                y += alto
+            }
+            if (trozos.size > 1) entera.recycle()
+            return@withContext PaginaLista(trozos, w, h)
+        }
+    }
+
+    // Mitades: con BitmapRegionDecoder (no admite GIF; en ese caso se decodifica entera y se corta).
     val decoder = runCatching {
         if (Build.VERSION.SDK_INT >= 31) BitmapRegionDecoder.newInstance(bytes, 0, bytes.size)
         else @Suppress("DEPRECATION") BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false)
@@ -248,7 +291,7 @@ suspend fun decodificar(
                 val fin = minOf(y + paso, region.bottom)
                 val b = decoder.decodeRegion(Rect(region.left, y, region.right, fin), op) ?: break
                 val final = if (recortar && !alta) runCatching { Cbz.recortarBordes(b) }.getOrDefault(b) else b
-                partes += final.asImageBitmap()
+                partes += (if (permitirHardware) aLaGpu(final) else final).asImageBitmap()
                 y = fin
             }
         } finally {
@@ -267,6 +310,17 @@ suspend fun decodificar(
         }
     }
     PaginaLista(partes, if (mitad == 0) w else rw, h)
+}
+
+/**
+ * Pasa la imagen a la memoria de la GPU aquí, en segundo plano, y suelta la copia de la app. Si no, se subía (hasta 17 MB
+ * por trozo) en el fotograma en que la página entra en la pantalla: el tirón al deslizar.
+ */
+private fun aLaGpu(b: Bitmap): Bitmap {
+    if (b.config == Bitmap.Config.HARDWARE) return b
+    val g = runCatching { b.copy(Bitmap.Config.HARDWARE, false) }.getOrNull() ?: return b.also { it.prepareToDraw() }
+    b.recycle()
+    return g
 }
 
 /**

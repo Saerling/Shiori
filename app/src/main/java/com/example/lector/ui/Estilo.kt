@@ -29,6 +29,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -201,10 +202,16 @@ private val ColorHueso: Color get() = LectorColors.CardHigh
 /** Contenedor de esqueletos: late despacio (quieto con «quitar animaciones»). */
 @Composable
 fun BonesHost(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    // El latido se lee al dibujar (antes recomponía todo el esqueleto en cada fotograma).
-    val a = if (MovimientoReducido.activo) null else
-        rememberInfiniteTransition(label = "huesos").animateFloat(0.45f, 0.9f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "a")
-    Column(modifier.graphicsLayer { alpha = a?.value ?: 0.7f }, content = content)
+    // El latido se lee al dibujar (antes recomponía todo el esqueleto en cada fotograma) y la ola es una para todos los huesos.
+    val latido = if (MovimientoReducido.activo) null else rememberFase(1800)
+    val ola = if (Fx.bucles) rememberFase(1500) else null
+    androidx.compose.runtime.CompositionLocalProvider(LocalOla provides ola) {
+        Column(modifier.graphicsLayer {
+            // Sin capa aparte: los huesos no se pisan entre sí.
+            compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+            alpha = latido?.value?.let { f -> 0.45f + 0.45f * FastOutSlowInEasing.transform(if (f < 0.5f) f * 2f else 2f - f * 2f) } ?: 0.7f
+        }, content = content)
+    }
 }
 
 @Composable
