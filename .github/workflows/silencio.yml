@@ -8,7 +8,7 @@ on:
 jobs:
   probar:
     # Un commit con «[capturas]» (diseno.yml) o «[memoria]» (memoria.yml) prueba solo eso: no gasta el emulador.
-    if: "!contains(github.event.head_commit.message, '[capturas]') && !contains(github.event.head_commit.message, '[memoria]')"
+    if: "!contains(github.event.head_commit.message, '[capturas]') && !contains(github.event.head_commit.message, '[memoria]') && !contains(github.event.head_commit.message, '[consumo]')"
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -52,7 +52,7 @@ jobs:
   # Cifras de rendimiento (arranque, memoria, fotogramas con saltos, gasto en reposo) con una biblioteca grande.
   rendimiento:
     # Un commit con «[capturas]» (diseno.yml) o «[memoria]» (memoria.yml) prueba solo eso: no gasta el emulador.
-    if: "!contains(github.event.head_commit.message, '[capturas]') && !contains(github.event.head_commit.message, '[memoria]')"
+    if: "!contains(github.event.head_commit.message, '[capturas]') && !contains(github.event.head_commit.message, '[memoria]') && !contains(github.event.head_commit.message, '[consumo]')"
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -91,7 +91,7 @@ jobs:
   # mucho más lenta y gasta más CPU (ART no la optimiza). Este es el optimizado de verdad.
   apk:
     # Un commit con «[capturas]» (diseno.yml) o «[memoria]» (memoria.yml) prueba solo eso: no gasta el emulador.
-    if: "!contains(github.event.head_commit.message, '[capturas]') && !contains(github.event.head_commit.message, '[memoria]')"
+    if: "!contains(github.event.head_commit.message, '[capturas]') && !contains(github.event.head_commit.message, '[memoria]') && !contains(github.event.head_commit.message, '[consumo]')"
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

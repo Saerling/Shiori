@@ -56,17 +56,18 @@ object PruebaMemoria {
         }.apply { isDaemon = true; name = "medidor-prueba" }.start()
     }
 
-    /** Confía en [pkg] y deja activas solo sus fuentes de [idiomas] (vacío = todas). Devuelve cuántas quedan. */
+    /** Confía en [pkg] (con «*» al final, en todas las que empiecen así) y deja activas solo sus fuentes de [idiomas] (vacío = todas). Devuelve cuántas quedan. */
     suspend fun preparar(ext: ExtManager, pkg: String, idiomas: Set<String>): Int {
+        fun es(p: String) = if (pkg.endsWith("*")) p.startsWith(pkg.dropLast(1)) else p == pkg
         ext.refrescarInstaladas()
         repeat(60) {
-            ext.instaladas.firstOrNull { it.pkg == pkg }?.let { e -> if (!e.confiable) ext.confiar(e) }
-            if (ext.fuentes.any { it.pkg == pkg }) return@repeat
+            ext.instaladas.filter { es(it.pkg) && !it.confiable }.forEach { ext.confiar(it) }
+            if (ext.fuentes.any { es(it.pkg) }) return@repeat
             delay(500)
         }
         delay(8000) // los identificadores son provisionales hasta que la extensión termina de cargar
         ext.activarTodosIdiomas()
-        val (si, no) = ext.fuentes.partition { it.pkg == pkg && (idiomas.isEmpty() || it.lang in idiomas) }
+        val (si, no) = ext.fuentes.partition { es(it.pkg) && (idiomas.isEmpty() || it.lang in idiomas) }
         ext.activarTodas(si.map { it.id }, true); ext.activarTodas(no.map { it.id }, false)
         delay(500)
         return si.size
