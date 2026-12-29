@@ -1431,13 +1431,16 @@ fun LeerOnlineScreen(
     val alm = almacen ?: remember { Almacen.obtener(ctx) }
     // Como «Saltar capítulos duplicados» de Komikku: de los capítulos con el mismo número (varios grupos de traducción)
     // queda el que se abre o, si no, el del mismo grupo; así la lectura continua no repite el capítulo.
-    val (capsLeer, indiceLeer) = remember(capitulos, indiceInicial, alm.saltarDuplicados, alm.saltarLeidos) {
+    // Los dos ajustes, como estaban al abrir: si se cambian leyendo, la lista cambiaría bajo el capítulo que lees.
+    val sinRepetir = remember(indiceInicial) { alm.saltarDuplicados }
+    val sinLeidos = remember(indiceInicial) { alm.saltarLeidos }
+    val (capsLeer, indiceLeer) = remember(capitulos, indiceInicial, sinRepetir, sinLeidos) {
         val actual = capitulos.getOrNull(indiceInicial)
-        if ((!alm.saltarDuplicados && !alm.saltarLeidos) || actual == null) capitulos to indiceInicial
+        if ((!sinRepetir && !sinLeidos) || actual == null) capitulos to indiceInicial
         else {
             // «Saltar capítulos leídos» de Mihon: al pasar de capítulo no se entra en los ya leídos.
-            val base = if (!alm.saltarLeidos) capitulos else capitulos.filter { it === actual || !ext.esLeido(f.id, manga?.url.orEmpty(), it.url) }
-            if (!alm.saltarDuplicados) return@remember base to base.indexOf(actual).coerceAtLeast(0)
+            val base = if (!sinLeidos) capitulos else capitulos.filter { it === actual || !ext.esLeido(f.id, manga?.url.orEmpty(), it.url) }
+            if (!sinRepetir) return@remember base to base.indexOf(actual).coerceAtLeast(0)
             val elegido = HashMap<Float, CapituloFuente>()
             base.forEach { c ->
                 if (c.numero < 0f) return@forEach

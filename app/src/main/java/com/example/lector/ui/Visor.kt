@@ -353,7 +353,7 @@ fun Visor(
     }
 
     // Uno por capítulo, y ya puesto en su página: así no se ve ni un fotograma de otra.
-    val pager = key(cap.clave, total == null) {
+    val pager = key(cap.clave, total == null, paginado) {
         rememberPagerState(remember { total?.let { posicionDe(destinoDe(it)) }?.coerceAtLeast(0) ?: 0 }) { items.size }
     }
     val lista = rememberLazyListState()
@@ -371,7 +371,8 @@ fun Visor(
     // En la tira, lo que ocupa el centro de la pantalla.
     var itemTira by remember { mutableStateOf<ItemVisor?>(null) }
     // Al cargar un capítulo: salta a la página que toca.
-    var posicionado by remember(cap.clave) { mutableStateOf(false) }
+    // (Con otro modo de lectura, otra vez: la lista es distinta y aún no está en su sitio.)
+    var posicionado by remember(cap.clave, paginado) { mutableStateOf(false) }
     val destinoDescarga = remember(cap.clave) { intArrayOf(0) }
     // Ancho de la tira, y qué página y qué punto de ella había arriba con ese ancho.
     val puntoTira = remember { IntArray(3) }
@@ -448,6 +449,8 @@ fun Visor(
         ci = nuevo
     }
 
+    // El capítulo de esta composición, para las tareas que esperan: mientras tanto [ci] puede ser ya otro.
+    val esteCap = ci
     // Se anota la página con una pequeña espera.
     LaunchedEffect(cap.clave, paginaReal, total, posicionado) {
         val n = total ?: return@LaunchedEffect
@@ -457,15 +460,16 @@ fun Visor(
         if (vecino != null || a is ItemVisor.Transicion && a.c >= 0 && a.c != ci) return@LaunchedEffect
         delay(450)
         paginaVista = paginaReal
-        if (paginaReal >= n - 1) terminar(ci) else alPagina(ci, paginaReal.coerceIn(0, n - 1), n)
+        if (paginaReal >= n - 1) terminar(esteCap) else alPagina(esteCap, paginaReal.coerceIn(0, n - 1), n)
     }
     // Al salir del lector se guarda la página al momento (la espera de arriba podía perderla, como no pasa en Komikku).
     // (Solo si ya se colocó en su página: si no, guardaría la 0 encima del progreso.)
     val ultimoProgreso = rememberUpdatedState(Triple(ci, paginaReal, if (posicionado && (paginado || vecino == null)) total else null))
     val accionesAhora by rememberUpdatedState(acciones)
+    val alPaginaAhora by rememberUpdatedState(alPagina)
     fun anotarYa() {
         val (c, p, n) = ultimoProgreso.value
-        if (n != null) alPagina(c, p.coerceIn(0, n - 1), n)
+        if (n != null) alPaginaAhora(c, p.coerceIn(0, n - 1), n)
         accionesAhora.alPausar?.invoke()
     }
     DisposableEffect(Unit) { onDispose { anotarYa() } }
@@ -539,11 +543,11 @@ fun Visor(
             }
             if (pagina >= n - 3 && haySiguiente && paginaAhora.value == pagina) {
                 // Como Komikku: cerca del final se preparan ya las primeras páginas del capítulo siguiente.
-                val sig = capitulos.getOrNull(ci + 1) ?: return@collect
+                val sig = capitulos.getOrNull(esteCap + 1) ?: return@collect
                 val m = totales[sig.clave] ?: try { sig.origen.total() } catch (e: CancellationException) { throw e } catch (_: Exception) { 0 }
                 if (m > 0) {
                     if (totales[sig.clave] == null) totales[sig.clave] = m
-                    val desde = if (paginado) entradaDe(ci + 1, m) else 0 // a la tira se entra siempre por su principio
+                    val desde = if (paginado) entradaDe(esteCap + 1, m) else 0 // a la tira se entra siempre por su principio
                     for (p in desde until minOf(desde + 2, m)) {
                         if (p > desde && ocupado >= CacheVisor.cupoAdelanto) break
                         ocupado += abrir(sig.origen, p)?.bytesMemoria ?: 0
@@ -551,7 +555,7 @@ fun Visor(
                 }
             }
             // El anterior solo si está en el celular: pedir su lista a la web por si acaso sería gastar en cada capítulo.
-            val ant = if (paginado && pagina <= 1) capitulos.getOrNull(ci - 1) else null
+            val ant = if (paginado && pagina <= 1) capitulos.getOrNull(esteCap - 1) else null
             if (ant != null && totales[ant.clave] == null && (ant.origen as? OrigenFuente)?.enRed != true) {
                 val m = try { ant.origen.total() } catch (e: CancellationException) { throw e } catch (_: Exception) { 0 }
                 if (m > 0) totales[ant.clave] = m
@@ -1067,7 +1071,7 @@ fun Visor(
                 val estado = rememberLazyListState(initialFirstVisibleItemIndex = (ci - 3).coerceAtLeast(0))
                 val acento = MaterialTheme.colorScheme.primary
                 LazyColumn(Modifier.heightIn(max = 440.dp), state = estado, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    itemsIndexed(capitulos, key = { _, c -> c.clave }) { i, c ->
+                    itemsIndexed(capitulos, key = { i, _ -> i }) { i, c ->
                         val leido = acciones.esLeido?.invoke(i) == true
                         val esActual = i == ci
                         Row(
