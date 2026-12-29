@@ -61,7 +61,7 @@ fun MasScreen(almacen: Almacen, onRuta: (Ruta) -> Unit, onAdd: () -> Unit, onAdd
     Column(
         Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 110.dp)
     ) {
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = MargenLateral, end = 16.dp, top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().bajoLaHora().padding(start = MargenLateral, end = 16.dp, top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             LText("Más", LectorType.Display, modifier = Modifier.weight(1f))
             IconoOrbitas(Modifier.size(52.dp), 52.dp, anillos = false)
         }

@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -128,7 +127,7 @@ fun InfoGuardada(
                         if (comic != null) ComicCover(comic, almacen, Modifier.fillMaxSize(), SuaveShape(0.dp))
                         else ImagenRemota(portadaUrl, Modifier.fillMaxSize(), fuenteId = fuenteId)
                     }
-                    Column(Modifier.statusBarsPadding()) {
+                    Column(Modifier.bajoLaHora()) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             BotonAtras(onBack)
                         }

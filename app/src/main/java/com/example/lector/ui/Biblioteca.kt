@@ -275,7 +275,7 @@ fun BibliotecaScreen(
     val anchoPantalla = LocalConfiguration.current.screenWidthDp
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().bajoLaHora()) {
             // ---- Cabecera ----
             val acentoCab = MaterialTheme.colorScheme.primary
             CabeceraCambiante(seleccion.size, seleccion = { n ->

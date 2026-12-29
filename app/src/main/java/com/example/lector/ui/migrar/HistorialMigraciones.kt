@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -161,7 +160,7 @@ fun MigracionesRecientesScreen(onAbrir: (Migracion) -> Unit, onBack: () -> Unit)
     var confirmar by remember { mutableStateOf(false) }
     val lista = HistorialMigraciones.lista
     val grupos = remember(lista) { lista.groupBy { diaDe(it.fecha) }.toList() }
-    Column(Modifier.fillMaxSize().fondoPantalla().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().fondoPantalla().bajoLaHora()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BotonAtras(onBack)
             Spacer(Modifier.width(14.dp))

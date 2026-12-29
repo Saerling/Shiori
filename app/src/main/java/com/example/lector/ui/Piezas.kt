@@ -416,7 +416,7 @@ fun CabeceraBusqueda(
     below: (@Composable () -> Unit)? = null, titleBlockHeight: Dp = AltoBloqueTitulo, field: @Composable () -> Unit,
 ) {
     val p = progressProvider()
-    Column(modifier.fillMaxWidth().fondoCabecera(0.94f + 0.06f * p).statusBarsPadding()) {
+    Column(modifier.fillMaxWidth().fondoCabecera(0.94f + 0.06f * p).bajoLaHora()) {
         if (title != null || titleContent != null) {
             val alto = AltoBloqueTitulo * (1f - p)
             Row(
@@ -608,7 +608,8 @@ fun rememberCollapseProgress(listState: androidx.compose.foundation.lazy.LazyLis
 /** Alto de una cabecera con búsqueda (para dejar hueco arriba en la lista). */
 @Composable
 fun altoCabeceraBusqueda(withTitle: Boolean = true, extra: Dp = 0.dp, titleBlockHeight: Dp = AltoBloqueTitulo): Dp {
-    val barra = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
+    val barra0 = barraEstado
+    val barra = with(LocalDensity.current) { barra0.getTop(this).toDp() }
     return barra + (if (withTitle) titleBlockHeight else 0.dp) + AltoCampo + 16.dp + extra
 }
 

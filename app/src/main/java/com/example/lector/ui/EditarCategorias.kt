@@ -92,7 +92,7 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
     }
 
     Box(Modifier.fillMaxSize().fondoPantalla()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().bajoLaHora()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,

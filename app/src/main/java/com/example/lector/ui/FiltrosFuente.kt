@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -60,7 +59,7 @@ fun PanelFiltros(filtros: FilterList, onReset: () -> Unit, onFiltrar: () -> Unit
         onCerrar()
     }
     Dialog(onDismissRequest = cancelar, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().fondoPantalla().statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize().fondoPantalla().bajoLaHora().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { onReset(); tick++ }) { Text("Restablecer") }
                 if (onMasReciente != null) TextButton(onClick = onMasReciente) { Text("Más reciente") }

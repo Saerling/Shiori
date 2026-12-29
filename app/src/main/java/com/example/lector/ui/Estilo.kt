@@ -59,7 +59,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
@@ -308,7 +307,7 @@ private fun esError(t: String): Boolean {
 fun AvisosHost(modifier: Modifier = Modifier) {
     val aviso by Avisos.actual.collectAsState()
     LaunchedEffect(aviso?.id) { val a = aviso ?: return@LaunchedEffect; kotlinx.coroutines.delay(if (a.accion != null) 5000 else 2600); Avisos.ocultar(a.id) }
-    Box(modifier.fillMaxWidth().statusBarsPadding().padding(top = 8.dp), contentAlignment = Alignment.TopCenter) {
+    Box(modifier.fillMaxWidth().bajoLaHora().padding(top = 8.dp), contentAlignment = Alignment.TopCenter) {
         androidx.compose.animation.AnimatedContent(
             aviso, label = "aviso",
             transitionSpec = {

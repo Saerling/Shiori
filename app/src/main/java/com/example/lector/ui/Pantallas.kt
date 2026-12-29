@@ -22,7 +22,7 @@ fun SearchScreen(comics: List<Comic>, almacen: Almacen, onOpen: (Comic) -> Unit)
     val res = remember(q, comics) {
         if (q.isBlank()) comics else comics.filter { it.titulo.contains(q.trim(), ignoreCase = true) }
     }
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 24.dp)) {
+    Column(Modifier.fillMaxSize().bajoLaHora().padding(horizontal = 24.dp)) {
         Spacer(Modifier.height(16.dp))
         LText("Buscar", LectorType.Display)
         Spacer(Modifier.height(16.dp))

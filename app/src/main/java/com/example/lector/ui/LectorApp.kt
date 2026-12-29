@@ -578,7 +578,7 @@ fun Inicio(
                         alEliminar = alEliminar,
                     )
                 }
-                LectorTab.Updates -> Box(Modifier.statusBarsPadding().anchoLectura()) {
+                LectorTab.Updates -> Box(Modifier.bajoLaHora().anchoLectura()) {
                     ActualizacionesScreen(
                         almacen = almacen, ext = ext,
                         // Abre el capítulo nuevo directamente (la ficha carga y salta al lector).
@@ -592,7 +592,7 @@ fun Inicio(
                         alBuscarGlobal = { t -> abrirGlobal(t) },
                     )
                 }
-                LectorTab.History -> Box(Modifier.statusBarsPadding().anchoLectura()) {
+                LectorTab.History -> Box(Modifier.bajoLaHora().anchoLectura()) {
                     HistorialScreen(
                         comics = visibles, almacen = almacen,
                         alAbrir = leerComic,

@@ -88,7 +88,7 @@ fun BarraSuperior(
                 .fondoCabecera()
         )
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().bajoLaHora().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             BotonAtras(onBack)

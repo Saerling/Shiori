@@ -57,7 +57,7 @@ fun PaginaPerfil(
         val regla by remember(scrollProgress) { derivedStateOf { scrollProgress.value > 0.6f } }
         Box(Modifier.fillMaxWidth()) {
             Box(Modifier.matchParentSize().graphicsLayer { alpha = ((scrollProgress.value - 0.3f) / 0.3f).coerceIn(0f, 1f) }.fondoCabecera())
-            Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().bajoLaHora().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 BotonCirculo(Icons.Rounded.ArrowBack, "Atrás", onBack, relleno = LectorColors.Bg.copy(alpha = 0.6f))
                 Spacer(Modifier.width(12.dp))
                 LText(title, EstiloFilaTitulo, Modifier.weight(1f).graphicsLayer { alpha = ((scrollProgress.value - 0.6f) / 0.2f).coerceIn(0f, 1f) }, maxLines = 1)

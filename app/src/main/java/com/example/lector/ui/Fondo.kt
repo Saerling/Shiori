@@ -1,7 +1,10 @@
 package com.example.lector.ui
 
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,3 +67,14 @@ fun Modifier.fundir(vararg tapado: Pair<Float, Float>): Modifier =
         val m = Brush.verticalGradient(*Array(tapado.size) { tapado[it].first to Color.Black.copy(alpha = 1f - tapado[it].second) })
         onDrawWithContent { drawContent(); drawRect(m, blendMode = BlendMode.DstIn) }
     }
+
+/**
+ * El sitio de la hora, esté a la vista o no: al entrar y salir del lector la barra del sistema se esconde y vuelve, y con su
+ * alto de cada momento las páginas de debajo daban un salto.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+val barraEstado: androidx.compose.foundation.layout.WindowInsets
+    @Composable get() = androidx.compose.foundation.layout.WindowInsets.statusBarsIgnoringVisibility
+
+@Composable
+fun Modifier.bajoLaHora(): Modifier = windowInsetsPadding(barraEstado)

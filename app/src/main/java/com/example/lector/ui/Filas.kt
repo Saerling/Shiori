@@ -127,7 +127,7 @@ val AnchoLecturaMax = 840.dp
 fun VeloEstado(bajado: () -> Float, modifier: Modifier = Modifier) {
     Box(
         modifier.fillMaxWidth().graphicsLayer { alpha = (bajado() / 24.dp.toPx()).coerceIn(0f, 1f) }
-            .fondoCabecera().windowInsetsTopHeight(WindowInsets.statusBars),
+            .fondoCabecera().windowInsetsTopHeight(barraEstado),
     )
 }
 

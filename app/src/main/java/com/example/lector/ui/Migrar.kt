@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -127,7 +126,7 @@ fun MigrarScreen(
         val filas by remember(fuentes) { derivedStateOf { conResultados(fuentes, globales, soloConResultados) } }
         val claves = remember(almacen.version) { almacen.clavesEnLinea() }
         BackHandler { eligiendo = true }
-        Column(Modifier.fillMaxSize().fondoPantalla().statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().fondoPantalla().bajoLaHora()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 BotonAtras({ eligiendo = true })
                 Spacer(Modifier.width(14.dp))
@@ -345,7 +344,7 @@ internal fun SeleccionFuentes(ext: ExtManager, todas: List<FuenteUI>, inicial: S
             lista.requestScrollToItem(lista.firstVisibleItemIndex, lista.firstVisibleItemScrollOffset)
         elegidas = if (id in elegidas) elegidas - id else elegidas + id
     }
-    Column(Modifier.fillMaxSize().fondoPantalla().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().fondoPantalla().bajoLaHora()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BotonAtras(onBack)
             Spacer(Modifier.width(14.dp))

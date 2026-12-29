@@ -96,7 +96,7 @@ fun CabeceraFichaS(
 ) {
     val alto = altoPortadaFicha()
     val cas = cascada ?: rememberCascada(title)
-    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().bajoLaHora().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val forma = SuaveShape(12.dp)
         portada(
             // Visible desde el primer fotograma: es lo que se tocó y de donde crece la página.
@@ -157,7 +157,7 @@ fun BarraFicha(
         Box(Modifier.matchParentSize().graphicsLayer { alpha = if (eligiendoAhora) 1f else progreso() }.then(if (TemaActual.conLuz) Modifier.fondoCabecera() else Modifier.background(fondo.value.copy(alpha = 0.96f))))
         if (pegada) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(0.6.dp).background(LectorColors.Linea))
         AnimatedContent(seleccion != null, label = "barraFicha") { eligiendo ->
-            Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().bajoLaHora().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (eligiendo && seleccion != null) {
                     BotonCirculo(Icons.Rounded.Close, "Cerrar selección", seleccion.cerrar)
                     Spacer(Modifier.width(12.dp))

@@ -14,6 +14,7 @@ cap() { if [ -z "$(adb shell pidof $PKG)" ]; then echo "$1: SE CERRÓ" >> $OUT; 
 ir() { adb shell "am start -n $ACT --es destino '$1'" >/dev/null; sleep ${2:-4}; }
 atras() { adb shell input keyevent 4; sleep 2; }
 bajar() { adb shell input swipe $((W/2)) $((H*75/100)) $((W/2)) $((H*30/100)) 350; sleep 1.5; }
+arriba2() { for k in 1 2; do adb shell input swipe $((W/2)) $((H*35/100)) $((W/2)) $((H*80/100)) 200; done; sleep 1; }
 pasear() { cap "$1"; bajar; cap "$1-2"; }
 
 (BONITAS=1 PYTHONPATH=pruebas python3 pruebas/servidor.py > servidor.txt 2>&1 &)
@@ -47,7 +48,7 @@ pantallas() {
   ir probar-pantalla:More; pasear mas
   for r in Categorias Estadisticas Datos Ajustes Apariencia AjBiblioteca AjSeguimiento AjVisor AjDescargas AjExplorar AjSeguridad AjAvanzado AcercaDe Descargas MigracionesRecientes ListadosExt; do ir "probar-ruta:$r"; cap "r-$r"; bajar; cap "r-$r-2"; bajar; bajar; cap "r-$r-3"; atras; done
   ir probar-pantalla:Search 5; pasear explorar; for t in Novedades Extensiones Migrar; do tocar "$t" && { sleep 4; pasear "explorar-$t"; adb shell input swipe $((W/2)) $((H*30/100)) $((W/2)) $((H*80/100)) 200; sleep 1; }; done
-  ir probar-pantalla:Search; tocar Fuentes; mantener "Prueba 1001" && { cap fuente-mantener; atras; }
+  ir probar-pantalla:Search; arriba2; punto Migrar && adb shell input swipe $((W/4)) ${P#* } $((W*3/4)) ${P#* } 200; sleep 1; tocar Fuentes; mantener "Prueba 1001" && { cap fuente-mantener; atras; }
   ir probar-pantalla:Search; tocar "Prueba 1001" && { sleep 5; pasear catalogo; mantener "Tira normal|Resultado 1 de*" && { cap catalogo-mantener; atras; }; }
   ir probar-pantalla:Library; tocar "El villano loco|Las conspiraciones" && { sleep 4; pasear ficha; bajar; cap ficha-3
     mantener "Capítulo 3*" && { cap ficha-seleccion; atras; }

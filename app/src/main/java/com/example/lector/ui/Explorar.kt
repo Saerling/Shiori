@@ -1671,11 +1671,14 @@ fun ImagenRemota(
     efectosPortada: Boolean = true,
     // Fuente de la que viene la imagen: se descarga con su cliente (cookies, Cloudflare, Referer…).
     fuenteId: Long? = null,
+    // Lo que se enseña mientras llega (la portada de la biblioteca). Sin ella vale la misma imagen en pequeño, si está en memoria.
+    mientras: ImageBitmap? = null,
 ) {
     val ctx = LocalContext.current
     remember { Imagenes.iniciar(ctx) }
     // Si ya estaba en memoria se pinta en el primer fotograma, sin parpadeo ni fundido al hacer scroll.
     var img by remember(url) { mutableStateOf(url?.takeIf { it.isNotBlank() }?.let { Imagenes.enMemoria(it, maxLado) }) }
+    val previa = remember(url) { if (img != null) null else mientras ?: url?.takeIf { it.isNotBlank() }?.let { Imagenes.enMemoria(it) } }
     LaunchedEffect(url, cabeceras, fuenteId) {
         if (!url.isNullOrBlank()) {
             val cargada = img ?: Imagenes.cargar(url, cabeceras, maxLado, fuenteId)
@@ -1688,7 +1691,7 @@ fun ImagenRemota(
     }
     // La portada nueva entra enfocándose (desenfocada y algo más grande → nítida) sobre el hueco de su propio color;
     // la que ya estaba en caché empieza directamente en 1f, sin parpadeo al hacer scroll.
-    val entra = remember(url) { androidx.compose.animation.core.Animatable(if (img != null) 1f else 0f) }
+    val entra = remember(url) { androidx.compose.animation.core.Animatable(if (img != null || previa != null) 1f else 0f) }
     // Solo se enfoca lo que tardó en llegar (red o disco lento): lo que sale casi al instante solo funde, así una
     // rejilla que se llena de golpe no paga veinte desenfoques a la vez.
     val pedida = remember(url) { System.nanoTime() }
@@ -1712,6 +1715,7 @@ fun ImagenRemota(
     val hueco = remember(url, oscuro) { ColoresPortada.de(url, oscuro) } ?: LectorColors.CardHigh
     Box(modifier.background(hueco)) {
         val i = img
+        if (i == null && previa != null) Image(previa, null, Modifier.fillMaxSize(), contentScale = escala)
         if (borrosa != null) Image(
             bitmap = borrosa, contentDescription = null, contentScale = escala, filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
             modifier = Modifier.fillMaxSize().graphicsLayer {

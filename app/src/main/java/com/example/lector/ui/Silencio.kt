@@ -168,7 +168,7 @@ val AnchoRiel = 96.dp
 fun RielSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit) {
     val pestanas = remember { listOf(LectorTab.Home, LectorTab.Library, LectorTab.Updates, LectorTab.History, LectorTab.More) }
     var pulsada by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
-    BoxWithConstraints(Modifier.statusBarsPadding().navigationBarsPadding().padding(start = 12.dp, top = 4.dp, bottom = 4.dp)) {
+    BoxWithConstraints(Modifier.bajoLaHora().navigationBarsPadding().padding(start = 12.dp, top = 4.dp, bottom = 4.dp)) {
     // Con el celular en horizontal hay poco alto: las pestañas se reparten lo que hay y la esfera nunca baja de 48 dp.
     val justo = maxHeight < 410.dp
     val esfera = if (justo) 48.dp else 62.dp
@@ -330,7 +330,7 @@ fun PaginaSilencio(
         }
     }
     Box(Modifier.fillMaxSize().fondoPantalla()) {
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding().padding(bottom = 120.dp).anchoLectura()) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).bajoLaHora().padding(bottom = 120.dp).anchoLectura()) {
             Spacer(Modifier.height(60.dp))
             LText(titulo, LectorType.Display, modifier = Modifier.padding(horizontal = MargenLateral).graphicsLayer { alpha = 1f - alfa(); translationY = scroll.value * 0.25f }, maxLines = 2)
             Spacer(Modifier.height(10.dp))
@@ -338,11 +338,11 @@ fun PaginaSilencio(
         }
         Box(Modifier.fillMaxWidth().graphicsLayer { alpha = alfa() }) {
             Box(Modifier.matchParentSize()) { FondoVidrio(Modifier.matchParentSize()); Regla(Modifier.align(Alignment.BottomCenter)) }
-            Box(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().bajoLaHora().height(56.dp), contentAlignment = Alignment.Center) {
                 LText(titulo, LectorType.Body.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, modifier = Modifier.padding(horizontal = 70.dp))
             }
         }
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().bajoLaHora().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) BotonVidrio(Icons.Rounded.ArrowBack, "Atrás", onClick = onBack)
             Spacer(Modifier.weight(1f))
             acciones()

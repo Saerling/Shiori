@@ -44,7 +44,7 @@ fun ColaDescargasScreen(almacen: Almacen, onBack: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().fondoPantalla().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().fondoPantalla().bajoLaHora()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BotonAtras(onBack)
             Spacer(Modifier.width(14.dp))

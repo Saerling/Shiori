@@ -193,7 +193,7 @@ fun HomeScreen(
             item(key = "cabecera", contentType = "cabecera") {
                 val hoy = remember { java.text.SimpleDateFormat("EEEE d MMM", java.util.Locale("es")).format(java.util.Date()).replaceFirstChar { it.titlecase() } }
                 val cabecera = @Composable {
-                    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = MargenLateral, end = 16.dp, top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().bajoLaHora().padding(start = MargenLateral, end = 16.dp, top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             LText(hoy, EstiloDatos, color = if (aSangre) LectorColors.Text.copy(alpha = 0.72f) else LectorColors.Muted)
                             TituloLetras("Inicio", LectorType.Display)
@@ -289,7 +289,7 @@ fun HomeScreen(
             enter = if (Mov.reducido) fadeIn(Mov.entrada()) else fadeIn(Mov.entrada(220)) + slideInVertically(Mov.entrada()) { -it },
             exit = if (Mov.reducido) fadeOut(Mov.salida()) else fadeOut(Mov.salida(180)) + slideOutVertically(Mov.salida()) { -it },
         ) {
-            Box(Modifier.fillMaxWidth().fondoCabecera().statusBarsPadding()) {
+            Box(Modifier.fillMaxWidth().fondoCabecera().bajoLaHora()) {
                 CabeceraSeleccion(
                     cantidad = cuantos[0],
                     onCerrar = { seleccion = emptySet() },

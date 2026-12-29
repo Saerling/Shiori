@@ -5,7 +5,7 @@ name: Medir consumo
 on:
   workflow_dispatch:
     inputs:
-      base: { description: 'Commit de antes', default: '76031f2' }
+      base: { description: 'Commit de antes', default: 'dce1beb' }
   push:
     branches: ['main']
 
@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      BASE: ${{ inputs.base || '76031f2' }}
+      BASE: ${{ inputs.base || 'dce1beb' }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }

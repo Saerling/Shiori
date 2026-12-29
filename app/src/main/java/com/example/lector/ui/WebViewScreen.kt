@@ -102,7 +102,7 @@ fun WebViewScreen(url: String, tituloInicial: String, cabeceras: Map<String, Str
     Column(Modifier.fillMaxSize().fondoPantalla()) {
         // Arriba: volver · título y dominio (con candado) · menú
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().bajoLaHora().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BotonAtras({ alVolver() })

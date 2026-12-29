@@ -457,7 +457,7 @@ fun FichaMangaScreen(
     val plegado = rememberPlegadoFicha(listaCab, altoPortada)
     // Lo que tapa la barra de arriba al ir a un apartado de la lista.
     val densidad = androidx.compose.ui.platform.LocalDensity.current
-    val margenBarra = with(densidad) { 56.dp.roundToPx() } + WindowInsets.statusBars.getTop(densidad)
+    val margenBarra = with(densidad) { 56.dp.roundToPx() } + barraEstado.getTop(densidad)
     val morph: () -> Float = remember(plegado) { { plegado.value } }
     // Entrada en orden: portada, título, botones, descripción y, lo último, la tabla y lo de debajo.
     val cas = rememberCascada(clNotas)
@@ -542,7 +542,7 @@ fun FichaMangaScreen(
     val comicLocal = comic?.takeIf { it.portadaPropia }
     val portadaNitida: @Composable (Modifier) -> Unit = { m ->
         if (comicLocal != null) ComicCover(comicLocal, almacen, m, RectangleShape)
-        else ImagenRemota(portadaUrl, m, cabecerasImg, maxLado = 900, fuenteId = f.id)
+        else ImagenRemota(portadaUrl, m, cabecerasImg, maxLado = 900, fuenteId = f.id, mientras = comic?.let { com.example.lector.Portadas.enMemoria(it.id) })
     }
     val portadaSuave: (@Composable (Modifier) -> Unit)? = if (comicLocal != null) null else { m ->
         ImagenRemota(portadaUrl, m, cabecerasImg, maxLado = 160, fuenteId = f.id)
@@ -937,7 +937,7 @@ fun FichaMangaScreen(
                     LazyColumn(Modifier.fillMaxSize(), state = listaInfo, contentPadding = relleno) { contenido(true, false) }
                 }
                 LazyColumn(
-                    Modifier.weight(0.55f).fillMaxHeight().statusBarsPadding(), state = lista,
+                    Modifier.weight(0.55f).fillMaxHeight().bajoLaHora(), state = lista,
                     contentPadding = PaddingValues(top = 56.dp, bottom = if (enSeleccion) 130.dp else 60.dp),
                 ) { contenido(false, true) }
             } else {
