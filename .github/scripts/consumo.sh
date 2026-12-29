@@ -29,10 +29,12 @@ buscar() { abrir; memoria
   # «abrir-url» con un texto cualquiera abre la búsqueda global con él ya escrito.
   desde; adb shell "am start -n $ACT --es destino 'abrir-url:prueba'" >/dev/null; sleep 100; hasta "100 s buscando en 560 fuentes"
   echo "$NOMBRE | van | $($AY buscadas peticiones.txt _)" >> $OUT
+  adb exec-out screencap -p > "pantalla-$E-$V-buscando.png"
   desde; for i in 1 2 3 4 5 6; do adb shell input swipe $((W/2)) $((H*80/100)) $((W/2)) $((H*30/100)) 150; sleep 0.6; done; hasta "bajar por los resultados"
   tocar "Resultado *" && { sleep 12; : > peticiones.txt; desde; adb shell input keyevent KEYCODE_BACK; sleep 40; hasta "volver de un manga a la búsqueda (40 s)"
   echo "$NOMBRE | al volver | $($AY buscadas peticiones.txt _)" >> $OUT; }
-  memoria; adb exec-out screencap -p > "pantalla-$E-$V.png"; }
+  memoria; adb exec-out screencap -p > "pantalla-$E-$V.png"
+  adb shell input keyevent KEYCODE_HOME; sleep 15; echo "$NOMBRE | en segundo plano:" >> $OUT; memoria; }
 leer() { # $1 = serie, $2 = título
   abrir; tocar Explorar; sleep 3; tocar "Prueba 1001"; sleep 5; tocar "$2"; sleep 6
   desde; tocar "Empezar a leer|Continuar cap*"; sleep 10; hasta "abrir el capítulo (10 s)"
@@ -74,3 +76,7 @@ for n in $(seq 1 $VUELTAS); do for V in antes ahora; do
   adb logcat -d | grep -E "FATAL EXCEPTION|OutOfMemoryError|ANR in" | head -4 >> $OUT
 done; done
 cat $OUT
+# Las capturas, pequeñas y en texto: el registro es lo único que se puede leer desde fuera.
+for f in pantalla-$E-*.png; do [ -f "$f" ] && echo "CAPTURA $f" && python3 -c "
+import base64,io,sys;from PIL import Image
+i=Image.open(sys.argv[1]).convert('RGB');i.thumbnail((360,800));b=io.BytesIO();i.save(b,'JPEG',quality=60);print(base64.b64encode(b.getvalue()).decode())" "$f"; done; true

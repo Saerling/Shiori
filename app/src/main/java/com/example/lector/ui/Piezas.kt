@@ -388,9 +388,15 @@ fun FilaCategorias(categories: List<String>, selectedIndex: Int, onSelect: (Int)
     FilaPildoras(categories, selectedIndex, onSelect, modifier)
 }
 
-/** Tres puntos que laten mientras se busca. */
+/** Tres puntos que laten mientras se busca. Con [paso] no laten solos: se enciende el siguiente cada vez que cambia. */
 @Composable
-fun PuntosCarga(modifier: Modifier = Modifier, color: Color = LectorColors.Muted) {
+fun PuntosCarga(modifier: Modifier = Modifier, color: Color = LectorColors.Muted, paso: Int? = null) {
+    if (paso != null) {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            repeat(3) { i -> Box(Modifier.size(6.dp).clip(CircleShape).background(color.copy(alpha = color.alpha * if (paso % 3 == i) 1f else 0.4f))) }
+        }
+        return
+    }
     val fase = rememberFase(900)
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         repeat(3) { i -> Box(Modifier.size(6.dp).graphicsLayer { alpha = if (Mov.reducido) 0.7f else 0.3f + 0.7f * (1f - abs(((fase.value * 3f - i + 3) % 3) - 0.5f).coerceIn(0f, 1f)) }.clip(CircleShape).background(color)) }

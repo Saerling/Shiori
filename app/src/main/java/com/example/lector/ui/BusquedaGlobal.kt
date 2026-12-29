@@ -166,11 +166,13 @@ private fun ProgresoGlobal(terminadas: Int, total: Int) {
     val fr by androidx.compose.animation.core.animateFloatAsState(
         if (total == 0) 0f else terminadas.toFloat() / total,
         // Con muchas fuentes cada paso son un par de píxeles: animarlo tenía la pantalla redibujándose toda la búsqueda.
-        if (total > 40) androidx.compose.animation.core.snap() else if (Mov.reducido) androidx.compose.animation.core.tween(100) else Muelles.espacial(), label = "progresoGlobal",
+        if (total > MUCHAS) androidx.compose.animation.core.snap() else if (Mov.reducido) androidx.compose.animation.core.tween(100) else Muelles.espacial(), label = "progresoGlobal",
     )
     Column(Modifier.fillMaxWidth().padding(horizontal = MargenLateral).padding(bottom = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            PuntosCarga()
+            // Con cientos de fuentes esto dura minutos: los puntos avanzan con cada fuente que contesta, sin redibujar la pantalla
+            // treinta veces por segundo solo para ellos.
+            PuntosCarga(paso = terminadas.takeIf { total > MUCHAS })
             Spacer(Modifier.width(12.dp))
             Text(
                 "Buscando · $terminadas de $total fuentes",
@@ -189,6 +191,8 @@ private fun ProgresoGlobal(terminadas: Int, total: Int) {
 // piden la verificación de Cloudflare.
 private const val A_LA_VEZ = 5
 private const val VERIFICANDO = 2
+/** Desde cuántas fuentes la búsqueda dura lo bastante como para no animar nada mientras tanto. */
+internal const val MUCHAS = 40
 private val hilosBusqueda = java.util.concurrent.Executors.newFixedThreadPool(A_LA_VEZ + VERIFICANDO).asCoroutineDispatcher()
 
 /**

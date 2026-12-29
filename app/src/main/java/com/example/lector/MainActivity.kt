@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
             level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> {
                 runCatching { com.example.lector.ui.Imagenes.recortarMemoria(todo = false) }
                 runCatching { Portadas.recortarMemoria(todo = false) }
+                Persistencia.enFondo { runCatching { com.example.lector.ext.CargadorExt.soltarViejas() } }
             }
             level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> liberarMemoria()
         }

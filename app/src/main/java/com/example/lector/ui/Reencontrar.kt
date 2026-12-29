@@ -170,7 +170,7 @@ fun FuenteNoDisponible(
                     }
                     Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (enviada.isNotBlank() && hechas < fuentes.size) {
-                            IndicadorCarga(Modifier.size(14.dp), strokeWidth = 2.dp, estado = null)
+                            IndicadorCarga(Modifier.size(14.dp), strokeWidth = 2.dp, estado = null, quieto = fuentes.size > MUCHAS)
                             Spacer(Modifier.width(10.dp))
                         }
                         LText(estado, LectorType.Label, color = LectorColors.Muted)

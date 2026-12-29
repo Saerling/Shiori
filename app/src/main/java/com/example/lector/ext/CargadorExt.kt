@@ -164,6 +164,7 @@ object CargadorExt {
 
     /** Fuentes de una extensión; la carga la primera vez y la guarda hasta que cambie su versión o firma. */
     fun fuentes(ctx: Context, e: ExtInstalada): List<Source> {
+        usos[e.pkg] = android.os.SystemClock.elapsedRealtime()
         cache[clave(e)]?.let { return it }
         val lista = synchronized(this) {
             cache[clave(e)]?.let { return it }
@@ -174,6 +175,20 @@ object CargadorExt {
         // Fuera del candado: hay extensiones que averiguan su dirección al preguntársela.
         runCatching { alCargar?.invoke(e, lista) }
         return lista
+    }
+
+    // Cuándo se usó por última vez cada extensión.
+    private val usos = ConcurrentHashMap<String, Long>()
+
+    /**
+     * Suelta el código de las extensiones que no se están usando, menos las [dejar] últimas; si hacen falta, se cargan otra vez.
+     * Cada una cargada ocupa unos 2,5 MB: tras una búsqueda global con 400 quedaba 1 GB ocupado hasta cerrar la app.
+     */
+    fun soltarViejas(dejar: Int = 30) {
+        val cargadas = cache.keys.map { it.substringBefore(':') }.distinct()
+        if (cargadas.size <= dejar) return
+        cargadas.sortedByDescending { usos[it] ?: 0L }.drop(dejar).forEach { olvidar(it) }
+        Runtime.getRuntime().gc()
     }
 
     /** Descarta lo cargado de una extensión (p. ej. tras cambiar sus ajustes) para que se vuelva a crear. */
