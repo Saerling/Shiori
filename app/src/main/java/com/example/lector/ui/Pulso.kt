@@ -47,6 +47,7 @@ internal fun rememberFase(ms: Int): State<Float> {
 
 /** La ola de los esqueletos que comparten contenedor (ver BonesHost). */
 internal val LocalOla = staticCompositionLocalOf<State<Float>?> { null }
+internal val OlaQuieta: State<Float> = mutableFloatStateOf(0f)
 
 /**
  * Deja de dibujar lo que está tapado del todo por la página de encima. Sigue vivo y donde estaba: solo no se pinta. Antes, con el

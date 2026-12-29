@@ -178,6 +178,7 @@ object RevisorBiblioteca {
                 }
             }.awaitAll()
         }
+        runCatching { com.example.lector.ext.CargadorExt.soltarViejas(sinUsar = 60_000) }
         alm.guardarErrores(errores.toList())
         alm.marcarActualizado()
         alm.guardarPendiente() // biblioteca, historial y novedades

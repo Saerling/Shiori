@@ -84,7 +84,11 @@ class MainActivity : ComponentActivity() {
                 runCatching { Portadas.recortarMemoria(todo = false) }
                 Persistencia.enFondo { runCatching { com.example.lector.ext.CargadorExt.soltarViejas() } }
             }
-            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> liberarMemoria()
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
+                liberarMemoria()
+                if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+                    Persistencia.enFondo { runCatching { com.example.lector.ext.CargadorExt.soltarViejas(sinUsar = 0) } }
+            }
         }
     }
 

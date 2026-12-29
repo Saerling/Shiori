@@ -494,6 +494,8 @@ class ExtManager private constructor(private val app: Context) {
             if (ahora - ultima > 1_500) { publicar(); guardadas.escribir(); ultima = ahora }
         }
         publicar()
+        // Ya se sabe qué fuentes traen: su código se vuelve a cargar cuando se usen.
+        if (faltan.size > 30) CargadorExt.soltarViejas(sinUsar = 0)
         if (solo == null) guardadas.limpiar(instaladas)
         guardadas.escribir()
     }

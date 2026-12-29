@@ -1258,8 +1258,8 @@ internal fun ChipExplorar(
 
 /** Esqueleto de un carrusel de portadas dentro de una tarjeta (con la ola). */
 @Composable
-internal fun BonesCarrusel(ancho: androidx.compose.ui.unit.Dp = 118.dp) {
-    BonesHost(Modifier.fillMaxWidth()) {
+internal fun BonesCarrusel(ancho: androidx.compose.ui.unit.Dp = 118.dp, quieto: Boolean = false) {
+    BonesHost(Modifier.fillMaxWidth(), quieto) {
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             repeat(4) {
                 Column {

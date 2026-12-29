@@ -230,7 +230,7 @@ fun Visor(
     val densidad = LocalDensity.current
     val conf = LocalConfiguration.current
     // Ya leyendo, las extensiones que cargó una búsqueda sobran: se devuelve esa memoria.
-    LaunchedEffect(Unit) { delay(15_000); withContext(Dispatchers.IO) { runCatching { com.example.lector.ext.CargadorExt.soltarViejas() } } }
+    LaunchedEffect(Unit) { while (true) { delay(60_000); withContext(Dispatchers.IO) { runCatching { com.example.lector.ext.CargadorExt.soltarViejas() } } } }
 
     var ci by rememberSaveable { mutableIntStateOf(inicial.coerceIn(0, capitulos.lastIndex)) }
     if (ci > capitulos.lastIndex) ci = capitulos.lastIndex

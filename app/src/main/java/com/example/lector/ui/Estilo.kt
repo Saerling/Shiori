@@ -201,10 +201,10 @@ private val ColorHueso: Color get() = LectorColors.CardHigh
 
 /** Contenedor de esqueletos: late despacio (quieto con «quitar animaciones»). */
 @Composable
-fun BonesHost(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun BonesHost(modifier: Modifier = Modifier, quieto: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     // El latido se lee al dibujar (antes recomponía todo el esqueleto en cada fotograma) y la ola es una para todos los huesos.
-    val latido = if (MovimientoReducido.activo) null else rememberFase(1800)
-    val ola = if (Fx.bucles) rememberFase(1500) else null
+    val latido = if (quieto || MovimientoReducido.activo) null else rememberFase(1800)
+    val ola = if (quieto) OlaQuieta else if (Fx.bucles) rememberFase(1500) else null
     androidx.compose.runtime.CompositionLocalProvider(LocalOla provides ola) {
         Column(modifier.graphicsLayer {
             // Sin capa aparte: los huesos no se pisan entre sí.

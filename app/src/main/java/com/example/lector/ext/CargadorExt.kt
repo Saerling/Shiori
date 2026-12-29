@@ -160,7 +160,7 @@ object CargadorExt {
     @Volatile var alFallar: ((ExtInstalada, Throwable) -> Unit)? = null
 
     /** Solo responde si la extensión ya está cargada (cargar un APK tarda cientos de ms). */
-    fun yaCargada(e: ExtInstalada): List<Source>? = cache[clave(e)]
+    fun yaCargada(e: ExtInstalada): List<Source>? = cache[clave(e)]?.also { usos[e.pkg] = android.os.SystemClock.elapsedRealtime() }
 
     /** Fuentes de una extensión; la carga la primera vez y la guarda hasta que cambie su versión o firma. */
     fun fuentes(ctx: Context, e: ExtInstalada): List<Source> {
@@ -181,13 +181,16 @@ object CargadorExt {
     private val usos = ConcurrentHashMap<String, Long>()
 
     /**
-     * Suelta el código de las extensiones que no se están usando, menos las [dejar] últimas; si hacen falta, se cargan otra vez.
+     * Suelta el código de las extensiones que llevan [sinUsar] ms sin usarse, menos las [dejar] últimas; si hacen falta, se cargan
+     * otra vez (por eso no enseguida: otra búsqueda las volvería a pedir).
      * Cada una cargada ocupa unos 2,5 MB: tras una búsqueda global con 400 quedaba 1 GB ocupado hasta cerrar la app.
      */
-    fun soltarViejas(dejar: Int = 30) {
-        val cargadas = cache.keys.map { it.substringBefore(':') }.distinct()
-        if (cargadas.size <= dejar) return
-        cargadas.sortedByDescending { usos[it] ?: 0L }.drop(dejar).forEach { olvidar(it) }
+    fun soltarViejas(sinUsar: Long = 120_000, dejar: Int = 30) {
+        val ahora = android.os.SystemClock.elapsedRealtime()
+        val viejas = cache.keys.map { it.substringBefore(':') }.distinct().map { it to (usos[it] ?: 0L) }
+            .sortedByDescending { it.second }.drop(dejar).filter { ahora - it.second >= sinUsar }
+        if (viejas.isEmpty()) return
+        viejas.forEach { olvidar(it.first) }
         Runtime.getRuntime().gc()
     }
 

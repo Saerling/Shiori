@@ -367,6 +367,10 @@ internal fun FilaResultados(
 ) {
     val motor = Motor.actual
     val clave = destacar?.let { tituloComparable(it) }
+    // Lo normal es que conteste en un momento. La que tarda (o espera su turno) deja de moverse: así no tiene la pantalla
+    // redibujándose durante minutos.
+    var quieta by remember(f.id) { mutableStateOf(false) }
+    LaunchedEffect(f.id, e) { quieta = false; if (e is EstadoBusqueda.Cargando) { kotlinx.coroutines.delay(4_000); quieta = true } }
     val cabeceras = remember(f.id, e is EstadoBusqueda.Hecho) { motor?.cabeceras(f).orEmpty() }
     // Cada fuente es una sección como las de OnlineSearchResult : regla, cabecera grande y el carrusel debajo.
     Column(Modifier.fillMaxWidth().padding(bottom = 22.dp)) {
@@ -386,7 +390,7 @@ internal fun FilaResultados(
                 )
             }
             when (e) {
-                EstadoBusqueda.Cargando -> PuntosCarga()
+                EstadoBusqueda.Cargando -> PuntosCarga(paso = if (quieta) 0 else null)
                 is EstadoBusqueda.Hecho -> if (e.mangas.isNotEmpty()) Cuenta(e.mangas.size)
                 is EstadoBusqueda.Fallo -> Icon(Icons.Rounded.Warning, null, tint = LectorColors.Error, modifier = Modifier.size(20.dp))
             }
@@ -394,7 +398,7 @@ internal fun FilaResultados(
         when (e) {
             EstadoBusqueda.Cargando -> {
                 Spacer(Modifier.height(16.dp))
-                BonesCarrusel(104.dp)
+                BonesCarrusel(104.dp, quieta)
             }
             is EstadoBusqueda.Fallo -> Text(
                 e.motivo, style = TipoBase.bodySmall.copy(fontSize = 12.sp),

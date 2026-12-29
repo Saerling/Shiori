@@ -101,10 +101,21 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
                 val s = fuenteReal(fuente)
                 // Como Mihon/Komikku: sin filtros elegidos se pasan los de la fuente por defecto. Con una lista vacía,
                 // muchas extensiones (p. ej. LectorTMO) fallan con «Collection contains no element matching the predicate».
-                val fs = filtros?.takeIf { it.isNotEmpty() } ?: runCatching { s.getFilterList() }.getOrDefault(FilterList())
+                val fs = filtros?.takeIf { it.isNotEmpty() }?.let { deEstaCopia(it, s) } ?: runCatching { s.getFilterList() }.getOrDefault(FilterList())
                 s.getSearchManga(pagina, consulta, fs).aPagina()
             }
         }
+
+    /**
+     * Los filtros elegidos, hechos con las clases de [s]. Si la extensión se soltó y se volvió a cargar entre medias, los que tenía
+     * la pantalla son de la copia anterior y la nueva no los reconoce: se rehacen con los mismos valores.
+     */
+    private fun deEstaCopia(elegidos: FilterList, s: CatalogueSource): FilterList {
+        val propio = s.javaClass.classLoader
+        val ajeno = elegidos.any { val c = it.javaClass.classLoader; c is ChildFirstPathClassLoader && c !== propio }
+        if (!ajeno) return elegidos
+        return runCatching { com.example.lector.ui.FiltrosTexto.run { aplicar(s.getFilterList(), guardar(elegidos)) } }.getOrDefault(elegidos)
+    }
 
     // ---- Ficha, capítulos y páginas ----
 
