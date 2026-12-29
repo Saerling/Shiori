@@ -315,11 +315,12 @@ fun Visor(
     // Por dónde se entra a un capítulo de [n] páginas al avanzar hasta él.
     fun entradaDe(c: Int, n: Int): Int = (acciones.paginaGuardada?.invoke(c) ?: 0).coerceIn(0, n - 1)
     val items by remember(hayAnterior, refs, paginado, ci, encadenar) {
+        val aqui = ci // el de esta lista: si se leyera dentro, al cambiar de capítulo la lista vieja buscaba uno que no existe
         derivedStateOf {
             if (!paginado) buildList<ItemVisor> {
                 // Anterior, actual y siguiente en la misma lista; al pasar de uno a otro las claves no cambian y la
                 // tira no salta (LazyColumn conserva la posición por clave).
-                val rango = (if (encadenar) ci - 1..ci + 1 else ci..ci).filter { it in capitulos.indices && totales[capitulos[it].clave] != null }
+                val rango = (if (encadenar) aqui - 1..aqui + 1 else aqui..aqui).filter { it in capitulos.indices && totales[capitulos[it].clave] != null }
                 if (rango.isEmpty()) return@buildList
                 add(ItemVisor.Transicion(false, rango.first()))
                 rango.forEach { c ->
@@ -329,13 +330,13 @@ fun Visor(
             } else buildList<ItemVisor> {
                 // A cada lado, tras la tarjeta de paso, va ya la página del otro capítulo por la que se entra: se llega a
                 // ella deslizando, y al pararse ahí cambia el capítulo sin que se note.
-                val antes = if (hayAnterior) totales[capitulos[ci - 1].clave] else null
-                val despues = if (haySiguiente) totales[capitulos[ci + 1].clave] else null
-                if (antes != null) add(ItemVisor.Pagina(RefPagina(antes - 1, 0), ci - 1))
+                val antes = capitulos.getOrNull(aqui - 1)?.let { totales[it.clave] }
+                val despues = capitulos.getOrNull(aqui + 1)?.let { totales[it.clave] }
+                if (antes != null) add(ItemVisor.Pagina(RefPagina(antes - 1, 0), aqui - 1))
                 if (hayAnterior && (antes == null || almacen.mostrarTransiciones)) add(ItemVisor.Transicion(false))
                 refs.forEach { add(ItemVisor.Pagina(it)) }
                 if (despues == null || almacen.mostrarTransiciones) add(ItemVisor.Transicion(true))
-                if (despues != null) add(ItemVisor.Pagina(RefPagina(entradaDe(ci + 1, despues), 0), ci + 1))
+                if (despues != null) add(ItemVisor.Pagina(RefPagina(entradaDe(aqui + 1, despues), 0), aqui + 1))
             }
         }
     }
@@ -538,7 +539,7 @@ fun Visor(
             }
             if (pagina >= n - 3 && haySiguiente && paginaAhora.value == pagina) {
                 // Como Komikku: cerca del final se preparan ya las primeras páginas del capítulo siguiente.
-                val sig = capitulos[ci + 1]
+                val sig = capitulos.getOrNull(ci + 1) ?: return@collect
                 val m = totales[sig.clave] ?: try { sig.origen.total() } catch (e: CancellationException) { throw e } catch (_: Exception) { 0 }
                 if (m > 0) {
                     if (totales[sig.clave] == null) totales[sig.clave] = m
@@ -550,7 +551,7 @@ fun Visor(
                 }
             }
             // El anterior solo si está en el celular: pedir su lista a la web por si acaso sería gastar en cada capítulo.
-            val ant = if (paginado && pagina <= 1 && hayAnterior) capitulos[ci - 1] else null
+            val ant = if (paginado && pagina <= 1) capitulos.getOrNull(ci - 1) else null
             if (ant != null && totales[ant.clave] == null && (ant.origen as? OrigenFuente)?.enRed != true) {
                 val m = try { ant.origen.total() } catch (e: CancellationException) { throw e } catch (_: Exception) { 0 }
                 if (m > 0) totales[ant.clave] = m
