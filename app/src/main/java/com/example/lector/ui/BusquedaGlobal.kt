@@ -492,5 +492,4 @@ internal object CacheBusquedas {
 
     /** Al pulsar buscar, las que fallaron se vuelven a intentar. */
     fun olvidarFallos() = synchronized(datos) { datos.values.removeAll { it.estado is EstadoBusqueda.Fallo || System.currentTimeMillis() - it.cuando > 10 * 60_000 } }
-    fun vaciar() = synchronized(datos) { datos.clear() }
 }

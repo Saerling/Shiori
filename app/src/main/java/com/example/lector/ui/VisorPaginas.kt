@@ -186,7 +186,11 @@ object CacheVisor {
         return tareas.esperar(k) {
             // Los bytes se piden fuera del turno: una descarga lenta no frena a las páginas que ya están en el disco.
             val b = origen.bytes(indice)
-            val r = limite.withPermit { decodificar(b, anchoMax, recortar, mitad, permitirHardware) }
+            val r = try {
+                limite.withPermit { decodificar(b, anchoMax, recortar, mitad, permitirHardware) }
+            } catch (e: OutOfMemoryError) {
+                throw java.io.IOException("No hay memoria para esta página", e) // un fallo de la página, no un cierre de la app
+            }
             cache.put(k, r)
             if (mitad == 0) proporcion = r.proporcion.coerceIn(0.5f, 3f)
             r

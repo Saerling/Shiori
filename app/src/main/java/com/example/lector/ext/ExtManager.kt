@@ -490,7 +490,8 @@ class ExtManager private constructor(private val app: Context) {
                     android.util.Log.e("Lector", "No se pudo cargar la extensión ${e.pkg}", it)
                 }
             val ahora = android.os.SystemClock.elapsedRealtime()
-            if (ahora - ultima > 700) { publicar(); ultima = ahora }
+            // Se va guardando: si se cierra la app a medias, la próxima vez sigue desde ahí.
+            if (ahora - ultima > 1_500) { publicar(); guardadas.escribir(); ultima = ahora }
         }
         publicar()
         if (solo == null) guardadas.limpiar(instaladas)
@@ -508,6 +509,7 @@ class ExtManager private constructor(private val app: Context) {
 
     /** Se acaba de cargar el código de [e]: si sus fuentes no son las guardadas (p. ej. cambió su dominio en los ajustes), se corrigen. */
     private fun alCargar(e: ExtInstalada, src: List<eu.kanade.tachiyomi.source.Source>) {
+        erroresCarga.remove(e.pkg)
         if (enTanda.get() == true) return
         val info = runCatching { infoDe(e.pkg, src) }.getOrNull() ?: return
         if (guardadas.poner(e, info)) scope.launch {

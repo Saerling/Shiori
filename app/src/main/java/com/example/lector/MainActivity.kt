@@ -69,7 +69,7 @@ class MainActivity : ComponentActivity() {
         runCatching { com.example.lector.ui.CacheVisor.vaciar() }
         runCatching { com.example.lector.ui.Imagenes.recortarMemoria(todo = true) }
         runCatching { Portadas.recortarMemoria(todo = true) }
-        runCatching { com.example.lector.ui.IconosExt.vaciar(); com.example.lector.ui.CacheBusquedas.vaciar() }
+        runCatching { com.example.lector.ui.IconosExt.vaciar() }
     }
 
     // El sistema avisa de que falta memoria: se sueltan las cachés antes de que llegue a cerrar la app.

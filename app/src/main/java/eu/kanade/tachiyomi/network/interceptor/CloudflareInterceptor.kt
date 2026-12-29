@@ -65,12 +65,13 @@ class CloudflareInterceptor(
             val oldCookie = cookieManager.get(request.url)
                 .firstOrNull { it.name == "cf_clearance" }
             val sobra = { cancelada(chain) }
+            val desde = System.currentTimeMillis()
             try {
                 resolveWithWebView(request, oldCookie, if (masa != null) 20 else 30, sobra)
                 Fallidas.anotar(context, host, 0L)
             } catch (e: CloudflareBypassException) {
                 // Solo si la web enseñó su reto y no lo pasó: sin red o si se dejó de buscar, no cuenta.
-                if (e.conReto && !sobra()) Fallidas.anotar(context, host, System.currentTimeMillis() + SIN_REINTENTAR_MS)
+                if (e.conReto && (!sobra() || System.currentTimeMillis() - desde > 15_000)) Fallidas.anotar(context, host, System.currentTimeMillis() + SIN_REINTENTAR_MS)
                 throw e
             }
 

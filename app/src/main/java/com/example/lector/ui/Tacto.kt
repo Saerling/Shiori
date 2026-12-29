@@ -1,5 +1,8 @@
 package com.example.lector.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import android.animation.ValueAnimator
 import android.os.Build
 import android.view.HapticFeedbackConstants
@@ -46,7 +49,7 @@ object Tacto {
  * quieto; lo que informa (progreso, cambios de estado) sigue, pero sin desplazamientos grandes.
  */
 object MovimientoReducido {
-    var activo = false; private set
+    var activo by mutableStateOf(false); private set
 
     fun actualizar() { activo = !ValueAnimator.areAnimatorsEnabled() || !MovimientoApp.activado }
 }
