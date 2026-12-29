@@ -2,7 +2,7 @@
 # Lo que gasta Shiori al buscar y al leer, la versión de antes contra la de ahora, con fuentes de mentira (pruebas/).
 # $1 = escena: busqueda | larga | normal | manga | biblioteca. Necesita apk/{antes,ahora}.apk, apk/ahora-prueba.apk y apk/ext/*.apk.
 # cpu: CPU de la app. todo: CPU de la máquina virtual entera, que incluye lo que dibuja (el emulador no tiene GPU).
-E=$1; VUELTAS=${2:-3}; PKG=com.example.lector.silencio; ACT=$PKG/com.example.lector.MainActivity; OUT=consumo-$E.txt; : > $OUT
+E=$1; VUELTAS=${2:-2}; PKG=com.example.lector.silencio; ACT=$PKG/com.example.lector.MainActivity; OUT=consumo-$E.txt; : > $OUT
 AY="python3 -I .github/scripts/consumo.py"
 TAM=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); W=${TAM%x*}; H=${TAM#*x}
 QEMU=$(pgrep -f 'qemu-system' | head -1)
@@ -23,15 +23,17 @@ hasta() { # $1 = nombre de la medida
 memoria() { echo "$NOMBRE | memoria | $(adb shell dumpsys meminfo $PKG | grep -E 'Java Heap:|Native Heap:|Graphics:|TOTAL PSS:' | sed 's/  */ /g' | tr '\n' ';' | cut -c1-150)" >> $OUT; }
 
 abrir() { adb shell am force-stop $PKG; adb shell "rm -rf /data/data/$PKG/cache/paginas /data/data/$PKG/cache/imagenes"; : > peticiones.txt
-  adb shell am start -W -n $ACT >/dev/null; sleep 9; }
+  desde; C0=0; adb shell am start -W -n $ACT >/dev/null; sleep 40; hasta "abrir la app (40 s)"; }
 buscar() { abrir; tocar Explorar; sleep 3; tocar "Búsqueda global"; sleep 3
   tocar "Buscar en todas las fuentes"; sleep 1; adb shell input text "prueba"; sleep 2
-  desde; adb shell input keyevent KEYCODE_ENTER; sleep 20; hasta "20 s buscando en 24 fuentes"
-  echo "$NOMBRE | respuestas | $(grep -c buscar peticiones.txt) fuentes preguntadas, $(grep -c portada peticiones.txt) portadas" >> $OUT
+  desde; adb shell input keyevent KEYCODE_ENTER; sleep 100; hasta "100 s buscando en 560 fuentes"
+  echo "$NOMBRE | van | $($AY buscadas peticiones.txt _)" >> $OUT
   desde; for i in 1 2 3 4 5 6; do adb shell input swipe $((W/2)) $((H*80/100)) $((W/2)) $((H*30/100)) 150; sleep 0.6; done; hasta "bajar por los resultados"
-  sleep 14; desde; sleep 8; hasta "8 s quieta, ya buscado"; memoria; }
+  tocar "Resultado *" && { sleep 12; : > peticiones.txt; desde; adb shell input keyevent KEYCODE_BACK; sleep 40; hasta "volver de un manga a la búsqueda (40 s)"
+  echo "$NOMBRE | al volver | $($AY buscadas peticiones.txt _)" >> $OUT; }
+  memoria; adb exec-out screencap -p > "pantalla-$E-$V.png"; }
 leer() { # $1 = serie, $2 = título
-  abrir; tocar Explorar; sleep 3; tocar "Prueba 01"; sleep 5; tocar "$2"; sleep 6
+  abrir; tocar Explorar; sleep 3; tocar "Prueba 1001"; sleep 5; tocar "$2"; sleep 6
   desde; tocar "Empezar a leer" || tocar "Leer"; sleep 10; hasta "abrir el capítulo (10 s)"
   desde
   for i in $(seq 1 22); do
@@ -46,11 +48,13 @@ biblioteca() { abrir; tocar Biblioteca; sleep 5; tocar Buscar; sleep 2; tocar "T
 
 (python3 pruebas/servidor.py > servidor.txt 2>&1 &)
 adb root >/dev/null; sleep 3; adb wait-for-device
-for a in apk/ext/*.apk; do adb install -r "$a" >/dev/null || echo "NO SE INSTALÓ $a" >> $OUT; done
+adb push apk/ext /data/local/tmp/ >/dev/null
+adb shell 'cd /data/local/tmp/ext && ls | xargs -n 1 -P 4 pm install -r >/dev/null 2>&1; rm -rf /data/local/tmp/ext'
+echo "extensiones instaladas: $(adb shell pm list packages | grep -c extension.es.prueba)" >> $OUT
 adb install -r apk/ahora-prueba.apk >/dev/null; adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
 grep -q listo servidor.txt || sleep 15
 adb logcat -c; adb shell "am start -n $ACT --es destino 'probar-memoria:eu.kanade.tachiyomi.extension.es.prueba*|x||'" >/dev/null
-for i in $(seq 1 20); do sleep 3; adb logcat -d -s LectorPrueba | grep -q "memoria: " && break; done; sleep 4
+for i in $(seq 1 60); do sleep 4; adb logcat -d -s LectorPrueba | grep -q "memoria: " && break; done; sleep 4
 echo "$(adb logcat -d -s LectorPrueba | grep -oE 'memoria: .*|heap .*max=.*' | head -2 | tr '\n' ' ')" >> $OUT
 adb shell am force-stop $PKG
 adb exec-out run-as $PKG cat shared_prefs/lector.xml > lector.xml; $AY modos lector.xml; poner lector.xml shared_prefs/lector.xml

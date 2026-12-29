@@ -1,5 +1,5 @@
 // Extensión de mentira para medir la búsqueda global y el lector sin depender de ninguna web (.github/scripts/consumo.sh).
-// Son 8 paquetes con 3 fuentes cada uno, como quien tiene varias extensiones. Hablan con el servidor de pruebas/servidor.py.
+// De este paquete (prueba1000) pruebas/clonar.py saca 400, como quien tiene cientos de extensiones. Hablan con pruebas/servidor.py.
 // Se compila contra las clases de Shiori: antes hay que correr «gradle assembleSilencio» en la raíz.
 plugins {
     id("com.android.application") version "8.7.3"
@@ -8,17 +8,7 @@ plugins {
 android {
     namespace = "prueba"
     compileSdk = 35
-    defaultConfig { minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "1.4.1" }
-    buildFeatures { buildConfig = true }
-    flavorDimensions += "n"
-    productFlavors {
-        for (n in 1..8) create("p$n") {
-            dimension = "n"
-            applicationId = "eu.kanade.tachiyomi.extension.es.prueba$n"
-            buildConfigField("int", "GRUPO", "$n")
-            manifestPlaceholders["nombre"] = "Tachiyomi: Prueba $n"
-        }
-    }
+    defaultConfig { applicationId = "eu.kanade.tachiyomi.extension.es.prueba1000"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "1.4.1" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17"; freeCompilerArgs += "-Xskip-metadata-version-check" }
     lint { checkReleaseBuilds = false }

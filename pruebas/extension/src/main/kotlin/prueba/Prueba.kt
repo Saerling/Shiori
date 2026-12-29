@@ -15,15 +15,20 @@ import okhttp3.Request
 import okhttp3.Response
 import org.jsoup.Jsoup
 
+/** El número sale del nombre del paquete (ver pruebas/clonar.py). Una de cada cinco trae tres fuentes. */
 class Fabrica : SourceFactory {
-    override fun createSources(): List<Source> = (1..3).map { Prueba((BuildConfig.GRUPO - 1) * 3 + it) }
+    private val grupo = Regex("prueba(\\d{4})").findAll(javaClass.classLoader.toString()).last().groupValues[1].toInt()
+    override fun createSources(): List<Source> = (0 until if (grupo % 5 == 0) 3 else 1).map { Prueba(grupo, it) }
 }
 
-class Prueba(private val n: Int) : HttpSource() {
-    override val name = "Prueba %02d".format(n)
+class Prueba(grupo: Int, i: Int) : HttpSource() {
+    override val name = "Prueba $grupo" + if (i > 0) " ${'A' + i}" else ""
     override val lang = "es"
-    override val baseUrl = "http://10.0.2.2:8000/f$n"
+    // Las que imitan a Cloudflare van en su propio puerto: así cada una es otra web.
+    override val baseUrl = "http://10.0.2.2:${8000 + if (grupo % 10 == 3) (grupo - 1000) / 10 + 1 else 0}/f$grupo$i"
     override val supportsLatest = false
+    // Todas hablan con la misma máquina: sin esto, OkHttp no dejaría más de cinco peticiones a la vez entre todas.
+    override val client = network.client.newBuilder().dispatcher(okhttp3.Dispatcher().apply { maxRequestsPerHost = 32 }).build()
 
     private fun doc(r: Response) = r.use { Jsoup.parse(it.body.string(), baseUrl) }
     private fun lista(r: Response) = MangasPage(

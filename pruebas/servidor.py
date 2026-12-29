@@ -1,7 +1,8 @@
-"""Servidor de mentira para las medidas de consumo: 24 fuentes con catálogo, búsqueda, portadas y capítulos.
+"""Servidor de mentira para las medidas de consumo: 560 fuentes (400 extensiones) con catálogo, búsqueda, portadas y capítulos.
 
 Rutas: /fN/lista, /fN/buscar, /fN/m/<serie>, /fN/c/<serie>/<cap> y /img/... Anota cada petición de imagen en
-peticiones.txt para ver si la app pide dos veces la misma página. Las fuentes 11 y 22 no contestan nunca a una búsqueda.
+peticiones.txt para ver si la app pide dos veces la misma página. Al buscar imitan lo que pasa con cientos de webs: el 10 % pide la
+verificación de Cloudflare (la mitad la deja pasar a los 4 s), el 5 % no contesta, el 5 % da error y el 25 % no tiene nada.
 """
 import http.server, io, random, socketserver, sys, threading, time
 from PIL import Image, ImageDraw, ImageFilter
@@ -34,16 +35,17 @@ for s, (_, n, w, h) in SERIES.items():
     # 6 dibujos distintos por serie, repetidos: basta para que cada dirección se abra aparte.
     IMGS[s] = [dibujo(w, h, f"{s}{i}") for i in range(6)]
 PORTADAS = [dibujo(700, 1000, f"p{i}", 88) for i in range(12)]
-RELLENO = "<div class='pie'><span>texto de relleno</span><ul>" + "".join(f"<li class='x{i}'><b>{i}</b> enlace</li>" for i in range(900)) + "</ul></div>"
+RELLENO = "<div class='pie'><span>texto de relleno</span><ul>" + "".join(f"<li class='x{i}'><b>{i}</b> enlace</li>" for i in range(3500)) + "</ul></div>"
 
 
 class H(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, *a): pass
+    def version_string(self): return "cloudflare" if self.server.server_port != 8000 else "prueba"
 
-    def manda(self, cuerpo, tipo="text/html; charset=utf-8"):
-        self.send_response(200); self.send_header("Content-Type", tipo); self.send_header("Content-Length", str(len(cuerpo)))
+    def manda(self, cuerpo, tipo="text/html; charset=utf-8", codigo=200):
+        self.send_response(codigo); self.send_header("Content-Type", tipo); self.send_header("Content-Length", str(len(cuerpo)))
         self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(cuerpo)
 
     def do_GET(self):
@@ -58,13 +60,22 @@ class H(http.server.BaseHTTPRequestHandler):
                 time.sleep(0.25); return self.manda(PORTADAS[hash(self.path) % 12], "image/jpeg")
             time.sleep(0.2); return self.manda(IMGS[ruta[1]][int(ruta[3]) % 6], "image/jpeg")
         n = int(ruta[0][1:]); que = ruta[1]
+        g = n // 10
         if que in ("lista", "buscar"):
+            vacia = False
             if que == "buscar":
                 with anotar, open("peticiones.txt", "a") as f: f.write(self.path + "\n")
-                if n in (11, 22): time.sleep(40)
-                time.sleep(0.6 + (n * 7 % 10) * 0.25)
+                if g % 10 == 3 and "cf_clearance=bien" not in self.headers.get("Cookie", ""):
+                    with anotar, open("peticiones.txt", "a") as f: f.write(f"/verificar/{n}/{'web' if 'Sec-Fetch-Mode' in self.headers or 'X-Requested-With' in self.headers else 'red'}\n")
+                    pasa = f"setTimeout(function(){{document.cookie='cf_clearance=bien;path=/f{n}';location.reload()}},4000);" if g % 20 == 3 else ""
+                    # Lo que hace la página de verdad: cuentas sin parar mientras decide.
+                    return self.manda(("<html><body><div id='challenge-error-text'>espera</div><script>" + pasa + "setInterval(function(){var t=performance.now();while(performance.now()-t<40)Math.sqrt(t)},100)</script></body></html>").encode(), codigo=403)
+                if g % 20 == 7: time.sleep(40)
+                time.sleep(0.3 + (n * 7 % 23) * 0.1)
+                if g % 20 == 9: return self.manda(b"error", codigo=500)
+                vacia = g % 4 == 0
             filas = [(f"/m/{s}", t[0], f"/img/portada/{n}/{s}") for s, t in SERIES.items()] if que == "lista" else []
-            filas += [(f"/m/otro{i}", f"Resultado {i} de la fuente {n}", f"/img/portada/{n}/{i}") for i in range(20)]
+            if not vacia: filas += [(f"/m/otro{i}", f"Resultado {i} de la fuente {n}", f"/img/portada/{n}/{i}") for i in range(20)]
             return self.manda(("<html><body>" + "".join(f"<div class='m'><a href='{u}'><img src='{p}'><h3>{t}</h3></a></div>" for u, t, p in filas) + RELLENO + "</body></html>").encode())
         serie = ruta[2]
         if que == "m":
@@ -81,4 +92,5 @@ class S(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 open("peticiones.txt", "w").close()
 print("listo", {k: [len(x) // 1024 for x in v] for k, v in IMGS.items()}, flush=True)
-S(("0.0.0.0", int(sys.argv[1]) if len(sys.argv) > 1 else 8000), H).serve_forever()
+for p in range(8001, 8041): threading.Thread(target=S(("0.0.0.0", p), H).serve_forever, daemon=True).start()
+S(("0.0.0.0", 8000), H).serve_forever()
