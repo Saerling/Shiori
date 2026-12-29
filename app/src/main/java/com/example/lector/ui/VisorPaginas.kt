@@ -22,7 +22,9 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -124,7 +126,7 @@ class OrigenFuente(
     val enRed: Boolean get() = local() == null
 
     private companion object {
-        val enRedAhora = TareasCompartidas<ByteArray>(CoroutineScope(SupervisorJob() + Dispatchers.IO))
+        val enRedAhora = TareasCompartidas<ByteArray>(CoroutineScope(SupervisorJob() + Dispatchers.IO), margenMs = 150)
     }
 }
 
@@ -276,7 +278,7 @@ object CacheVisor {
             r
         }
     }
-    private val tareas by lazy { TareasCompartidas<PaginaLista>(scope) }
+    private val tareas by lazy { TareasCompartidas<PaginaLista>(scope, margenMs = 150) }
 
     fun vaciar() = cache.evictAll()
 }
@@ -429,8 +431,10 @@ private fun aLaGpu(b: Bitmap): Bitmap {
 /**
  * Cargas compartidas que se cancelan solas cuando ya nadie las espera (como Coil/Komikku al salir una página de la
  * pantalla): tras un desplazamiento rápido, las páginas que pasaste sueltan su turno y la visible carga antes.
+ * [margenMs]: lo que se espera antes de cancelar. Al pasar de capítulo, quien pedía la página y quien la pide ahora se
+ * relevan en el mismo instante: sin margen se tiraba a medias y se volvía a pedir y a abrir desde cero.
  */
-internal class TareasCompartidas<T>(private val scope: CoroutineScope) {
+internal class TareasCompartidas<T>(private val scope: CoroutineScope, private val margenMs: Long = 0) {
     private class Entrada<T>(var esperando: Int) { lateinit var tarea: Deferred<T> }
     private val mapa = HashMap<String, Entrada<T>>()
 
@@ -448,13 +452,17 @@ internal class TareasCompartidas<T>(private val scope: CoroutineScope) {
         try {
             return e.tarea.await()
         } finally {
-            // La decisión y la retirada van juntas: nadie puede engancharse a una tarea que se va a cancelar.
-            val cancelar = synchronized(mapa) {
-                e.esperando--
-                (e.esperando <= 0 && !e.tarea.isCompleted).also { if (it && mapa[k] === e) mapa.remove(k) }
-            }
-            if (cancelar) e.tarea.cancel()
+            val sola = synchronized(mapa) { --e.esperando <= 0 && !e.tarea.isCompleted }
+            if (sola) { if (margenMs <= 0) soltar(k, e) else scope.launch { delay(margenMs); soltar(k, e) } }
         }
+    }
+
+    private fun soltar(k: String, e: Entrada<T>) {
+        // La decisión y la retirada van juntas: nadie puede engancharse a una tarea que se va a cancelar.
+        val cancelar = synchronized(mapa) {
+            (e.esperando <= 0 && !e.tarea.isCompleted).also { if (it && mapa[k] === e) mapa.remove(k) }
+        }
+        if (cancelar) e.tarea.cancel()
     }
 }
 

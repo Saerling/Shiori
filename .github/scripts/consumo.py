@@ -26,4 +26,4 @@ elif orden == "buscadas":
     print(f"{len(c)} fuentes preguntadas, {sum(c.values()) - len(c)} repetidas, {w} cargas en el navegador invisible, {sum('/portada/' in l for l in open(archivo))} portadas")
 elif orden == "pedidas":
     c = Counter(l.strip() for l in open(archivo) if f"/img/{sys.argv[3]}/" in l)
-    print(f"{len(c)} páginas distintas, {sum(c.values()) - len(c)} pedidas de más")
+    print(f"{len(c)} páginas distintas, {sum(c.values()) - len(c)} pedidas de más" + "".join(f" {k}×{v}" for k, v in c.items() if v > 1))
