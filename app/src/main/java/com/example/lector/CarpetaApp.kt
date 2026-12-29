@@ -125,7 +125,9 @@ object CarpetaApp {
         // Sin permiso, o con la tarjeta fuera, no se ve lo que hay: esas carpetas siguen apuntadas hasta poder mirarlas.
         val quedan = dirs.filter { d -> d != interna && (d.listFiles()?.any { suya(it) } ?: true) }
         prefs(ctx).edit().putStringSet(RESTOS, quedan.mapTo(HashSet()) { it.path }).commit()
-        if (archivos.isNotEmpty()) { alm.mudandoDesde(if (bien < archivos.size) quedan else emptyList()); Descargas.version.value++ }
+        // Las que no se pudieron pasar se siguen leyendo donde están, también en la memoria interna.
+        val conRestos = if (bien < archivos.size) dirs.filter { d -> d.listFiles()?.any { suya(it) } ?: true } else emptyList()
+        if (archivos.isNotEmpty()) { alm.mudandoDesde(conRestos); Descargas.version.value++ }
         return bien to archivos.size - bien
     }
 

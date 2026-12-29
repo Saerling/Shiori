@@ -147,6 +147,7 @@ fun Inicio(
         if (v == null) { ruta = volverDe(r); return }
         // Solo si debajo queda otra búsqueda: cambiar la clave rehace la que aún se está cerrando.
         if (v.claveGlobal != claveGlobal && v.vueltaFicha == Ruta.BusquedaGlobal) { estadosPantallas.removeState(claveGlobal); claveGlobal = v.claveGlobal }
+        else if (v.claveGlobal != claveGlobal && vueltas.none { it.claveGlobal == v.claveGlobal }) estadosPantallas.removeState(v.claveGlobal)
         fuenteId = v.fuenteId; mangaSel = v.manga; desdeNovedades = v.desdeNovedades; vueltaFicha = v.vueltaFicha; reanudar = null
         fichasAnteriores.clear(); fichasAnteriores.addAll(v.anteriores)
         ruta = v.ruta

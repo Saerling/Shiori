@@ -521,7 +521,7 @@ fun AjExplorarScreen(almacen: Almacen, ext: ExtManager, onBack: () -> Unit, onRu
     }
     PaginaAjustes("Explorar", onBack) {
         FilaAjuste(Icons.Rounded.List, "Listados de extensiones", plural(ext.repos.size, "listado", "listados")) { onRuta(Ruta.ListadosExt) }
-        FilaAjuste(Icons.Rounded.Place, "Idiomas", ext.idiomas.take(8).joinToString(" ") { bandera(it) }) { idiomas = true }
+        FilaAjuste(Icons.Rounded.Place, "Idiomas", resumenIdiomas(ext.idiomas.map(::nombreIdioma))) { idiomas = true }
         FilaSwitch("Mostrar contenido +18", "Fuentes y extensiones para adultos", ext.mostrarNsfw) { ext.alternarNsfw() }
         Divisor()
         TituloSeccion("Navegar una fuente")
@@ -1052,4 +1052,11 @@ private fun FilaCategoriasExcluidas(almacen: Almacen, titulo: String, valor: Str
         alEditar = { abierto = false }, alCancelar = { abierto = false },
         alAceptar = { alCambiar(it.joinToString(",")); abierto = false },
     )
+}
+
+/** «Español, Inglés y 6 más»: con solo las banderas, los idiomas sin una propia salían como globos iguales. */
+private fun resumenIdiomas(nombres: List<String>): String = when {
+    nombres.isEmpty() -> "Todos"
+    nombres.size <= 3 -> nombres.joinToString(", ")
+    else -> nombres.take(3).joinToString(", ") + " y ${nombres.size - 3} más"
 }

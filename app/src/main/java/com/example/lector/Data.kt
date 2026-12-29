@@ -544,6 +544,7 @@ class Almacen private constructor(private val contexto: Context) {
     }
 
     /** Guarda en el celular el avance de AniList y lo deja pendiente de subir (sin red). */
+    @Synchronized
     fun apuntarSeguimiento(id: String, capitulo: Int) {
         val s = seguimientoDe(id) ?: return
         if (s.volumenes || capitulo <= s.numero) return
@@ -574,7 +575,8 @@ class Almacen private constructor(private val contexto: Context) {
         val token = anilistToken ?: return false
         return try {
             Anilist.actualizarProgreso(token, seguimiento.mediaId, seguimiento.volumenes, seguimiento.numero)
-            marcarSincronizacion(id, false)
+            // Si mientras se subía terminaste otro capítulo, ese sigue pendiente.
+            synchronized(this) { if ((seguimientoDe(id)?.numero ?: 0) <= seguimiento.numero) marcarSincronizacion(id, false) }
             true
         } catch (e: Exception) {
             marcarSincronizacion(id, true)
@@ -2055,12 +2057,18 @@ class Almacen private constructor(private val contexto: Context) {
     private val nombresHash = android.util.LruCache<String, String>(4000)
 
     /** Archivo de la descarga; si existe uno viejo (clave sin manga) que el índice asigna a este manga, se usa ese. */
-    fun archivoDescarga(fuenteId: Long, urlManga: String, capUrl: String): File {
-        val nuevo = File(carpetaDescargas, nombreHash("$fuenteId|$urlManga|$capUrl"))
-        if (nuevo.name in nombresDescargados()) return enCarpeta(nuevo.name)
+    fun archivoDescarga(fuenteId: Long, urlManga: String, capUrl: String): File =
+        nombreDescargado(fuenteId, urlManga, capUrl)?.let { enCarpeta(it) }
+            ?: File(carpetaDescargas, nombreHash("$fuenteId|$urlManga|$capUrl"))
+
+    /** El nombre de su archivo si está descargado (sin mirar el disco: la ficha lo pregunta por cada capítulo). */
+    private fun nombreDescargado(fuenteId: Long, urlManga: String, capUrl: String): String? {
+        val nombres = nombresDescargados()
+        if (nombres.isEmpty()) return null
+        val nuevo = nombreHash("$fuenteId|$urlManga|$capUrl")
+        if (nuevo in nombres) return nuevo
         val viejo = nombreHash("$fuenteId|$capUrl")
-        val suyo = viejo in nombresDescargados() && synchronized(this) { indice()[viejo] } == "$fuenteId|$urlManga"
-        return if (suyo) enCarpeta(viejo) else nuevo
+        return viejo.takeIf { it in nombres && synchronized(this) { indice()[it] } == "$fuenteId|$urlManga" }
     }
 
     // Nombres de los archivos descargados, en memoria (la ficha pregunta por CADA capítulo en cada recomposición).
@@ -2089,7 +2097,7 @@ class Almacen private constructor(private val contexto: Context) {
     }
 
     fun estaDescargado(fuenteId: Long, urlManga: String, capUrl: String): Boolean =
-        nombresDescargados().isNotEmpty() && archivoDescarga(fuenteId, urlManga, capUrl).name in nombresDescargados()
+        nombreDescargado(fuenteId, urlManga, capUrl) != null
 
     /** Cuántos capítulos descargados tiene un manga (insignia de la biblioteca). */
     fun descargasDe(fuenteId: Long, urlManga: String): Int {

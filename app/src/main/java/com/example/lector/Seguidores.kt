@@ -387,7 +387,7 @@ object Seguidores {
             if (capitulo > hay) s.subir(ctx, v.id, capitulo, antes)
             // Si la serie se desvinculó o se cambió mientras tanto, no se pisa.
             if (vinculo(ctx, s, comicId)?.id == v.id) vincular(ctx, s, comicId, v.copy(capitulo = maxOf(capitulo, hay)))
-            prefs(ctx).edit().remove(clave).apply()
+            if (prefs(ctx).getInt(clave, 0) <= capitulo) prefs(ctx).edit().remove(clave).apply() // (uno mayor apuntado mientras tanto se queda)
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
             android.util.Log.w("Lector", "${s.nombre}: progreso pendiente (${e.message})")
             prefs(ctx).edit().putInt(clave, maxOf(capitulo, prefs(ctx).getInt(clave, 0))).apply()

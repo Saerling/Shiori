@@ -723,7 +723,7 @@ fun Visor(
         scope.launch {
             // Primero se pregunta a la web: sin conexión no se borran las páginas que ya tenías.
             cap.origen.renovar()
-            try { cap.origen.total() } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            try { cap.origen.total() } catch (e: CancellationException) { throw e } catch (e: Throwable) { // (Throwable: una extensión rota)
                 Avisos.mostrar("No se pudo recargar: siguen las páginas que ya tenías"); return@launch
             }
             cap.origen.olvidar(null); CacheVisor.vaciar(); recarga++
