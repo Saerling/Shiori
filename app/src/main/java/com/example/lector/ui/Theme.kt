@@ -67,6 +67,8 @@ object LectorColors {
     val Muted: Color get() = c(0xFF2F3A5C, 0xFFC2CDEB, 0xFF999999, 0xFF8E8E93)
     val Pista: Color get() = c(0xFF3C4768, 0xFFBDC9EA, 0xFF6E6E6E, 0xFF636366)
     val PillFill: Color get() = CardHigh
+    /** El carril vacío de un deslizador: de día, blanco sobre un panel claro no se veía. */
+    val Carril: Color get() = if (o) PillFill else Color(0x2E0B1430)
     /** Línea finísima (estilo Obsidian). */
     val Linea: Color get() = c(0x1F0B1430, 0x1FFFFFFF, 0xFF363636, 0xFF262626)
     val Resalte: Color get() = Text.copy(alpha = 0.08f)

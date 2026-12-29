@@ -521,7 +521,7 @@ fun AjExplorarScreen(almacen: Almacen, ext: ExtManager, onBack: () -> Unit, onRu
     }
     PaginaAjustes("Explorar", onBack) {
         FilaAjuste(Icons.Rounded.List, "Listados de extensiones", plural(ext.repos.size, "listado", "listados")) { onRuta(Ruta.ListadosExt) }
-        FilaAjuste(Icons.Rounded.Place, "Idiomas", resumenIdiomas(ext.idiomas.map(::nombreIdioma))) { idiomas = true }
+        FilaAjuste(Icons.Rounded.Place, "Idiomas", resumenIdiomas(ext.idiomas)) { idiomas = true }
         FilaSwitch("Mostrar contenido +18", "Fuentes y extensiones para adultos", ext.mostrarNsfw) { ext.alternarNsfw() }
         Divisor()
         TituloSeccion("Navegar una fuente")
@@ -1055,8 +1055,13 @@ private fun FilaCategoriasExcluidas(almacen: Almacen, titulo: String, valor: Str
 }
 
 /** «Español, Inglés y 6 más»: con solo las banderas, los idiomas sin una propia salían como globos iguales. */
-private fun resumenIdiomas(nombres: List<String>): String = when {
-    nombres.isEmpty() -> "Todos"
-    nombres.size <= 3 -> nombres.joinToString(", ")
-    else -> nombres.take(3).joinToString(", ") + " y ${nombres.size - 3} más"
+private fun resumenIdiomas(idiomas: Collection<String>): String {
+    // Primero el del celular; los que no son un idioma concreto, al final.
+    val tuyo = java.util.Locale.getDefault().language
+    val nombres = idiomas.sortedWith(compareBy<String>({ it.substringBefore('-') != tuyo }, { it == "all" || it == "other" || it.isBlank() }, { nombreIdioma(it) })).map(::nombreIdioma)
+    return when {
+        nombres.isEmpty() -> "Todos"
+        nombres.size <= 3 -> nombres.joinToString(", ")
+        else -> nombres.take(3).joinToString(", ") + " y ${nombres.size - 3} más"
+    }
 }

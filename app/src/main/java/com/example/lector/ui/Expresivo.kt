@@ -240,7 +240,7 @@ fun DeslizadorExpresivo(
     pasos: Int = 0,
     alTerminar: (() -> Unit)? = null,
     colorActivo: Color = MaterialTheme.colorScheme.primary,
-    colorPista: Color = LectorColors.Pista,
+    colorPista: Color = LectorColors.Carril,
 ) {
     var ancho by remember { mutableIntStateOf(1) }
     var arrastrando by remember { mutableStateOf(false) }
