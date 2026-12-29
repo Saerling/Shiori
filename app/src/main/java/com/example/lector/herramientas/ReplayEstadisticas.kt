@@ -3,16 +3,22 @@
 package com.example.lector.herramientas
 
 import android.content.Context
+import android.util.Base64
+import android.util.JsonReader
+import android.util.JsonWriter
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import com.example.lector.Almacen
+import com.example.lector.EntradaHistorial
+import com.example.lector.Persistencia
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.time.DayOfWeek
 import java.time.Instant
@@ -21,6 +27,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Un capítulo abierto: lo que en  es una reproducción. */
 data class LecturaCap(
@@ -40,44 +47,72 @@ data class LecturaCap(
  */
 object ReplayRegistro {
     private const val MAX = 20_000
+    private const val ESPERA_MS = 60_000L
     private var iniciado = false
+    private var cargado = false
     private var archivo: File? = null
     private val lecturas = ArrayList<LecturaCap>()
     private val claves = HashSet<String>()
     private val tiempoPorDia = HashMap<String, Long>() // "YYYY-MM-DD" -> ms
     private var tiempoVisto = -1L
+    /** Hora de la lectura más reciente ya anotada: en el historial lo nuevo va siempre primero. */
+    private var ultimaVista = 0L
+    /** Mientras se restaura una copia, el tiempo que trae no cuenta como leído hoy. */
+    private var pausado = false
+    private val porGuardar = AtomicBoolean(false)
+
+    /** Sube cuando hay algo nuevo anotado: las estadísticas a la vista se recalculan. */
+    var version by mutableIntStateOf(0); private set
 
     private fun clave(f: Long, m: String, c: String) = "$f|$m|$c"
+    private fun abrir(ctx: Context) { if (archivo == null) archivo = File(ctx.applicationContext.filesDir, "bitchord_replay.json") }
 
     /** Empieza a observar el historial. Se puede llamar varias veces. */
     fun iniciar(ctx: Context, almacen: Almacen) {
         synchronized(this) {
+            abrir(ctx)
             if (iniciado) return
             iniciado = true
-            archivo = File(ctx.applicationContext.filesDir, "bitchord_replay.json")
-            cargar()
         }
         CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
             snapshotFlow { almacen.historialLinea }.collectLatest { lista ->
                 withContext(Dispatchers.IO) {
-                    var cambio = false
-                    synchronized(this@ReplayRegistro) {
-                        lista.forEach { e ->
-                            if (e.capUrl.isNotBlank() && claves.add(clave(e.fuenteId, e.urlManga, e.capUrl))) {
-                                lecturas += LecturaCap(e.fuenteId, e.urlManga, e.titulo, e.portadaUrl, e.capUrl, e.capNombre, e.leido)
-                                cambio = true
-                            }
-                        }
-                    }
-                    if (anotarTiempo(almacen)) cambio = true
-                    if (cambio) guardar()
+                    val cambio = anotar(lista, todo = false)
+                    if (anotarTiempo(almacen) || cambio) guardarLuego()
                 }
             }
         }
     }
 
+    /** Anota los capítulos que falten. Sin [todo] solo mira las filas nuevas (las primeras), no las 300 en cada página. */
+    private fun anotar(lista: List<EntradaHistorial>, todo: Boolean): Boolean {
+        var cambio = false
+        synchronized(this) {
+            cargar()
+            val desde = if (todo) 0L else ultimaVista
+            for ((i, e) in lista.withIndex()) {
+                if (i > 0 && e.leido < desde) break
+                if (e.capUrl.isNotBlank() && claves.add(clave(e.fuenteId, e.urlManga, e.capUrl))) {
+                    lecturas += LecturaCap(e.fuenteId, e.urlManga, e.titulo, e.portadaUrl, e.capUrl, e.capNombre, e.leido)
+                    cambio = true
+                }
+            }
+            lista.firstOrNull()?.let { ultimaVista = maxOf(ultimaVista, it.leido) }
+        }
+        if (cambio) version++
+        return cambio
+    }
+
+    /** Repasa todo el historial (tras restaurar una copia entran filas antiguas). */
+    fun repasar(ctx: Context, almacen: Almacen) {
+        synchronized(this) { abrir(ctx) }
+        if (anotar(almacen.historialLinea, todo = true)) guardarLuego()
+    }
+
     /** Suma al día de hoy lo que creció el tiempo de lectura total desde la última vez. */
     fun anotarTiempo(almacen: Almacen): Boolean = synchronized(this) {
+        cargar()
+        if (pausado) return false
         val total = runCatching { almacen.tiempoLectura }.getOrDefault(0L)
         val antes = tiempoVisto
         tiempoVisto = total
@@ -87,47 +122,120 @@ object ReplayRegistro {
         true
     }
 
-    fun instantanea(): Pair<List<LecturaCap>, Map<String, Long>> = synchronized(this) { lecturas.toList() to tiempoPorDia.toMap() }
+    /** Lee el archivo la primera vez: llamar fuera del hilo principal. */
+    fun instantanea(): Pair<List<LecturaCap>, Map<String, Long>> = synchronized(this) { cargar(); lecturas.toList() to tiempoPorDia.toMap() }
+
+    // ---- Copia de seguridad ----
+
+    /** Todo el registro, comprimido (son miles de capítulos). */
+    fun exportar(ctx: Context): String {
+        synchronized(this) { abrir(ctx) }
+        val salida = java.io.ByteArrayOutputStream()
+        java.util.zip.GZIPOutputStream(salida).writer(Charsets.UTF_8).buffered().use { escribir(it) }
+        return Base64.encodeToString(salida.toByteArray(), Base64.NO_WRAP)
+    }
+
+    fun alRestaurar(ctx: Context, almacen: Almacen) {
+        synchronized(this) { abrir(ctx) }
+        anotarTiempo(almacen)
+        synchronized(this) { pausado = true }
+    }
+
+    /** Suma lo de la copia ([datos] de [exportar]; null en las copias de antes) a lo que ya hay. */
+    fun trasRestaurar(ctx: Context, almacen: Almacen, datos: String?) {
+        synchronized(this) {
+            abrir(ctx); cargar()
+            if (!datos.isNullOrEmpty()) runCatching {
+                leer(java.util.zip.GZIPInputStream(Base64.decode(datos, Base64.NO_WRAP).inputStream()), propio = false)
+                // Van en el orden en que se leyeron.
+                lecturas.sortBy { it.cuando }
+            }
+            tiempoVisto = runCatching { almacen.tiempoLectura }.getOrDefault(tiempoVisto)
+            pausado = false
+        }
+        anotar(almacen.historialLinea, todo = true)
+        version++
+        guardarLuego()
+    }
 
     private fun cargar() {
+        if (cargado) return
         val f = archivo ?: return
-        runCatching {
-            if (!f.exists()) return
-            val o = JSONObject(f.readText())
-            val a = o.optJSONArray("lecturas") ?: JSONArray()
-            for (i in 0 until a.length()) {
-                val e = a.getJSONObject(i)
-                val l = LecturaCap(
-                    e.getLong("f"), e.getString("m"), e.optString("t"), e.optString("p").ifBlank { null },
-                    e.getString("c"), e.optString("n"), e.getLong("w"),
-                )
-                if (claves.add(clave(l.fuenteId, l.urlManga, l.capUrl))) lecturas += l
+        cargado = true
+        if (f.exists()) runCatching { leer(f.inputStream(), propio = true) }
+    }
+
+    private fun leer(entrada: java.io.InputStream, propio: Boolean) {
+        JsonReader(entrada.bufferedReader(Charsets.UTF_8)).use { r ->
+            r.beginObject()
+            while (r.hasNext()) when (r.nextName()) {
+                "lecturas" -> { r.beginArray(); while (r.hasNext()) leerLectura(r); r.endArray() }
+                "tiempo" -> {
+                    r.beginObject()
+                    while (r.hasNext()) { val dia = r.nextName(); tiempoPorDia[dia] = maxOf(tiempoPorDia[dia] ?: 0L, r.nextLong()) }
+                    r.endObject()
+                }
+                "visto" -> { val v = r.nextLong(); if (propio) tiempoVisto = v }
+                else -> r.skipValue()
             }
-            o.optJSONObject("tiempo")?.let { t -> t.keys().forEach { k -> tiempoPorDia[k] = t.optLong(k) } }
-            tiempoVisto = o.optLong("visto", -1L)
+            r.endObject()
         }
     }
 
-    private fun guardar() {
-        val f = archivo ?: return
-        val texto = synchronized(this) {
+    private fun leerLectura(r: JsonReader) {
+        var f = 0L; var m = ""; var t = ""; var p: String? = null; var c = ""; var n = ""; var w = 0L
+        r.beginObject()
+        while (r.hasNext()) when (r.nextName()) {
+            "f" -> f = r.nextLong()
+            "m" -> m = r.nextString()
+            "t" -> t = r.nextString()
+            "p" -> p = r.nextString().ifBlank { null }
+            "c" -> c = r.nextString()
+            "n" -> n = r.nextString()
+            "w" -> w = r.nextLong()
+            else -> r.skipValue()
+        }
+        r.endObject()
+        if (c.isNotEmpty() && claves.add(clave(f, m, c))) lecturas += LecturaCap(f, m, t, p, c, n, w)
+    }
+
+    private fun escribir(salida: java.io.Writer) {
+        val (lista, tiempos, visto) = synchronized(this) {
+            cargar()
             if (lecturas.size > MAX) {
                 lecturas.sortBy { it.cuando }
-                repeat(lecturas.size - MAX) { lecturas.removeAt(0) }
+                lecturas.subList(0, lecturas.size - MAX).clear()
             }
-            val a = JSONArray()
-            lecturas.forEach { l ->
-                a.put(JSONObject().put("f", l.fuenteId).put("m", l.urlManga).put("t", l.titulo).put("p", l.portadaUrl ?: "")
-                    .put("c", l.capUrl).put("n", l.capNombre).put("w", l.cuando))
-            }
-            val t = JSONObject(); tiempoPorDia.forEach { (k, v) -> t.put(k, v) }
-            JSONObject().put("lecturas", a).put("tiempo", t).put("visto", tiempoVisto).toString()
+            Triple(lecturas.toList(), tiempoPorDia.toMap(), tiempoVisto)
         }
+        val w = JsonWriter(salida)
+        w.beginObject().name("lecturas").beginArray()
+        lista.forEach { l ->
+            w.beginObject().name("f").value(l.fuenteId).name("m").value(l.urlManga).name("t").value(l.titulo).name("p").value(l.portadaUrl ?: "")
+                .name("c").value(l.capUrl).name("n").value(l.capNombre).name("w").value(l.cuando).endObject()
+        }
+        w.endArray().name("tiempo").beginObject()
+        tiempos.forEach { (k, v) -> w.name(k).value(v) }
+        w.endObject().name("visto").value(visto).endObject()
+        w.flush()
+    }
+
+    /** Como mucho una escritura por minuto (y al salir de la app): el archivo se rehace entero cada vez. */
+    private fun guardarLuego() {
+        if (porGuardar.compareAndSet(false, true)) Persistencia.hilo.schedule({ guardar() }, ESPERA_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+
+    /** Escribe ya lo que esperaba turno (al salir de la app). */
+    fun guardarPendiente() { if (porGuardar.get()) Persistencia.enFondo { guardar() } }
+
+    private fun guardar() {
+        if (!porGuardar.compareAndSet(true, false)) return
+        val f = archivo ?: return
         runCatching {
             val tmp = File(f.parentFile, f.name + ".tmp")
-            tmp.writeText(texto)
-            tmp.renameTo(f)
-        }
+            tmp.bufferedWriter().use { escribir(it) }
+            if (!tmp.renameTo(f)) throw java.io.IOException("No se pudo guardar ${f.name}")
+        }.onFailure { porGuardar.set(true); android.util.Log.w("Lector", "Replay sin guardar", it) }
     }
 }
 

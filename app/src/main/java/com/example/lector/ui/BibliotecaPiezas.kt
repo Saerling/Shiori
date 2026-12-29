@@ -13,22 +13,63 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.lector.Actualizador
 import com.example.lector.Almacen
 import com.example.lector.Comic
 import com.example.lector.Vista
 import com.example.lector.ext.bandera
+
+/**
+ * Cabecera que cambia a la de la selección con un fundido y del mismo alto: la lista de abajo no salta bajo el dedo.
+ * [cantidad] = seleccionados (0 = la cabecera normal).
+ */
+@Composable
+fun CabeceraCambiante(cantidad: Int, seleccion: @Composable (Int) -> Unit, normal: @Composable () -> Unit) {
+    var alto by remember { mutableIntStateOf(0) }
+    val ultima = remember { intArrayOf(1) } // mientras se va, sigue diciendo cuántos había
+    if (cantidad > 0) ultima[0] = cantidad
+    val ms = if (Mov.reducido) 0 else 160
+    AnimatedContent(
+        cantidad > 0, transitionSpec = { (fadeIn(tween(ms)) togetherWith fadeOut(tween(ms))) using null },
+        contentAlignment = Alignment.CenterStart, label = "cabecera",
+    ) { sel ->
+        if (sel) Box(Modifier.fillMaxWidth().heightIn(min = with(LocalDensity.current) { alto.toDp() }), Alignment.CenterStart) { seleccion(if (cantidad > 0) cantidad else ultima[0]) }
+        else Box(Modifier.fillMaxWidth().onSizeChanged { alto = it.height }) { normal() }
+    }
+}
+
+/** «Revisando 3 de 120…». Aparte, para que cada manga revisado solo repinte esta línea y no la pantalla. */
+@Composable
+fun TextoRevision(estilo: androidx.compose.ui.text.TextStyle, color: Color) {
+    val total = Actualizador.total
+    LText(if (total > 0) "Revisando ${Actualizador.hechas} de $total…" else "Preparando la revisión…", estilo, color = color, maxLines = 1)
+}
+
+/** El círculo de «tirar para actualizar»: se ve un momento, como acuse de recibo; el avance va en la cabecera. */
+@Composable
+fun rememberTirado(): MutableState<Boolean> {
+    val tirado = remember { mutableStateOf(false) }
+    LaunchedEffect(tirado.value) { if (tirado.value) { kotlinx.coroutines.delay(900); tirado.value = false } }
+    return tirado
+}
 
 @Composable
 private fun Insignias(c: Comic, almacen: Almacen, descargas: Int, modifier: Modifier) {
@@ -59,6 +100,13 @@ private fun BotonSeguir(onClick: () -> Unit, modifier: Modifier = Modifier, tam:
     }
 }
 
+/** El progreso en la celda, donde la frase entera no cabe: «120 / 1300». */
+private fun Comic.progresoCorto(): String = when {
+    !enLinea -> "Pág. ${ultimaPagina + 1} / $paginas"
+    paginas > 0 -> "$ultimaPagina / $paginas"
+    else -> etiquetaProgreso()
+}
+
 /** Celda de la rejilla: según la vista, título debajo (cómoda), encima con degradado (compacta) o solo portada. */
 @Composable
 fun CeldaBiblioteca(
@@ -80,8 +128,8 @@ fun CeldaBiblioteca(
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.45f).clip(FormaPortada)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))))
                 Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
-                    Text(c.titulo, style = EstiloFilaTitulo.copy(fontSize = 13.sp, lineHeight = 16.sp), color = Color.White, maxLines = 2)
-                    if (almacen.mostrarPagina) Text(c.etiquetaProgreso(), style = EstiloMono, color = Color.White.copy(alpha = 0.7f), maxLines = 1)
+                    LText(c.titulo, EstiloFilaTitulo.copy(fontSize = 13.sp, lineHeight = 16.sp), color = Color.White, maxLines = 2)
+                    if (almacen.mostrarPagina) LText(c.progresoCorto(), EstiloMono, color = Color.White.copy(alpha = 0.7f), maxLines = 1)
                 }
             }
             val puedeSeguir = almacen.botonContinuar && !seleccionado && !c.terminado() && (c.enLinea && c.paginas > 0 || !c.enLinea)
@@ -93,8 +141,8 @@ fun CeldaBiblioteca(
         }
         if (comoda) {
             Spacer(Modifier.height(7.dp))
-            Text(c.titulo, style = EstiloTarjeta, color = LectorColors.Text, maxLines = 2)
-            if (almacen.mostrarPagina) Text(c.etiquetaProgreso(), style = EstiloMono, color = LectorColors.Muted, maxLines = 1)
+            LText(c.titulo, EstiloTarjeta, maxLines = 2)
+            if (almacen.mostrarPagina) LText(c.progresoCorto(), EstiloMono, color = LectorColors.Muted, maxLines = 1)
         }
     }
 }

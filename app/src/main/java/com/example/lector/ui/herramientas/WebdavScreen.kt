@@ -52,7 +52,6 @@ import kotlinx.coroutines.launch
 /** Ajustes → Datos → Copias en WebDAV (Nextcloud, ownCloud, NAS…). */
 @Composable
 fun WebdavScreen(onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
     val ctx = LocalContext.current
     val aj = remember { WebDavAjustes(ctx) }
     val scope = rememberCoroutineScope()

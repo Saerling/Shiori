@@ -202,7 +202,8 @@ fun FichaMangaScreen(
     var vistaPrevia by remember { mutableStateOf<List<androidx.compose.ui.graphics.ImageBitmap?>?>(null) }
     var cargandoVista by remember { mutableStateOf(false) }
 
-    LaunchedEffect(fuenteId, manga.url, recarga) {
+    // También cuando la fuente aparece después (al volver a la app, las extensiones tardan un momento en leerse).
+    LaunchedEffect(fuenteId, manga.url, recarga, f != null) {
         if (f == null || motor == null) return@LaunchedEffect
         // Como Mihon: la primera vez se trae de la fuente y queda guardada; después se abre lo guardado al instante y
         // solo se vuelve a pedir al deslizar hacia abajo (o con la actualización de la biblioteca).
@@ -264,6 +265,9 @@ fun FichaMangaScreen(
     }
 
     val lista = rememberLazyListState()
+    // El sitio guardado, antes de que la lista lo recorte por estar aún sin capítulos: se repone al leerlos.
+    val sitio = remember { lista.firstVisibleItemIndex to lista.firstVisibleItemScrollOffset }
+    LaunchedEffect(ficha != null) { if (ficha != null && sitio.first > lista.firstVisibleItemIndex) lista.scrollToItem(sitio.first, sitio.second) }
     val fi = ficha
     val comic = enBiblioteca
     val editado = comic?.editado == true
@@ -442,9 +446,9 @@ fun FichaMangaScreen(
     }
     val paginaSig = fi?.capitulos?.getOrNull(sig)?.let { ext.paginaDe(f.id, manga.url, it.url) } ?: 0
     val hayLeidos = remember(fi, leidosAhora) { fi?.capitulos?.any { ext.esLeido(f.id, manga.url, it.url) } == true }
-    val urlWeb = remember(f, manga) { motor.urlManga(f, manga) ?: urlManga(f, manga) }
+    val urlWeb by androidx.compose.runtime.produceState(urlManga(f, manga), f, manga) { value = motor.urlManga(f, manga) ?: urlManga(f, manga) }
     val abrirNavegador: () -> Unit = {
-        if (urlWeb == null) Avisos.mostrar("Esta fuente no da la dirección web") else webUrl = urlWeb
+        urlWeb.let { u -> if (u == null) Avisos.mostrar("Esta fuente no da la dirección web") else webUrl = u }
     }
     fun progreso() {
         val caps = fi?.capitulos ?: return
@@ -470,18 +474,7 @@ fun FichaMangaScreen(
     }
     // Marcado a mano (Komikku): borra las descargas y sube el progreso al seguimiento, según los ajustes.
     fun trasMarcarLeidos(urls: Collection<String>) {
-        if (urls.isEmpty()) return
-        if (almacen.borrarAlMarcar) urls.forEach { u ->
-            if ((almacen.borrarMarcados || !ext.esMarcado(f.id, manga.url, u)) && almacen.estaDescargado(f.id, manga.url, u)) almacen.borrarDescarga(f.id, manga.url, u)
-        }
-        val cid = enBiblioteca?.id ?: return
-        if (!almacen.segAlMarcar) return
-        val elegidas = urls.toSet()
-        val n = fi?.capitulos.orEmpty().filter { it.url in elegidas }.maxOfOrNull { it.numero }?.takeIf { it > 0f }?.toInt() ?: return
-        scope.launch {
-            com.example.lector.Seguidores.avanzar(ctx, cid, n)
-            if (almacen.seguimientoDe(cid) != null) withContext(Dispatchers.IO) { almacen.avanzarSeguimiento(cid, n) }
-        }
+        if (urls.isNotEmpty()) com.example.lector.AccionesCapitulos.marcar(ctx, listOf(com.example.lector.CapitulosDe(f.id, manga.url, urls)), true)
     }
     val enSeleccion = seleccion.isNotEmpty()
 
@@ -791,7 +784,7 @@ fun FichaMangaScreen(
                             when (accion) {
                                 AccionGesto.NADA -> Unit
                                 AccionGesto.LEIDO -> {
-                                    if (leido) ext.desmarcarLeido(f.id, manga.url, c.url) else ext.marcarLeido(f.id, manga.url, c.url)
+                                    if (leido) ext.desmarcarLeido(f.id, manga.url, c.url) else trasMarcarLeidos(listOf(c.url))
                                     progreso()
                                 }
                                 AccionGesto.MARCA -> ext.alternarMarcado(f.id, manga.url, c.url)
@@ -811,8 +804,10 @@ fun FichaMangaScreen(
                                 }
                             }
                         },
+                        // Solo las primeras y al abrir: lo que llega al deslizar sale ya puesto.
                         modifier = Modifier.aparecer(
-                            key = "cap_$i", seenState = revelados, enabled = !Mov.reducido, delayMillis = minOf(pos, 8) * 28,
+                            key = "cap_$i", seenState = revelados, delayMillis = pos * 28,
+                            enabled = remember(i) { !Mov.reducido && pos < 8 && !androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { lista.isScrollInProgress } },
                         ),
                         enabled = !enSeleccion,
                     ) {
@@ -1404,6 +1399,7 @@ fun LeerOnlineScreen(
                         portadaUrl = manga.portadaUrl, capUrl = c.url, capNombre = nombreCapitulo(c),
                         pagina = pagina, total = total, leido = System.currentTimeMillis(),
                     ),
+                    leyendo = true,
                 )
             }
             // Descargar por adelantado los capítulos siguientes (Ajustes → Descargas).
@@ -1442,6 +1438,9 @@ fun LeerOnlineScreen(
             alternarMarca = { ext.alternarMarcado(f.id, urlM, enOrden[it].url) },
             usarComoPortada = usarComoPortada,
             esLeido = { ext.esLeido(f.id, urlM, enOrden[it].url) },
+            // Como Komikku: un capítulo a medias se retoma donde ibas; uno ya leído, desde el principio.
+            paginaGuardada = { enOrden[it].let { c -> if (ext.esLeido(f.id, urlM, c.url)) 0 else ext.paginaDe(f.id, urlM, c.url) } },
+            alPausar = { alm.publicarLectura() },
             cabecerasWeb = motor.cabeceras(f),
             buscarEnOtras = alBuscarGlobal?.let { b -> { b(titulo) } },
         ),

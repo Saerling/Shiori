@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import com.example.lector.ext.ExtManager
+import com.example.lector.herramientas.ReplayRegistro
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
@@ -11,24 +12,57 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Copia de seguridad completa (versión 2): biblioteca, categorías, progreso, historial, ajustes y lo de Explorar
- * (capítulos leídos, marcas, página por la que vas, listados, fuentes ancladas, búsquedas guardadas).
- * Las copias de la versión 1 se siguen pudiendo restaurar.
+ * Copia de seguridad completa (versión 2): biblioteca, categorías, progreso, historial, notas, vínculos, portadas propias,
+ * ajustes (también los de Aspecto, gestos y filtros), el registro de Replay y lo de Explorar (capítulos leídos, marcas,
+ * página por la que vas, listados, fuentes ancladas, búsquedas guardadas, idiomas…). Nunca lleva contraseñas ni sesiones.
+ * Las copias de la versión 1, y las de la 2 que no traen todo eso, se siguen pudiendo restaurar.
  */
 object CopiaSeguridad {
 
-    fun crear(ctx: Context): String {
-        val raiz = Almacen.obtener(ctx).crearCopia()
-        raiz.put("ext", ExtManager.obtener(ctx).exportar())
+    /** Archivos de preferencias que van enteros (nombre → qué claves). Los que guardan sesiones o contraseñas NO entran aquí. */
+    private val archivosPrefs: Map<String, (String) -> Boolean> = mapOf(
+        "notas" to { _: String -> true }, "aspecto" to { k: String -> k != "portada_vista" },
+        "gestos" to { _: String -> true }, "actualizaciones_ui" to { _: String -> true },
+    )
+    private fun prefs(ctx: Context, n: String) = ctx.applicationContext.getSharedPreferences(n, Context.MODE_PRIVATE)
+
+    fun crear(ctx: Context, a: Almacen = Almacen.obtener(ctx), ext: ExtManager = ExtManager.obtener(ctx)): String {
+        val raiz = a.crearCopia()
+        raiz.put("ext", ext.exportar())
+        val p = JSONObject()
+        archivosPrefs.forEach { (n, vale) -> p.put(n, prefs(ctx, n).aJson(vale)) }
+        raiz.put("prefs", p)
+        raiz.put("replay", ReplayRegistro.exportar(ctx))
         return raiz.toString(2)
     }
 
     /** Lanza una excepción si el texto no es una copia válida. */
-    fun restaurar(ctx: Context, texto: String): ResultadoRestauracion {
+    fun restaurar(ctx: Context, texto: String, a: Almacen = Almacen.obtener(ctx), ext: ExtManager = ExtManager.obtener(ctx)): ResultadoRestauracion {
         val raiz = JSONObject(texto)
-        val r = Almacen.obtener(ctx).restaurarCopia(raiz)
-        raiz.optJSONObject("ext")?.let { ExtManager.obtener(ctx).importar(it) }
-        return r
+        ReplayRegistro.alRestaurar(ctx, a)
+        try {
+            val r = a.restaurarCopia(raiz)
+            raiz.optJSONObject("ext")?.let { ext.importar(it) }
+            raiz.optJSONObject("prefs")?.let { o ->
+                archivosPrefs.forEach { (n, vale) ->
+                    val p = prefs(ctx, n)
+                    // Una nota que ya tienes escrita aquí no se pisa.
+                    o.optJSONObject(n)?.let { p.desdeJson(it) { k -> vale(k) && !(n == "notas" && !p.getString(k, null).isNullOrBlank()) } }
+                }
+            }
+            return r
+        } finally {
+            ReplayRegistro.trasRestaurar(ctx, a, raiz.optString("replay"))
+            releerAjustes(ctx)
+        }
+    }
+
+    /** Lo restaurado se nota al momento: se releen los ajustes que ya estaban en memoria y se reprograman los trabajos. */
+    private fun releerAjustes(ctx: Context) {
+        com.example.lector.ui.MovimientoApp.recargar(ctx)
+        com.example.lector.ui.GestosCapitulos.recargar(ctx)
+        com.example.lector.ui.actualizaciones.FiltrosActualizaciones.recargar(ctx)
+        runCatching { Programador.programar(ctx) }
     }
 
     /** Crea la copia .json y su informe (para la tarea con avance). */
@@ -46,11 +80,12 @@ object CopiaSeguridad {
                 "$enLinea mangas de fuentes".takeIf { enLinea > 0 },
                 "${a.categorias().size} categorías".takeIf { a.categorias().isNotEmpty() },
                 "${a.historialLinea.size} entradas de historial".takeIf { a.historialLinea.isNotEmpty() },
-                "Ajustes, capítulos leídos, listados y fuentes ancladas",
+                "Ajustes, notas, vínculos, capítulos leídos, listados y fuentes ancladas",
                 "Tamaño: ${texto.length / 1024 + 1} KB",
             ),
             avisos = listOfNotNull(
                 "Los archivos .cbz/.pdf no van dentro de la copia: guarda tú esos archivos".takeIf { comics.size > enLinea },
+                "${a.portadasFuera} portadas elegidas por ti no cupieron en la copia".takeIf { a.portadasFuera > 0 },
             ),
         )
     }
@@ -67,7 +102,7 @@ object CopiaSeguridad {
             bien = listOfNotNull(
                 "${r.actualizados} entradas restauradas",
                 "${despues - antes} mangas nuevos en la biblioteca".takeIf { despues > antes },
-                "Ajustes, categorías, historial y capítulos leídos",
+                "Ajustes, notas, categorías, historial y capítulos leídos",
             ),
             avisos = listOfNotNull(
                 "${r.pendientes} cómics locales pendientes: su progreso y categorías se aplicarán cuando vuelvas a añadir esos archivos".takeIf { r.pendientes > 0 },

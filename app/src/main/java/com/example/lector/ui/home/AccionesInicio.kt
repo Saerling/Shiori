@@ -106,54 +106,28 @@ class AccionesInicio(
 
     /** Borra la fecha de lectura (la página se conserva), como «quitar del historial» del Historial. */
     fun quitarDelHistorial(lista: List<Comic>) {
-        lista.forEach { c ->
-            almacen.quitarDelHistorial(c.id)
-            if (c.enLinea) almacen.quitarHistorialLinea(c.fuenteId, c.urlManga.orEmpty())
+        com.example.lector.Persistencia.enFondo {
+            lista.forEach { c ->
+                almacen.quitarDelHistorial(c.id)
+                if (c.enLinea) almacen.quitarHistorialLinea(c.fuenteId, c.urlManga.orEmpty())
+            }
         }
         Avisos.mostrar(if (lista.size == 1) "Quitado del historial" else "${lista.size} quitados del historial")
     }
 
-    fun marcar(lista: List<Comic>, leido: Boolean) {
-        var sinDatos = 0
-        lista.forEach { c ->
-            if (c.enLinea) {
-                val url = c.urlManga.orEmpty()
-                val conocidos = almacen.capitulosConocidos(c.fuenteId, url)
-                if (conocidos.isEmpty() || ext == null) { sinDatos++; return@forEach }
-                if (leido) ext.marcarLeidos(c.fuenteId, url, conocidos) else ext.desmarcarLeidos(c.fuenteId, url, conocidos)
-                almacen.actualizarProgresoEnLinea(c.fuenteId, url, if (leido) conocidos.size else 0, conocidos.size)
-            } else {
-                almacen.actualizarComic(c.id) { it.copy(ultimaPagina = if (leido) (it.paginas - 1).coerceAtLeast(0) else 0) }
-            }
-        }
-        if (sinDatos > 0) Avisos.mostrar("$sinDatos manga(s) aún no tienen la lista de capítulos: ábrelos o busca actualizaciones")
-        else Avisos.mostrar(if (leido) "Marcado como leído" else "Marcado como no leído")
+    fun marcar(lista: List<Comic>, leido: Boolean) = com.example.lector.AccionesCapitulos.marcarSeries(ctx, lista, leido)
+
+    fun descargar(lista: List<Comic>, maximo: Int?) = com.example.lector.AccionesCapitulos.descargarSeries(ctx, lista, soloNoLeidos = true, maximo)
+
+    /** Fuera de la pantalla y del hilo principal: con decenas de títulos la app se quedaba parada. */
+    fun eliminar(lista: List<Comic>) {
+        com.example.lector.Persistencia.enFondo { almacen.eliminarVarios(lista.mapTo(HashSet()) { it.id }) }
     }
 
-    fun descargar(lista: List<Comic>, maximo: Int?) {
-        val motor = Motor.actual
-        val enLinea = lista.filter { it.enLinea }
-        if (enLinea.isEmpty()) { Avisos.mostrar("Los cómics locales ya están en el teléfono"); return }
-        if (motor == null || ext == null) { Avisos.mostrar("Las fuentes aún se están cargando"); return }
-        Avisos.mostrar("Preparando ${enLinea.size} manga(s)…")
-        scope.launch {
-            var total = 0
-            enLinea.forEach { c ->
-                val f = ext.fuente(c.fuenteId) ?: return@forEach
-                runCatching { motor.ficha(f, MangaFuente(c.urlManga.orEmpty(), c.titulo, c.portadaUrl)) }.getOrNull()?.let { ficha ->
-                    var caps = ficha.capitulos.asReversed().filter { !ext.esLeido(f.id, c.urlManga.orEmpty(), it.url) }
-                    if (maximo != null) caps = caps.take(maximo)
-                    total += Descargas.encolar(ctx, f, c.urlManga.orEmpty(), c.titulo, caps, avisar = false)
-                }
-            }
-            Avisos.mostrar(if (total == 0) "No había capítulos que descargar" else "$total capítulo(s) en la cola de descargas")
-        }
-    }
-
-    fun urlWeb(c: Comic): String? {
+    suspend fun urlWeb(c: Comic): String? {
         val url = c.urlManga ?: return null
         val f = ext?.fuentes?.firstOrNull { it.id == c.fuenteId }
-        if (f != null) runCatching { Motor.actual?.urlManga(f, MangaFuente(url, c.titulo, c.portadaUrl)) }.getOrNull()?.let { return it }
+        if (f != null) Motor.actual?.urlManga(f, MangaFuente(url, c.titulo, c.portadaUrl))?.let { return it }
         return when {
             url.startsWith("http") -> url
             f == null || f.baseUrl.isBlank() -> null
@@ -162,8 +136,10 @@ class AccionesInicio(
     }
 
     fun compartir(c: Comic) {
-        val u = urlWeb(c)
-        compartirTexto(ctx, if (u != null) "${c.titulo}\n$u" else c.titulo)
+        scope.launch {
+            val u = urlWeb(c)
+            compartirTexto(ctx, if (u != null) "${c.titulo}\n$u" else c.titulo)
+        }
     }
 }
 

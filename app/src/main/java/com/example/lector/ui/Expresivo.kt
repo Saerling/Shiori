@@ -216,11 +216,13 @@ fun IndicadorTirar(
 fun IndicadorCarga(
     modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, @Suppress("UNUSED_PARAMETER") strokeWidth: Dp = 0.dp,
     @Suppress("UNUSED_PARAMETER") estado: Any? = null, quieto: Boolean = false,
+    /** ¿Va sobre un fondo oscuro? null = el del tema (en el lector manda el fondo elegido para leer). */
+    sobreOscuro: Boolean? = null,
 ) {
     com.example.lector.ui.orbes.OrbePensante(
         com.example.lector.ui.orbes.EstadoOrbe.WORKING, modifier.size(28.dp),
         // Sobre una capa oscura (color blanco) o con el tema oscuro, la tinta se invierte: los puntos cercanos brillan.
-        oscuro = color == Color.White || TemaActual.oscuro,
+        oscuro = sobreOscuro ?: (color == Color.White || TemaActual.oscuro),
         quieto = quieto || Mov.reducido,
     )
 }

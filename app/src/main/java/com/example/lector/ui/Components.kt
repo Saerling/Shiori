@@ -43,7 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.lector.Almacen
 import com.example.lector.Comic
-import com.example.lector.rememberPortada
+import com.example.lector.rememberPortadaLeida
 import com.example.lector.ext.ExtManager
 import com.example.lector.ext.Motor
 import androidx.compose.runtime.produceState
@@ -79,31 +79,36 @@ fun LText(
 /** Portada real (la que ya guarda tu Almacen); si no hay, muestra la inicial del título. */
 @Composable
 fun ComicCover(comic: Comic, almacen: Almacen, modifier: Modifier = Modifier, shape: Shape = FormaPortada) {
-    val portada = rememberPortada(almacen, comic.id)
+    val leida = rememberPortadaLeida(almacen, comic.id)
+    val portada = leida.img
     if (portada != null) androidx.compose.runtime.SideEffect { Aspecto.anotarPortada("c:" + comic.id, portada.width, portada.height) }
     Box(modifier.clip(shape).background(LectorColors.CardHigh), contentAlignment = Alignment.Center) {
         when {
             portada != null ->
                 Image(bitmap = portada, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            // Manga en línea sin portada guardada (añadido con pulsación larga, copia restaurada…): la de la fuente.
+            // Aún leyéndola del celular: solo el hueco (pedir mientras la de internet encendía la extensión de esa fuente).
+            !leida.lista -> Unit
+            // Manga en línea sin portada guardada (añadido con pulsación larga, copia restaurada…): la de la fuente, y se guarda.
             comic.enLinea && !comic.portadaUrl.isNullOrBlank() ->
-                ImagenRemota(comic.portadaUrl, Modifier.fillMaxSize(), rememberCabeceras(comic.fuenteId), fuenteId = comic.fuenteId, efectosPortada = false)
+                ImagenRemota(
+                    comic.portadaUrl, Modifier.fillMaxSize(), fuenteId = comic.fuenteId, efectosPortada = false,
+                    onCargada = { com.example.lector.Portadas.guardarRemota(almacen, comic.id, it) },
+                )
             else -> LText(comic.titulo.take(1).uppercase(), LectorType.Display, color = LectorColors.Muted)
         }
     }
 }
 
-/** Cabeceras HTTP de una fuente (Referer…) para cargar sus imágenes; se piden en segundo plano. */
+/**
+ * Cabeceras HTTP de una fuente (Referer…) si su extensión ya está cargada. No la carga: si la imagen hay que bajarla, lo hace
+ * [ImagenRemota] con su fuente; si ya está en el celular, no hace falta.
+ */
 @Composable
 fun rememberCabeceras(fuenteId: Long): Map<String, String> {
     val ctx = LocalContext.current
     val ext = remember { ExtManager.obtener(ctx) }
     val f = ext.fuente(fuenteId)
-    val inicial = remember(fuenteId, f) { f?.let { Motor.actual?.cabeceras(it) }.orEmpty() }
-    val cab by produceState(inicial, fuenteId, f) {
-        if (f != null) value = Motor.actual?.cabecerasCargando(f).orEmpty()
-    }
-    return cab
+    return remember(fuenteId, f) { f?.let { Motor.actual?.cabeceras(it) }.orEmpty() }
 }
 
 /** Progreso fino (3 dp): pista gris y avance del color del texto. */

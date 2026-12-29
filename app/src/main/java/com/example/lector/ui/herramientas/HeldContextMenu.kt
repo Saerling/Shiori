@@ -27,7 +27,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -270,6 +272,7 @@ fun <T : Any> HeldContextMenu(
                     .clip(menuShape)
                     .background(if (dark) Color(0xFF1C1C1E).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.94f))
                     .border(0.5.dp, hairline, menuShape)
+                    .verticalScroll(rememberScrollState())
                     .padding(vertical = 8.dp),
             ) {
                 actions(menuItem)
@@ -294,15 +297,18 @@ fun <T : Any> HeldContextMenu(
         val plateW = (itemBounds.width.roundToInt() + pad * 2).coerceAtLeast(1)
         val plateH = (itemBounds.height.roundToInt() + pad * 2).coerceAtLeast(1)
         val card = measurables[1].measure(Constraints.fixed(plateW, plateH))
-        val liftScale = ((width - margin * 2f) / plateW).coerceAtMost(1f)
-        val visualW = plateW * liftScale
-        val visualH = plateH * liftScale
-
+        // Primero el menú, dejando al menos 96 dp para la portada; ella se encoge a lo que quede. Al revés, con el
+        // celular acostado la portada se comía el alto y las últimas acciones no se veían.
         val menuWidth = (width - margin * 2).coerceAtMost(HeldMenuWidth.roundToPx()).coerceAtLeast(0)
-        val menuMaxHeight = (bottom - top - visualH.roundToInt() - gap).coerceAtLeast(0)
+        val menuMaxHeight = (bottom - top - gap - minOf(plateH, 96.dp.roundToPx())).coerceAtLeast(0)
         val menu = measurables[2].measure(
             Constraints(minWidth = menuWidth, maxWidth = menuWidth, maxHeight = menuMaxHeight),
         )
+        val liftScale = minOf(
+            1f, (width - margin * 2f) / plateW, (bottom - top - gap - menu.height).toFloat() / plateH,
+        ).coerceAtLeast(0.15f)
+        val visualW = plateW * liftScale
+        val visualH = plateH * liftScale
 
         // Where the lifted item rests. It stays where it was held whenever the
         // menu fits beside it; the menu goes below by preference and above

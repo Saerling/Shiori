@@ -39,8 +39,14 @@ object Persistencia {
     fun escribirLineasGz(archivo: File, lineas: Sequence<String>) {
         archivo.parentFile?.mkdirs()
         val tmp = File(archivo.path + ".tmp")
-        val gz = object : java.util.zip.GZIPOutputStream(tmp.outputStream(), 32 * 1024) { init { def.setLevel(java.util.zip.Deflater.BEST_SPEED) } }
-        gz.bufferedWriter(Charsets.UTF_8).use { w -> lineas.forEach { w.write(it); w.write('\n'.code) } }
+        java.io.FileOutputStream(tmp).use { fo ->
+            val gz = object : java.util.zip.GZIPOutputStream(fo, 32 * 1024) { init { def.setLevel(java.util.zip.Deflater.BEST_SPEED) } }
+            gz.use {
+                val w = it.bufferedWriter(Charsets.UTF_8)
+                lineas.forEach { l -> w.write(l); w.write('\n'.code) }
+                w.flush(); it.finish(); fo.fd.sync() // en el disco de verdad antes de renombrar
+            }
+        }
         if (!tmp.renameTo(archivo)) { archivo.delete(); tmp.renameTo(archivo) }
     }
 
@@ -121,11 +127,14 @@ class CapitulosConocidos(carpetaBase: File) {
         return carpeta.listFiles()?.count { it.isFile && !it.name.startsWith(".") && it.name !in nombres && it.delete() } ?: 0
     }
 
-    /** null = nunca se registró (no es lo mismo que una lista vacía). */
+    /**
+     * null = nunca se registró. También si el archivo quedó vacío o roto (una lista vacía nunca se guarda): se vuelve a tomar
+     * como base la próxima lista, en vez de dar por nuevos todos los capítulos.
+     */
     fun leer(fuenteId: Long, urlManga: String): Set<String>? {
         val f = archivo(fuenteId, urlManga)
         enEspera[f.name]?.let { return it }
-        return if (f.exists()) runCatching { Persistencia.leerLineasGzOTexto(f).toHashSet() }.getOrDefault(HashSet()) else null
+        return if (f.exists()) runCatching { Persistencia.leerLineasGzOTexto(f).toHashSet() }.getOrNull()?.takeIf { it.isNotEmpty() } else null
     }
 
     fun guardar(fuenteId: Long, urlManga: String, urls: Set<String>) {
@@ -272,34 +281,63 @@ class ConjuntoLargo(capacidad: Int = 1024) {
     }
 }
 
-/** Guarda un [ConjuntoLargo] en binario (8 bytes por elemento), agrupando cambios seguidos en una escritura. */
+/**
+ * Guarda un [ConjuntoLargo] en binario (8 bytes por elemento), agrupando cambios seguidos en una escritura. Conserva el
+ * archivo de hace un día o más («.bak»): si el bueno falta o quedó vacío por un apagón, se lee ese.
+ */
 class ArchivoConjuntoLargo(private val archivo: File, private val esperaMs: Long = 600) {
+    private val respaldo = File(archivo.path + ".bak")
     private val programado = AtomicBoolean(false)
-    fun existe() = archivo.exists()
+    /** El archivo bueno no se pudo leer: no se guarda encima del respaldo. */
+    @Volatile private var danado = false
+    fun existe() = archivo.exists() || respaldo.exists()
 
     fun leer(): ConjuntoLargo {
-        val bytes = archivo.readBytes()
+        runCatching { leerDe(archivo) }.getOrNull()?.let { if (it.size > 0 || !respaldo.exists()) return it }
+        if (!respaldo.exists()) return leerDe(archivo)
+        danado = true
+        android.util.Log.e("Lector", "${archivo.name} no se puede leer: se usa el respaldo")
+        return leerDe(respaldo)
+    }
+
+    private fun leerDe(f: File): ConjuntoLargo {
+        val bytes = f.readBytes()
         val n = bytes.size / 8
         val c = ConjuntoLargo(n)
         val bb = java.nio.ByteBuffer.wrap(bytes)
-        repeat(n) { c.add(bb.long) }
+        // Un cero nunca se escribe (se guarda como 1): si sale, es un trozo que no llegó al disco.
+        repeat(n) { val v = bb.long; if (v == 0L && respaldo.exists() && f != respaldo) error("dañado"); if (v != 0L) c.add(v) }
         return c
     }
 
     fun guardar(c: ConjuntoLargo) {
         if (!programado.compareAndSet(false, true)) return
-        Persistencia.hilo.schedule({
-            programado.set(false)
-            runCatching { escribirYa(c) }
-        }, esperaMs, TimeUnit.MILLISECONDS)
+        Persistencia.hilo.schedule({ escribirSiHace(c) }, esperaMs, TimeUnit.MILLISECONDS)
+    }
+
+    /** Escribe ya lo que estuviera esperando (al salir de la app). */
+    fun guardarYa(c: ConjuntoLargo) { if (programado.get()) Persistencia.hilo.execute { escribirSiHace(c) } }
+
+    private fun escribirSiHace(c: ConjuntoLargo) {
+        if (programado.getAndSet(false)) runCatching { escribirYa(c) }.onFailure { android.util.Log.e("Lector", "no se pudo guardar ${archivo.name}", it) }
     }
 
     fun escribirYa(c: ConjuntoLargo) {
         val datos = c.aArreglo()
         archivo.parentFile?.mkdirs()
         val tmp = File(archivo.path + ".tmp")
-        java.io.DataOutputStream(tmp.outputStream().buffered(64 * 1024)).use { o -> datos.forEach { o.writeLong(it) } }
-        if (!tmp.renameTo(archivo)) { archivo.delete(); tmp.renameTo(archivo) }
+        java.io.FileOutputStream(tmp).use { fo ->
+            val o = java.io.DataOutputStream(fo.buffered(64 * 1024))
+            datos.forEach { o.writeLong(it) }
+            o.flush(); fo.fd.sync()
+        }
+        if (danado) { respaldo.setLastModified(System.currentTimeMillis()); danado = false }
+        else if (archivo.length() > 0 && System.currentTimeMillis() - respaldo.lastModified() > 24L * 60 * 60 * 1000) {
+            respaldo.delete()
+            if (archivo.renameTo(respaldo)) respaldo.setLastModified(System.currentTimeMillis())
+        }
+        if (!tmp.renameTo(archivo)) { archivo.delete(); if (!tmp.renameTo(archivo)) throw java.io.IOException("No se pudo guardar ${archivo.name}") }
+        if (datos.isEmpty()) respaldo.delete() // vaciado a propósito: el respaldo no debe volver
     }
 }
 

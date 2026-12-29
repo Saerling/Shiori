@@ -135,6 +135,8 @@ enum class VistaExplorar { CUADRICULA, LISTA, COMPACTA, PORTADAS }
 class Almacen private constructor(private val contexto: Context) {
 
     companion object {
+        /** El nombre que esta app da a una descarga: 32 cifras hexadecimales (y «.parcial» mientras se copia). */
+        private val NOMBRE_DESCARGA = Regex("[0-9a-f]{32}\\.cbz(\\.parcial)?")
         @Volatile private var instancia: Almacen? = null
         fun obtener(c: Context): Almacen = instancia ?: synchronized(this) {
             instancia ?: Almacen(c.applicationContext).also { instancia = it }
@@ -157,6 +159,19 @@ class Almacen private constructor(private val contexto: Context) {
     /** Sube cada vez que cambia la biblioteca: las pantallas que lo leen se refrescan. */
     var version by mutableIntStateOf(0)
         private set
+    /** Sube cuando cambia una portada guardada (no con cada cambio de la biblioteca: cada portada a la vista vuelve a mirar el disco). */
+    var versionPortadas by mutableIntStateOf(0)
+        private set
+
+    private val subidaPendiente = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** Durante una revisión llegan cambios manga a manga: las pantallas se rehacen como mucho una vez por segundo. */
+    private fun subirVersionAgrupada() {
+        if (!Actualizador.corriendo) { version++; return }
+        if (subidaPendiente.compareAndSet(false, true)) Persistencia.hilo.schedule({
+            subidaPendiente.set(false)
+            version++
+        }, 1, java.util.concurrent.TimeUnit.SECONDS)
+    }
 
     // ---- Apariencia (son "estado" de Compose: al cambiarlos, la app se repinta sola) ----
     var paleta by mutableStateOf(
@@ -389,7 +404,20 @@ class Almacen private constructor(private val contexto: Context) {
         val conservar = HashSet<Pair<Long, String>>()
         cargar().forEach { c -> c.urlManga?.let { conservar += c.fuenteId to it } }
         historialLinea.forEach { conservar += it.fuenteId to it.urlManga }
-        return CacheFichas.limpiar(conservar) + conocidos.limpiar(conservar)
+        return CacheFichas.limpiar(conservar) + conocidos.limpiar(conservar) + limpiarComicsSueltos()
+    }
+
+    /**
+     * Copias a medias y portadas de cómics que ya no están. Los archivos .cbz son del usuario: con la biblioteca vacía o
+     * recuperada de un respaldo no se toca ninguno, y lo de la última hora puede ser un cómic que se está añadiendo.
+     */
+    private fun limpiarComicsSueltos(): Int {
+        val ids = cargar().mapTo(HashSet()) { it.id }
+        if (ids.isEmpty() || bibliotecaDanada || File(archivoBiblioteca.path + ".danada").exists()) return 0
+        val limite = System.currentTimeMillis() - 60L * 60 * 1000
+        fun sobra(f: File, ext: String) = f.isFile && f.name.endsWith(ext) && f.name.removeSuffix(ext) !in ids && f.lastModified() < limite
+        return carpetaComics.listFiles().orEmpty().count { sobra(it, ".cbz") && it.delete() } +
+            carpetaPortadas.listFiles().orEmpty().count { sobra(it, ".jpg") && it.delete() }
     }
     var descargarNuevos by prefBool(prefs, "descargar_nuevos", false)
     var revisarExtensiones by prefBool(prefs, "revisar_ext", true)
@@ -476,8 +504,11 @@ class Almacen private constructor(private val contexto: Context) {
     }
 
     /** Cuántos cómics/mangas están vinculados a AniList (para filtros y estadísticas). */
-    fun idsConSeguimiento(): Set<String> =
-        prefs.all.keys.filter { it.startsWith("seg_") }.map { it.removePrefix("seg_") }.toSet()
+    fun idsConSeguimiento(): Set<String> = idsSeguidos ?: synchronized(this) {
+        idsSeguidos ?: prefs.all.keys.filter { it.startsWith("seg_") && it !in clavesAjustes }.mapTo(HashSet()) { it.removePrefix("seg_") }.also { idsSeguidos = it }
+    }
+    // En memoria: prefs.all copia todos los ajustes, y la biblioteca lo pide en cada cambio.
+    @Volatile private var idsSeguidos: Set<String>? = null
 
     fun guardarSeguimiento(id: String, seguimiento: Seguimiento?) {
         val editor = prefs.edit()
@@ -496,6 +527,7 @@ class Almacen private constructor(private val contexto: Context) {
             )
         }
         editor.apply()
+        synchronized(this) { idsSeguidos = null }
         version++
     }
 
@@ -561,7 +593,8 @@ class Almacen private constructor(private val contexto: Context) {
         prefs.getString("modo_$id", null)?.let { runCatching { Modo.valueOf(it) }.getOrNull() }
 
     fun guardarModo(id: String, modo: Modo) {
-        prefs.edit().putString("modo_$id", modo.name).apply()
+        // El que se eligió antes desde el lector («visor_») ganaría siempre a este: se quita.
+        prefs.edit().putString("modo_$id", modo.name).remove("visor_$id").apply()
     }
 
     /** Modo del visor elegido para una serie (clave = id del cómic o "fuente|url" de un manga en línea). */
@@ -583,9 +616,10 @@ class Almacen private constructor(private val contexto: Context) {
 
     /** Como «Reset per-series reader settings» de Mihon: todas las series vuelven al modo de lectura general. */
     fun restablecerModosDeSerie(): Int {
-        val claves = prefs.all.keys.filter { it.startsWith("visor_") }
+        // «modo_<id>»: el que se pone desde la ficha de un cómic del celular («modo_tema» y «modo_visor» son ajustes generales).
+        val claves = prefs.all.keys.filter { it.startsWith("visor_") || (it.startsWith("modo_") && it !in clavesAjustes) }
         prefs.edit().apply { claves.forEach { remove(it) } }.apply()
-        return claves.size
+        return claves.distinctBy { it.substringAfter('_') }.size
     }
 
     /** Lista de la biblioteca en CSV (título, autor, fuente, capítulos, leídos), como «Library List» de Komikku. */
@@ -894,14 +928,16 @@ class Almacen private constructor(private val contexto: Context) {
         .put("una_vez", soloUnaVez)
         .put("prox_rev", proximaRevision)
 
-    private fun guardar(lista: List<Comic>) {
+    private fun guardar(lista: List<Comic>, agrupar: Boolean = false, callado: Boolean = false) {
         synchronized(this) {
             if (lista === cacheComics || lista == cacheComics) return // nada cambió: no reescribe el JSON
             cacheComics = lista.toList()
             programarGuardado()
-            version++
+            if (callado) versionDebida = true else if (agrupar) subirVersionAgrupada() else version++
         }
     }
+    // Con el lector abierto se guarda sin avisar a las pantallas de debajo; [publicarLectura] lo hace al salir.
+    private var versionDebida = false
 
     // Lee, transforma y guarda como una sola operación (evita perder cambios entre hilos).
     private fun modificar(f: (List<Comic>) -> List<Comic>) {
@@ -913,14 +949,14 @@ class Almacen private constructor(private val contexto: Context) {
     }
 
     /** Cambia un cómic de la biblioteca (por id). Si no cambia nada, no toca la lista ni el archivo. */
-    fun actualizarComic(id: String, cambio: (Comic) -> Comic) {
+    fun actualizarComic(id: String, agrupar: Boolean = false, cambio: (Comic) -> Comic) {
         synchronized(this) {
             val l = cargar(); indices(l)
             val i = porId[id] ?: return
             val viejo = l[i]
             val nuevo = cambio(viejo)
             if (nuevo == viejo) return
-            guardar(l.toMutableList().also { it[i] = nuevo })
+            guardar(l.toMutableList().also { it[i] = nuevo }, agrupar)
         }
     }
 
@@ -941,10 +977,16 @@ class Almacen private constructor(private val contexto: Context) {
             else { archivo.delete(); null }
         }
 
-        val copiado = contexto.contentResolver.openInputStream(uri)?.use { entrada ->
-            archivo.outputStream().use { salida -> entrada.copyTo(salida) }
-            true
-        } ?: false
+        // Si se corta a la mitad (sin espacio, archivo que deja de estar), no se queda el trozo ocupando sitio.
+        val copiado = try {
+            contexto.contentResolver.openInputStream(uri)?.use { entrada ->
+                archivo.outputStream().use { salida -> entrada.copyTo(salida) }
+                true
+            } ?: false
+        } catch (e: Exception) {
+            archivo.delete()
+            throw e
+        }
         if (!copiado) return null
 
         return registrar(id, archivo, nombre.substringBeforeLast('.'))
@@ -954,7 +996,7 @@ class Almacen private constructor(private val contexto: Context) {
     fun importarArchivo(origen: File, titulo: String): Comic? {
         val id = UUID.randomUUID().toString()
         val archivo = archivoDe(id)
-        origen.copyTo(archivo, overwrite = true)
+        try { origen.copyTo(archivo, overwrite = true) } catch (e: Exception) { archivo.delete(); throw e }
         return registrar(id, archivo, titulo)
     }
 
@@ -1055,8 +1097,9 @@ class Almacen private constructor(private val contexto: Context) {
         val escala = minOf(1f, 600f / maxOf(bmp.width, bmp.height))
         val chica = if (escala < 1f) Bitmap.createScaledBitmap(bmp, (bmp.width * escala).toInt(), (bmp.height * escala).toInt(), true) else bmp
         portadaDe(id).outputStream().use { chica.compress(Bitmap.CompressFormat.JPEG, 88, it) }
-        actualizarComic(id) { it.copy(portadaPropia = true) }
         Portadas.olvidar(id)
+        versionPortadas++ // antes que lo demás: la segunda portada que eliges no cambia nada más en la ficha
+        actualizarComic(id) { it.copy(portadaPropia = true) }
         true
     }.getOrDefault(false)
 
@@ -1066,6 +1109,52 @@ class Almacen private constructor(private val contexto: Context) {
     private fun claveDe(titulo: String, paginas: Int) = titulo.trim().lowercase() + "|" + paginas
 
     private fun pendientes(): JSONObject = JSONObject(prefs.getString("pendientes", "{}"))
+
+    // Las portadas elegidas de los cómics que esperan su archivo van aparte: dentro de las preferencias pesarían demasiado.
+    private fun portadaPendiente(clave: String) = File(File(contexto.filesDir, "portadas_pend"), nombreHash(clave).removeSuffix(".cbz") + ".jpg")
+
+    /** Cuántas portadas elegidas por el usuario no cupieron en la última copia creada. */
+    @Volatile var portadasFuera = 0
+        private set
+
+    /** Los ajustes que guardan ids de categorías: en la copia van por nombre, porque al restaurar las categorías tienen otro id. */
+    private val clavesCategorias = listOf("cat_defecto", "act_cat_excluidas", "desc_cat_excluidas")
+
+    /** Lo que comparten cómics y mangas de fuente: series vinculadas (nunca la sesión del servicio) y portada elegida. */
+    private fun extrasACopia(c: Comic, e: JSONObject, hueco: LongArray) {
+        val v = JSONObject()
+        Seguidores.todos.forEach { s ->
+            Seguidores.vinculo(contexto, s, c.id)?.let { v.put(s.clave, JSONObject().put("id", it.id).put("t", it.titulo).put("c", it.capitulo)) }
+        }
+        if (v.length() > 0) e.put("vinculos", v)
+        if (c.portadaPropia) ponerPortada(e, portadaDe(c.id), hueco)
+    }
+
+    private fun ponerPortada(e: JSONObject, f: File, hueco: LongArray) {
+        if (!f.exists()) return
+        val peso = f.length()
+        if (peso > hueco[0]) { portadasFuera++; return }
+        hueco[0] -= peso
+        runCatching { e.put("portada_img", android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP)) }
+    }
+
+    /** Repone lo de [extrasACopia] sin pisar lo que ya tengas aquí. */
+    private fun extrasDeCopia(c: Comic, e: JSONObject): Comic {
+        e.optJSONObject("vinculos")?.let { v ->
+            Seguidores.todos.forEach { s ->
+                val o = v.optJSONObject(s.clave) ?: return@forEach
+                if (o.optLong("id") > 0L && Seguidores.vinculo(contexto, s, c.id) == null)
+                    Seguidores.vincular(contexto, s, c.id, Seguidores.Vinculo(o.optLong("id"), o.optString("t"), o.optInt("c")))
+            }
+        }
+        val img = e.optString("portada_img")
+        if (img.isEmpty() || c.portadaPropia) return c
+        return runCatching {
+            portadaDe(c.id).writeBytes(android.util.Base64.decode(img, android.util.Base64.NO_WRAP))
+            Portadas.olvidar(c.id)
+            c.copy(portadaPropia = true)
+        }.getOrDefault(c)
+    }
 
     /** Ajustes que viajan en la copia (todo menos datos privados como el token de AniList). */
     private val clavesAjustes = listOf(
@@ -1079,40 +1168,17 @@ class Almacen private constructor(private val contexto: Context) {
         "ins_idioma", "ins_local", "boton_continuar", "conteo_categorias", "act_intervalo", "act_wifi",
         "act_cargando", "act_saltar_terminados", "descargar_nuevos", "revisar_ext", "borrar_al_leer",
         "descargar_adelante", "desc_wifi", "desc_paralelas", "ocultar_en_biblioteca", "vista_explorar",
+        "explorar_columnas", "explorar_en_biblioteca", "explorar_orden", "explorar_desc", "seg_traer_al_abrir", "ocultar_notif",
+        "ahorro_datos", "user_agent", "copia_auto_dias", "migrar_todas_fuentes",
         "global_ancladas", "pantalla_segura", "doh", "orden", "orden_asc", "rtl", "copias_max",
     )
 
-    private fun ajustesComoJson(): JSONObject {
-        val o = JSONObject()
-        val todos = prefs.all
-        clavesAjustes.forEach { k ->
-            when (val v = todos[k]) {
-                is Boolean -> o.put(k, JSONObject().put("t", "b").put("v", v))
-                is Int -> o.put(k, JSONObject().put("t", "i").put("v", v))
-                is Long -> o.put(k, JSONObject().put("t", "l").put("v", v))
-                is Float -> o.put(k, JSONObject().put("t", "f").put("v", v.toDouble()))
-                is String -> o.put(k, JSONObject().put("t", "s").put("v", v))
-            }
-        }
-        return o
-    }
+    private fun ajustesComoJson(): JSONObject = prefs.aJson { it in clavesAjustes }
 
     private fun aplicarAjustesJson(o: JSONObject) {
-        val e = prefs.edit()
-        for (k in o.keys()) {
-            if (k !in clavesAjustes) continue
-            val x = o.optJSONObject(k) ?: continue
-            when (x.optString("t")) {
-                "b" -> e.putBoolean(k, x.optBoolean("v"))
-                "i" -> e.putInt(k, x.optInt("v"))
-                "l" -> e.putLong(k, x.optLong("v"))
-                "f" -> e.putFloat(k, x.optDouble("v").toFloat())
-                "s" -> e.putString(k, x.optString("v"))
-            }
-        }
+        prefs.desdeJson(o) { it in clavesAjustes }
         // Copia de antes de la 0.86: su Negro o Grafito pasa a Noche, como al actualizar.
-        if (!o.has("luz_en_todo") && o.optJSONObject("modo_tema")?.optString("v") in setOf("OSCURO_PURO", "OSCURO")) e.putString("modo_tema", "NOCHE")
-        e.apply()
+        if (!o.has("luz_en_todo") && o.optJSONObject("modo_tema")?.optString("v") in setOf("OSCURO_PURO", "OSCURO")) prefs.edit().putString("modo_tema", "NOCHE").apply()
     }
 
     fun crearCopia(): JSONObject {
@@ -1151,6 +1217,11 @@ class Almacen private constructor(private val contexto: Context) {
                 .put("recortar_bordes", recortarBordes),
         )
         raiz.put("ajustes2", ajustesComoJson())
+        raiz.put("ajustes_categorias", JSONObject().also { o ->
+            clavesCategorias.filter { prefs.contains(it) }.forEach { k ->
+                o.put(k, JSONArray(idsDe(prefs.getString(k, "").orEmpty()).mapNotNull { id -> if (id == "-") id else nombres[id] }))
+            }
+        })
 
         val cats = JSONArray()
         listaCategorias.forEach {
@@ -1158,6 +1229,9 @@ class Almacen private constructor(private val contexto: Context) {
         }
         raiz.put("categorias", cats)
 
+        // Todas las portadas elegidas juntas, como mucho 24 MB: la copia se monta entera en memoria.
+        val hueco = longArrayOf(24L * 1024 * 1024)
+        portadasFuera = 0
         val lista = JSONArray()
         cargar().filter { !it.enLinea }.forEach { c ->
             val e = JSONObject()
@@ -1167,6 +1241,8 @@ class Almacen private constructor(private val contexto: Context) {
                 .put("leido", c.leido)
                 .put("anadido", c.anadido)
             modoDe(c.id)?.let { e.put("modo", it.name) }
+            prefs.getString("visor_${c.id}", null)?.let { e.put("visor", it) }
+            extrasACopia(c, e, hueco)
             seguimientoDe(c.id)?.let {
                 e.put(
                     "seguimiento",
@@ -1184,7 +1260,7 @@ class Almacen private constructor(private val contexto: Context) {
         }
         // También los que aún esperan a que añadas su archivo.
         val pend = pendientes()
-        for (clave in pend.keys()) lista.put(pend.getJSONObject(clave))
+        for (clave in pend.keys()) lista.put(pend.getJSONObject(clave).also { ponerPortada(it, portadaPendiente(clave), hueco) })
         raiz.put("comics", lista)
 
         // Mangas añadidos desde fuentes (biblioteca en línea): se guardan con su fuente, dirección y progreso.
@@ -1211,6 +1287,7 @@ class Almacen private constructor(private val contexto: Context) {
                 e.put("seguimiento", JSONObject().put("media", it.mediaId).put("titulo", it.titulo).put("vol", it.volumenes).put("numero", it.numero))
             }
             modoVisorDe(c.id)?.let { e.put("visor", it.name) }
+            extrasACopia(c, e, hueco)
             enLinea.put(e)
         }
         raiz.put("en_linea", enLinea)
@@ -1250,9 +1327,9 @@ class Almacen private constructor(private val contexto: Context) {
             local
         }
 
-        val modo = e.optString("modo")
-        if (modo.isNotEmpty() && modoDe(local.id) == null) {
-            runCatching { Modo.valueOf(modo) }.getOrNull()?.let { guardarModo(local.id, it) }
+        if (modoVisorDe(local.id) == null) {
+            runCatching { Modo.valueOf(e.optString("modo")) }.getOrNull()?.let { guardarModo(local.id, it) }
+            runCatching { ModoVisor.valueOf(e.optString("visor")) }.getOrNull()?.let { guardarModoVisor(local.id, it) }
         }
 
         val seg = e.optJSONObject("seguimiento")
@@ -1270,7 +1347,7 @@ class Almacen private constructor(private val contexto: Context) {
             }
             mapa[local.id] = mapa[local.id].orEmpty() + ids
         }
-        return resultado
+        return extrasDeCopia(resultado, e)
     }
 
     // Cuando añades un cómic que estaba en una copia, recupera sus datos.
@@ -1279,10 +1356,13 @@ class Almacen private constructor(private val contexto: Context) {
         val clave = claveDe(comic.titulo, comic.paginas)
         val e = pend.optJSONObject(clave) ?: return comic
 
+        val portada = portadaPendiente(clave)
+        ponerPortada(e, portada, longArrayOf(Long.MAX_VALUE))
         val cats = categorias().toMutableList()
         val mapa = asignaciones().toMutableMap()
         val nuevo = aplicarEntrada(comic, e, cats, mapa)
         pend.remove(clave)
+        portada.delete()
 
         modificar { l -> l.map { if (it.id == comic.id) nuevo else it } }
         guardarAsignaciones(mapa)
@@ -1356,6 +1436,11 @@ class Almacen private constructor(private val contexto: Context) {
                 locales[indice] = aplicarEntrada(locales[indice], e, cats, mapa)
                 actualizados++
             } else {
+                (e.remove("portada_img") as? String)?.let { img ->
+                    runCatching {
+                        portadaPendiente(clave).apply { parentFile?.mkdirs() }.writeBytes(android.util.Base64.decode(img, android.util.Base64.NO_WRAP))
+                    }
+                }
                 pend.put(clave, e)
                 sinArchivo++
             }
@@ -1400,6 +1485,8 @@ class Almacen private constructor(private val contexto: Context) {
                 e.optString("visor").takeIf { it.isNotBlank() }?.let { n ->
                     ModoVisor.entries.firstOrNull { it.name == n }?.let { guardarModoVisor(comic.id, it) }
                 }
+                val conExtras = extrasDeCopia(comic, e)
+                if (conExtras !== comic) locales.indexOfFirst { it.id == comic.id }.takeIf { it >= 0 }?.let { locales[it] = conExtras }
                 actualizados++
             }
         }
@@ -1417,7 +1504,20 @@ class Almacen private constructor(private val contexto: Context) {
         guardar(locales)
         guardarAsignaciones(mapa)
         guardarCategorias(cats)
-        prefs.edit().putString("pendientes", pend.toString()).apply()
+        prefs.edit().apply {
+            putString("pendientes", pend.toString())
+            raiz.optJSONObject("ajustes_categorias")?.let { o ->
+                clavesCategorias.forEach { k ->
+                    val n = o.optJSONArray(k) ?: return@forEach
+                    putString(k, (0 until n.length()).mapNotNull { i ->
+                        val nombre = n.getString(i)
+                        if (nombre == "-") nombre else cats.firstOrNull { it.nombre.equals(nombre, ignoreCase = true) }?.id
+                    }.joinToString(","))
+                }
+            }
+        }.apply()
+        AjustesVivos.releer(prefs)
+        versionPortadas++
         return ResultadoRestauracion(actualizados, sinArchivo)
     }
 
@@ -1437,6 +1537,7 @@ class Almacen private constructor(private val contexto: Context) {
 
     fun limpiarHistorial() {
         modificar { l -> l.map { it.copy(leido = 0L) } }
+        historialPendiente = null
         historialLinea = emptyList()
         guardarHistorialLinea(emptyList())
     }
@@ -1484,13 +1585,18 @@ class Almacen private constructor(private val contexto: Context) {
     // Anota (o actualiza) el capítulo que se está leyendo. Un manga ocupa una sola fila: la más reciente.
     // En modo incógnito no se anota nada (como Komikku).
     @Synchronized
-    fun registrarHistorialLinea(e: EntradaHistorial) {
+    fun registrarHistorialLinea(e: EntradaHistorial, leyendo: Boolean = false) {
         if (incognito) return
         if (runCatching { com.example.lector.ext.ExtManager.obtener(contexto).fuenteIncognita(e.fuenteId) }.getOrDefault(false)) return
         val nueva = (listOf(e) + historialLinea.filterNot { it.fuenteId == e.fuenteId && it.urlManga == e.urlManga })
             .take(300)
-        historialLinea = nueva
+        // [leyendo]: cada página va al archivo, pero las pantallas de debajo del lector (Inicio, Historial) solo se
+        // enteran al empezar un capítulo y al salir ([publicarLectura]): rehacerlas en cada página era trabajo que nadie ve.
+        val callada = leyendo && historialLinea.firstOrNull()?.let { it.fuenteId == e.fuenteId && it.urlManga == e.urlManga && it.capUrl == e.capUrl } == true
+        historialPendiente = if (callada) e else null
         guardarHistorialLinea(nueva)
+        if (callada) return
+        historialLinea = nueva
         // Si el manga está en la biblioteca, también sube en "último leído".
         // Con precisión de un minuto: antes se reescribía la biblioteca entera en cada página.
         comicEnLinea(e.fuenteId, e.urlManga)?.let { c ->
@@ -1499,11 +1605,20 @@ class Almacen private constructor(private val contexto: Context) {
         }
     }
     private var ultimoAnotado: String? = null
+    private var historialPendiente: EntradaHistorial? = null
+
+    /** Al salir del lector o de la app: las pantallas se ponen al día con lo leído. */
+    @Synchronized
+    fun publicarLectura() {
+        historialPendiente?.let { historialPendiente = null; registrarHistorialLinea(it) }
+        if (versionDebida) { versionDebida = false; version++ }
+    }
 
     /** Escribe ya lo que esperaba turno (al salir de la app). */
     fun guardarPendiente() {
         archHistorial.guardarYa()
         archNovedades.guardarYa()
+        com.example.lector.herramientas.ReplayRegistro.guardarPendiente()
         if (guardadoProgramado.get()) guardarBibliotecaYa()
     }
 
@@ -1530,7 +1645,7 @@ class Almacen private constructor(private val contexto: Context) {
         id: String, leidos: Int, total: Int, autor: String?, estado: Int, generos: List<String>, descripcion: String?,
         portadaUrl: String?, ultimoCapitulo: Long, soloUnaVez: Boolean, proximaRevision: Long,
     ) {
-        actualizarComic(id) {
+        actualizarComic(id, agrupar = true) {
             var c = it.copy(
                 paginas = total, ultimaPagina = leidos, ultimoCapitulo = maxOf(it.ultimoCapitulo, ultimoCapitulo),
                 ultimaRevision = System.currentTimeMillis(), soloUnaVez = soloUnaVez, proximaRevision = proximaRevision,
@@ -1690,11 +1805,12 @@ class Almacen private constructor(private val contexto: Context) {
     /**
      * Migración de fuente (como Komikku): el mismo manga de la biblioteca pasa a otra fuente. Es la MISMA entrada
      * (mismo id), así que se conservan categorías, portada guardada y posición. Devuelve false si el manga destino
-     * ya está en la biblioteca.
+     * ya está en la biblioteca. [historial] es su fila del historial ya con la fuente y el capítulo nuevos (null = no tenía).
      */
     @Synchronized
     fun migrarEnLinea(
         c: Comic, nuevaFuenteId: Long, nuevaUrl: String, nuevaPortadaUrl: String?, capitulos: Int, leidos: Int,
+        historial: EntradaHistorial? = null,
     ): Boolean {
         if (comicEnLinea(nuevaFuenteId, nuevaUrl) != null) return false
         val viejaUrl = c.urlManga ?: return false
@@ -1708,9 +1824,20 @@ class Almacen private constructor(private val contexto: Context) {
                 } else it
             }
         }
-        // Lo anotado de la fuente vieja (novedades pendientes, historial) ya no corresponde a este manga.
+        // Las novedades pendientes de la fuente vieja ya no corresponden a este manga; su fila del historial pasa a la nueva.
         olvidarCapitulos(c.fuenteId, viejaUrl)
-        quitarHistorialLinea(c.fuenteId, viejaUrl)
+        val filas = historialLinea.mapNotNull {
+            if (it.fuenteId == c.fuenteId && it.urlManga == viejaUrl) historial
+            else it.takeUnless { h -> historial != null && h.fuenteId == nuevaFuenteId && h.urlManga == nuevaUrl }
+        }
+        historialLinea = filas
+        guardarHistorialLinea(filas)
+        // La nota va por «fuente|dirección»: se lleva a la nueva.
+        contexto.getSharedPreferences("notas", Context.MODE_PRIVATE).let { n ->
+            val nota = n.getString("${c.fuenteId}|$viejaUrl", null)
+            if (!nota.isNullOrBlank()) n.edit().remove("${c.fuenteId}|$viejaUrl")
+                .putString("$nuevaFuenteId|$nuevaUrl", listOfNotNull(n.getString("$nuevaFuenteId|$nuevaUrl", null)?.takeIf { it.isNotBlank() && it != nota }, nota).joinToString("\n")).apply()
+        }
         return true
     }
 
@@ -1724,6 +1851,13 @@ class Almacen private constructor(private val contexto: Context) {
         val c = comicEnLinea(fuenteId, urlManga) ?: return
         if (c.paginas == total && c.ultimaPagina == leidos) return
         modificar { l -> l.map { if (it.id == c.id) it.copy(paginas = total, ultimaPagina = leidos) else it } }
+    }
+
+    /** Lo mismo para muchos mangas en un solo cambio (id del cómic → leídos y total). */
+    @Synchronized
+    fun actualizarProgresos(mapa: Map<String, Pair<Int, Int>>) {
+        if (mapa.isEmpty()) return
+        modificar { l -> l.map { c -> mapa[c.id]?.let { (leidos, total) -> c.copy(paginas = total, ultimaPagina = leidos) } ?: c } }
     }
 
     // ---- Actualizaciones: capítulos nuevos de los mangas en línea de la biblioteca ----
@@ -1945,6 +2079,29 @@ class Almacen private constructor(private val contexto: Context) {
         version++
     }
 
+    /** Borra las descargas de varios capítulos de un manga con una sola escritura del índice. */
+    fun borrarDescargas(fuenteId: Long, urlManga: String, caps: Collection<String>) {
+        if (caps.isEmpty()) return
+        caps.forEach { u ->
+            val archivo = archivoDescarga(fuenteId, urlManga, u)
+            archivo.delete()
+            synchronized(this) { nombresDescargados().remove(archivo.name); indice().remove(archivo.name) }
+        }
+        guardarIndice()
+        version++
+    }
+
+    /**
+     * Borra todos los capítulos descargados, también los de mangas que ya no están en la biblioteca. Solo los suyos: la
+     * carpeta puede ser una elegida por el usuario, con otras cosas dentro. Llamar fuera del hilo principal.
+     */
+    fun borrarTodasLasDescargas() {
+        carpetaDescargas.listFiles()?.forEach { f -> if (NOMBRE_DESCARGA.matches(f.name)) f.delete() }
+        synchronized(this) { descargados = null; indice().clear() }
+        guardarIndice()
+        version++
+    }
+
     /** Borra todas las descargas de un manga (las que el índice sabe que son suyas). */
     fun borrarDescargasDe(fuenteId: Long, urlManga: String): Int {
         val k = "$fuenteId|$urlManga"
@@ -1978,27 +2135,45 @@ class Almacen private constructor(private val contexto: Context) {
 
     @Synchronized
     fun guardarProgreso(id: String, pagina: Int) {
-        ultimoAbierto = id
+        if (ultimoAbierto != id) ultimoAbierto = id
         // En incógnito se guarda la página, pero no cuenta como "leído hace poco" (no sale en el historial).
-        modificar { l ->
-            l.map {
+        guardar(
+            cargar().map {
                 if (it.id == id) it.copy(ultimaPagina = pagina, leido = if (incognito) it.leido else System.currentTimeMillis())
                 else it
-            }
-        }
+            },
+            callado = true,
+        )
     }
 
     @Synchronized
-    fun eliminar(id: String) {
-        cargar().firstOrNull { it.id == id && it.enLinea }?.let { olvidarCapitulos(it.fuenteId, it.urlManga.orEmpty()) }
-        archivoDe(id).delete()
-        portadaDe(id).delete()
-        Portadas.olvidar(id)
-        prefs.edit().remove("modo_$id").remove("visor_$id").remove("seg_$id").apply()
-        marcarSincronizacion(id, false)
-        if (ultimoAbierto == id) ultimoAbierto = null
-        guardarAsignaciones(asignaciones() - id)
-        modificar { l -> l.filter { it.id != id } }
+    fun eliminar(id: String) = eliminarVarios(setOf(id))
+
+    /** Quita varios con una sola escritura de la lista, las categorías y las novedades (de uno en uno la app se paraba). */
+    @Synchronized
+    fun eliminarVarios(ids: Set<String>) {
+        val enLinea = cargar().filter { it.id in ids && it.enLinea }
+        val claves = enLinea.mapTo(HashSet()) { "${it.fuenteId}|${it.urlManga.orEmpty()}" }
+        enLinea.forEach { conocidos.olvidar(it.fuenteId, it.urlManga.orEmpty()) }
+        claves.forEach { runCatching { com.example.lector.ext.ExtManager.obtener(contexto).quitarFusion(it) } }
+        val quedan = actualizaciones.filterNot { "${it.fuenteId}|${it.urlManga}" in claves }
+        if (quedan.size != actualizaciones.size) {
+            actualizaciones = quedan
+            guardarActualizaciones(quedan)
+        }
+        val editor = prefs.edit()
+        ids.forEach { id ->
+            archivoDe(id).delete()
+            portadaDe(id).delete()
+            Portadas.olvidar(id)
+            editor.remove("modo_$id").remove("visor_$id").remove("seg_$id")
+            marcarSincronizacion(id, false)
+        }
+        editor.apply()
+        idsSeguidos = null
+        if (ultimoAbierto in ids) ultimoAbierto = null
+        guardarAsignaciones(asignaciones() - ids)
+        modificar { l -> l.filter { it.id !in ids } }
     }
 
     init {

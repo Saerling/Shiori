@@ -284,10 +284,17 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
         return porNumero.entries.sortedByDescending { it.key }.map { (n, url) -> nuevo(n, url, vecinoDe(n)) }
     }
 
+    private fun clavePaginas(fuente: FuenteUI, capitulo: CapituloFuente, urlManga: String) =
+        "${fuente.id}|$urlManga|${capitulo.url}|${capitulo.memo.orEmpty()}"
+
+    override fun olvidarPaginas(fuente: FuenteUI, capitulo: CapituloFuente, urlManga: String) {
+        synchronized(paginasCache) { paginasCache.remove(clavePaginas(fuente, capitulo, urlManga)) }
+    }
+
     private suspend fun paginasDe(fuente: FuenteUI, capitulo: CapituloFuente, urlManga: String = ""): List<Page> {
         // La clave lleva el manga y el memo: con solo «fuente|url del capítulo», dos mangas cuyos capítulos comparten
         // dirección (p. ej. «?cap=12», con el manga en el memo) recibían las páginas del primero que se abrió.
-        val clave = "${fuente.id}|$urlManga|${capitulo.url}|${capitulo.memo.orEmpty()}"
+        val clave = clavePaginas(fuente, capitulo, urlManga)
         synchronized(paginasCache) { paginasCache[clave] }?.let { return it }
         val src = fuenteReal(fuente)
         val deExt = runCatching { FuentesEnUso.con(fuente) { src.getPageList(sCapitulo(capitulo)) } }
@@ -466,13 +473,18 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
 
     // Como Komikku (WebViewActivity con source.getChapterUrl): antes se pegaba la ruta interna del capítulo al dominio
     // y webs como Olympus daban «404 Page not found».
-    override fun urlCapitulo(fuente: FuenteUI, capitulo: CapituloFuente): String? = runCatching {
-        (fuenteReal(fuente) as? HttpSource)?.getChapterUrl(sCapitulo(capitulo))?.takeIf { it.startsWith("http") }
-    }.getOrNull()
+    // En IO: cargar la extensión tarda, y en el hilo principal dejaba la app pegada al abrir una ficha.
+    override suspend fun urlCapitulo(fuente: FuenteUI, capitulo: CapituloFuente): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            (fuenteReal(fuente) as? HttpSource)?.getChapterUrl(sCapitulo(capitulo))?.takeIf { it.startsWith("http") }
+        }.getOrNull()
+    }
 
-    override fun urlManga(fuente: FuenteUI, manga: MangaFuente): String? = runCatching {
-        (fuenteReal(fuente) as? HttpSource)?.getMangaUrl(sManga(fuente, manga))?.takeIf { it.startsWith("http") }
-    }.getOrNull()
+    override suspend fun urlManga(fuente: FuenteUI, manga: MangaFuente): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            (fuenteReal(fuente) as? HttpSource)?.getMangaUrl(sManga(fuente, manga))?.takeIf { it.startsWith("http") }
+        }.getOrNull()
+    }
 
     private val cabecerasCache = ConcurrentHashMap<Long, Map<String, String>>()
 
@@ -545,8 +557,9 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
     override fun cabeceras(fuente: FuenteUI): Map<String, String> {
         cabecerasCache[fuente.id]?.let { return it }
         val e = ext.instaladas.firstOrNull { it.pkg == fuente.pkg } ?: return emptyMap()
-        if (CargadorExt.yaCargada(e) == null) return emptyMap()
-        return calcularCabeceras(fuente).also { if (it.isNotEmpty()) cabecerasCache[fuente.id] = it }
+        // Con las que ya están cargadas, sin [fuenteReal]: si se soltara justo ahora, la volvería a cargar aquí mismo.
+        val src = CargadorExt.yaCargada(e)?.filterIsInstance<HttpSource>()?.let { l -> l.firstOrNull { it.id == fuente.id } ?: l.singleOrNull() } ?: return emptyMap()
+        return runCatching { src.headers.let { h -> h.names().associateWith { n -> h[n].orEmpty() } } }.getOrDefault(emptyMap()).also { if (it.isNotEmpty()) cabecerasCache[fuente.id] = it }
     }
 
     override suspend fun cabecerasCargando(fuente: FuenteUI): Map<String, String> {

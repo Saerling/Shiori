@@ -71,6 +71,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.lector.AccionesCapitulos
 import com.example.lector.Actualizador
 import com.example.lector.Agrupar
 import com.example.lector.Almacen
@@ -81,15 +82,17 @@ import com.example.lector.Orden
 import com.example.lector.Vista
 import com.example.lector.estadoPublicacion
 import com.example.lector.ext.ExtManager
-import com.example.lector.ext.MangaFuente
-import com.example.lector.ext.Motor
 import com.example.lector.ext.bandera
 import com.example.lector.nombreVista
 import com.example.lector.progresoDe
 import kotlinx.coroutines.launch
 
 /** Una pestaña de la biblioteca: una categoría (o una fuente / un estado, según la agrupación). */
-private class GrupoBiblioteca(val clave: String, val nombre: String, val comics: List<Comic>, val categoriaId: String?)
+private class GrupoBiblioteca(
+    val clave: String, val nombre: String, val comics: List<Comic>, val categoriaId: String?,
+    /** Lo que se revisa al tirar hacia abajo en la pestaña (ver [Actualizador.iniciar]); null = todo. */
+    val revision: String? = categoriaId,
+)
 
 private fun nombreOrden(o: Orden) = when (o) {
     Orden.TITULO -> "Alfabético"
@@ -180,7 +183,7 @@ fun BibliotecaScreen(
 
     // ---- Qué se ve ----
     val ocultas = categorias.filter { it.oculta }.map { it.id }.toSet()
-    val fusionadas = remember(ext.fusionVersion) { ext.fusionadas() }
+    val fusionadas = remember(ext.fusionVersion, version) { ext.fusionadas(almacen.clavesEnLinea()) }
     val visibles = remember(comics, asignaciones, ocultas, mostrarOcultas, fusionadas) {
         comics.filter { c -> (mostrarOcultas || asignaciones[c.id].orEmpty().none { it in ocultas }) && "${c.fuenteId}|${c.urlManga}" !in fusionadas }
     }
@@ -189,9 +192,9 @@ fun BibliotecaScreen(
     val q = remember(buscada) { ConsultaBiblioteca(buscada) }
     val orden = almacen.orden
     val asc = almacen.ordenAscendente
-    val semilla = remember { System.currentTimeMillis() }
+    var semilla by rememberSaveable { mutableStateOf(System.currentTimeMillis()) } // otra solo al volver a elegir «Aleatorio»
     // Se ordena una vez y se busca sobre lo ya ordenado: ordenar miles de títulos en cada letra era lo que trababa el teclado.
-    val ordenados = remember(visibles, orden, asc) { ordenarBiblioteca(visibles, orden, asc, semilla) }
+    val ordenados = remember(visibles, orden, asc, semilla) { ordenarBiblioteca(visibles, orden, asc, semilla) }
     val filtrados = remember(
         ordenados, q, version, descargas, almacen.fDescargados, almacen.fSinLeer, almacen.fEmpezados,
         almacen.fTerminados, almacen.fSeguimiento, almacen.fLocales, fuentes,
@@ -214,20 +217,20 @@ fun BibliotecaScreen(
                 val idsCats = visiblesCats.map { it.id }.toSet()
                 val sinCategoria = filtrados.filter { c -> asignaciones[c.id].orEmpty().none { it in idsCats } }
                 buildList {
-                    if (sinCategoria.isNotEmpty() || visiblesCats.isEmpty()) add(GrupoBiblioteca("", "Predeterminada", sinCategoria, null))
+                    if (sinCategoria.isNotEmpty() || visiblesCats.isEmpty()) add(GrupoBiblioteca("", "Predeterminada", sinCategoria, null, Actualizador.SIN_CATEGORIA))
                     visiblesCats.forEach { cat ->
                         add(GrupoBiblioteca(cat.id, cat.nombre + if (cat.oculta) " •" else "", filtrados.filter { cat.id in asignaciones[it.id].orEmpty() }, cat.id))
                     }
                 }
             }
             Agrupar.FUENTE -> filtrados.groupBy { if (it.enLinea) it.fuenteId else 0L }.map { (id, l) ->
-                GrupoBiblioteca("f$id", if (id == 0L) "Local" else ext.fuente(id)?.nombre ?: "Fuente $id", l, null)
+                GrupoBiblioteca("f$id", if (id == 0L) "Local" else ext.fuente(id)?.nombre ?: "Fuente $id", l, null, Actualizador.DE_FUENTE + id)
             }.sortedBy { it.nombre.lowercase() }
             Agrupar.ESTADO -> filtrados.groupBy { if (it.enLinea) estadoPublicacion(it.estado) else "Local" }.map { (n, l) ->
-                GrupoBiblioteca("e$n", n, l, null)
+                GrupoBiblioteca("e$n", n, l, null, Actualizador.DE_ESTADO + n)
             }.sortedBy { it.nombre }
             Agrupar.NINGUNO -> listOf(GrupoBiblioteca("todo", "Biblioteca", filtrados, null))
-        }.ifEmpty { listOf(GrupoBiblioteca("", "Predeterminada", emptyList(), null)) }
+        }.ifEmpty { listOf(GrupoBiblioteca("", "Predeterminada", emptyList(), null, Actualizador.SIN_CATEGORIA)) }
     }
 
     // Se vuelve a la pestaña en la que estabas (también al salir de la biblioteca o cerrar la app).
@@ -240,8 +243,8 @@ fun BibliotecaScreen(
     val grupoActual = grupos.getOrNull(pager.currentPage.coerceAtMost(grupos.lastIndex)) ?: grupos.first()
     val seleccionados = remember(seleccion, comics) { comics.filter { it.id in seleccion } }
     val enSeleccion = seleccion.isNotEmpty()
-    BackHandler(enabled = enSeleccion) { seleccion = emptySet() }
-    BackHandler(enabled = !enSeleccion && buscando) { buscando = false; consulta = "" }
+    BackHandler(enabled = enSeleccion && !GestoAtras.hayEncima) { seleccion = emptySet() }
+    BackHandler(enabled = !enSeleccion && buscando && !GestoAtras.hayEncima) { buscando = false; consulta = "" }
 
     fun alternar(c: Comic) { seleccion = if (c.id in seleccion) seleccion - c.id else seleccion + c.id }
 
@@ -250,40 +253,23 @@ fun BibliotecaScreen(
 
     // ---- Acciones de la selección ----
     fun marcar(leido: Boolean) {
-        var sinDatos = 0
-        seleccionados.forEach { c ->
-            if (c.enLinea) {
-                val url = c.urlManga.orEmpty()
-                val conocidos = almacen.capitulosConocidos(c.fuenteId, url)
-                if (conocidos.isEmpty()) { sinDatos++; return@forEach }
-                if (leido) ext.marcarLeidos(c.fuenteId, url, conocidos) else ext.desmarcarLeidos(c.fuenteId, url, conocidos)
-                almacen.actualizarProgresoEnLinea(c.fuenteId, url, if (leido) conocidos.size else 0, conocidos.size)
-            } else {
-                almacen.actualizarComic(c.id) { it.copy(ultimaPagina = if (leido) (it.paginas - 1).coerceAtLeast(0) else 0) }
-            }
-        }
-        if (sinDatos > 0) Avisos.mostrar("$sinDatos manga(s) aún no tienen la lista de capítulos: ábrelos o busca actualizaciones")
+        AccionesCapitulos.marcarSeries(ctx, seleccionados, leido)
         seleccion = emptySet()
     }
 
     fun descargar(soloNoLeidos: Boolean, maximo: Int?) {
-        val motor = Motor.actual ?: return
-        val enLinea = seleccionados.filter { it.enLinea }
-        if (enLinea.isEmpty()) { Avisos.mostrar("Los cómics locales ya están en el teléfono"); return }
+        val lista = seleccionados
         seleccion = emptySet()
-        Avisos.mostrar("Preparando ${enLinea.size} manga(s)…")
-        scope.launch {
-            var total = 0
-            enLinea.forEach { c ->
-                val f = ext.fuente(c.fuenteId) ?: return@forEach
-                runCatching { motor.ficha(f, MangaFuente(c.urlManga.orEmpty(), c.titulo, c.portadaUrl)) }.getOrNull()?.let { ficha ->
-                    var caps = ficha.capitulos.asReversed().filter { !soloNoLeidos || !ext.esLeido(f.id, c.urlManga.orEmpty(), it.url) }
-                    if (maximo != null) caps = caps.take(maximo)
-                    total += Descargas.encolar(ctx, f, c.urlManga.orEmpty(), c.titulo, caps, avisar = false)
-                }
-            }
-            Avisos.mostrar(if (total == 0) "No había capítulos que descargar" else "$total capítulo(s) en la cola de descargas")
+        AccionesCapitulos.descargarSeries(ctx, lista, soloNoLeidos, maximo)
+    }
+
+    // Tirar hacia abajo revisa lo de esta pestaña (como Komikku), también si es una fuente, un estado o «Predeterminada».
+    fun revisarPestana() {
+        if (Actualizador.corriendo) return
+        if (comics.isNotEmpty() && grupoActual.comics.isNotEmpty() && grupoActual.comics.none { it.enLinea }) {
+            Avisos.mostrar("Los cómics de tu celular no tienen capítulos que buscar"); return
         }
+        Actualizador.iniciar(ctx, grupoActual.revision)
     }
 
     val anchoPantalla = LocalConfiguration.current.screenWidthDp
@@ -292,13 +278,13 @@ fun BibliotecaScreen(
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             // ---- Cabecera ----
             val acentoCab = MaterialTheme.colorScheme.primary
-            if (enSeleccion) {
+            CabeceraCambiante(seleccion.size, seleccion = { n ->
                 CabeceraSeleccion(
-                    seleccion.size, onCerrar = { seleccion = emptySet() },
+                    n, onCerrar = { seleccion = emptySet() },
                     onTodo = { seleccion = seleccion + grupoActual.comics.map { it.id } },
                     onInvertir = { seleccion = grupoActual.comics.map { it.id }.toSet() - seleccion },
                 )
-            } else {
+            }) {
                 Row(
                     Modifier.fillMaxWidth().padding(start = MargenLateral, end = 16.dp, top = 14.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -307,7 +293,8 @@ fun BibliotecaScreen(
                         "Biblioteca", null,
                         Modifier.weight(1f).pressable(onLongClick = { mostrarOcultas = !mostrarOcultas }) {},
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (Actualizador.corriendo) TextoRevision(EstiloFilaSub.copy(fontSize = 12.sp), Tonos.Secundario)
+                        else Row(verticalAlignment = Alignment.CenterVertically) {
                             val estiloSub = EstiloFilaSub.copy(fontSize = 12.sp)
                             Odometro("${filtrados.size}", estiloSub, color = Tonos.Secundario)
                             LText(if (filtrados.size == 1) " entrada" else " entradas", estiloSub, color = Tonos.Secundario, maxLines = 1)
@@ -330,10 +317,10 @@ fun BibliotecaScreen(
                         BotonCabecera(Icons.Rounded.MoreVert, "Más", false) { menu = true }
                         MenuShiori(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text("Buscar capítulos nuevos") }, onClick = { menu = false; Actualizador.iniciar(ctx) })
-                            if (grupoActual.categoriaId != null) {
+                            if (grupoActual.revision != null && grupos.size > 1) {
                                 DropdownMenuItem(
                                     text = { Text("Actualizar «${grupoActual.nombre}»") },
-                                    onClick = { menu = false; Actualizador.iniciar(ctx, grupoActual.categoriaId) },
+                                    onClick = { menu = false; revisarPestana() },
                                 )
                             }
                             DropdownMenuItem(
@@ -381,11 +368,12 @@ fun BibliotecaScreen(
 
             // ---- Contenido ----
             val estadoTirar = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+            val tirado = rememberTirado()
             PullToRefreshBox(
                 state = estadoTirar,
-                indicator = { IndicadorTirar(estadoTirar, Actualizador.corriendo, Modifier.align(Alignment.TopCenter), null) },
-                isRefreshing = Actualizador.corriendo,
-                onRefresh = { if (!Actualizador.corriendo) Actualizador.iniciar(ctx, grupoActual.categoriaId) },
+                indicator = { IndicadorTirar(estadoTirar, tirado.value, Modifier.align(Alignment.TopCenter), null) },
+                isRefreshing = tirado.value,
+                onRefresh = { tirado.value = true; revisarPestana() },
                 modifier = Modifier.weight(1f),
             ) {
                 if (comics.isEmpty()) {
@@ -407,7 +395,7 @@ fun BibliotecaScreen(
                                 )
                             }
                         }
-                        BarraDesplazamiento(estadoLista)
+                        BarraDesplazamiento(estadoLista, Modifier.padding(bottom = 76.dp))
                         }
                     } else {
                         val columnas = almacen.columnas
@@ -430,7 +418,7 @@ fun BibliotecaScreen(
                                 )
                             }
                         }
-                        BarraDesplazamiento(estadoRejilla)
+                        BarraDesplazamiento(estadoRejilla, Modifier.padding(bottom = 76.dp))
                         }
                     }
                 }
@@ -440,7 +428,7 @@ fun BibliotecaScreen(
         // ---- Barra de acciones de la selección ----
         val unoEnLinea = seleccionados.singleOrNull()?.takeIf { it.enLinea }
         val unoLocal = seleccionados.singleOrNull()?.takeIf { !it.enLinea }
-        Box(Modifier.align(Alignment.BottomCenter)) {
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp)) {
             BarraAcciones(
                 visible = enSeleccion,
                 acciones = buildList {
@@ -482,6 +470,7 @@ fun BibliotecaScreen(
                     }
                     1 -> Orden.entries.forEach { o ->
                         FilaOrden(nombreOrden(o), orden == o, asc) {
+                            if (o == Orden.ALEATORIO) semilla = System.currentTimeMillis()
                             if (orden == o) almacen.ordenAscendente = !asc else almacen.orden = o
                         }
                     }
@@ -590,9 +579,10 @@ fun BibliotecaScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    seleccionados.forEach { c ->
-                        if (tambienDescargas && c.enLinea) almacen.borrarDescargasDe(c.fuenteId, c.urlManga.orEmpty())
-                        alEliminar(c)
+                    val lista = seleccionados; val descargas = tambienDescargas
+                    com.example.lector.Persistencia.enFondo {
+                        if (descargas) lista.forEach { c -> if (c.enLinea) almacen.borrarDescargasDe(c.fuenteId, c.urlManga.orEmpty()) }
+                        almacen.eliminarVarios(lista.mapTo(HashSet()) { it.id })
                     }
                     seleccion = emptySet()
                     confirmarBorrado = false

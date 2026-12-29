@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +61,8 @@ fun BusquedaGlobalScreen(
     almacen: Almacen,
     consultaInicial: String,
     onManga: (FuenteUI, MangaFuente) -> Unit,
+    /** Con una ficha encima la búsqueda se queda como está, pero no empieza más fuentes hasta que vuelvas. */
+    tapada: Boolean = false,
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -79,7 +82,7 @@ fun BusquedaGlobalScreen(
 
     val listState = rememberLazyListState()
     var intento by remember { mutableIntStateOf(0) }
-    val resultados = rememberResultadosGlobales(fuentes, enviada, intento) { if (soloConResultados) 0 else (listState.firstVisibleItemIndex - 1).coerceAtLeast(0) }
+    val resultados = rememberResultadosGlobales(fuentes, enviada, intento, pausada = tapada) { if (soloConResultados) 0 else (listState.firstVisibleItemIndex - 1).coerceAtLeast(0) }
     val terminadas by remember(fuentes) { derivedStateOf { resultados.values.count { it !is EstadoBusqueda.Cargando } } }
     val visibles by remember(fuentes) { derivedStateOf { conResultados(fuentes, resultados, soloConResultados) } }
 
@@ -113,7 +116,7 @@ fun BusquedaGlobalScreen(
                     contentPadding = PaddingValues(top = alto, bottom = abajo + 40.dp),
                 ) {
                     if (terminadas < fuentes.size) item(key = "progreso", contentType = "progreso") {
-                        ProgresoGlobal(terminadas, fuentes.size)
+                        ProgresoGlobal(terminadas, fuentes.size, quieto = tapada)
                     }
                     items(visibles, key = { it.id }, contentType = { "fuente" }) { f ->
                         val e = resultados[f.id] ?: EstadoBusqueda.Cargando
@@ -162,7 +165,7 @@ fun BusquedaGlobalScreen(
 
 /** Progreso de la búsqueda: los tres puntos , el recuento y una línea fina que avanza con muelle. */
 @Composable
-private fun ProgresoGlobal(terminadas: Int, total: Int) {
+private fun ProgresoGlobal(terminadas: Int, total: Int, quieto: Boolean = false) {
     val fr by androidx.compose.animation.core.animateFloatAsState(
         if (total == 0) 0f else terminadas.toFloat() / total,
         // Con muchas fuentes cada paso son un par de píxeles: animarlo tenía la pantalla redibujándose toda la búsqueda.
@@ -172,7 +175,7 @@ private fun ProgresoGlobal(terminadas: Int, total: Int) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Con cientos de fuentes esto dura minutos: los puntos avanzan con cada fuente que contesta, sin redibujar la pantalla
             // treinta veces por segundo solo para ellos.
-            PuntosCarga(paso = terminadas.takeIf { total > MUCHAS })
+            PuntosCarga(paso = terminadas.takeIf { total > MUCHAS || quieto })
             Spacer(Modifier.width(12.dp))
             Text(
                 "Buscando · $terminadas de $total fuentes",
@@ -242,12 +245,13 @@ private val ambitoBusqueda = kotlinx.coroutines.CoroutineScope(kotlinx.coroutine
  */
 @Composable
 internal fun rememberResultadosGlobales(
-    fuentes: List<FuenteUI>, consulta: String, intento: Int = 0, primera: () -> Int = { 0 },
+    fuentes: List<FuenteUI>, consulta: String, intento: Int = 0, pausada: Boolean = false, primera: () -> Int = { 0 },
 ): Map<Long, EstadoBusqueda> {
     val motor = Motor.actual
     val ctx = LocalContext.current
     @Suppress("DEPRECATION") val vida = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     val desde by rememberUpdatedState(primera)
+    val pausa by rememberUpdatedState(pausada)
     remember { FuentesOmitidas.iniciar(ctx.applicationContext) }
     val resultados = remember { mutableStateMapOf<Long, EstadoBusqueda>() }
     // Solo cuentan las fuentes que hay, no sus datos: que una corrija su dirección no vuelve a empezar la búsqueda.
@@ -286,6 +290,7 @@ internal fun rememberResultadosGlobales(
             launch {
                 while (!pendientes.isEmpty) {
                     vida.withStarted { }
+                    if (pausa) androidx.compose.runtime.snapshotFlow { pausa }.first { !it }
                     // Lo que queda es de extensiones que ya tienen dos en marcha: se espera a que acaben.
                     val f = siguiente() ?: run { kotlinx.coroutines.delay(200); null } ?: continue
                     porExtension[f.pkg] = (porExtension[f.pkg] ?: 0) + 1
@@ -302,6 +307,7 @@ internal fun rememberResultadosGlobales(
             launch {
                 for (f in porVerificar) {
                     vida.withStarted { }
+                    if (pausa) androidx.compose.runtime.snapshotFlow { pausa }.first { !it }
                     while ((porExtension[f.pkg] ?: 0) >= 2) kotlinx.coroutines.delay(200)
                     porExtension[f.pkg] = (porExtension[f.pkg] ?: 0) + 1
                     try {

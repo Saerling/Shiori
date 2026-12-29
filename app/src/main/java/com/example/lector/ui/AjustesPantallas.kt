@@ -382,7 +382,7 @@ fun AjDescargasScreen(almacen: Almacen, onBack: () -> Unit, onRuta: (Ruta) -> Un
         Divisor()
         TituloSeccion("Al leer")
         FilaSwitch("Borrar al terminar de leer", "Borra el capítulo descargado cuando lo terminas", almacen.borrarAlLeer) { almacen.borrarAlLeer = it }
-        FilaSwitch("Borrar al marcar como leído", "También cuando lo marcas a mano desde la ficha", almacen.borrarAlMarcar) { almacen.borrarAlMarcar = it }
+        FilaSwitch("Borrar al marcar como leído", "También cuando lo marcas a mano", almacen.borrarAlMarcar) { almacen.borrarAlMarcar = it }
         if (almacen.borrarAlLeer || almacen.borrarAlMarcar) FilaSwitch("Borrar también los capítulos con marcador", null, almacen.borrarMarcados) { almacen.borrarMarcados = it }
         LText("Descargar por adelantado (mangas de la biblioteca)", LectorType.Body.copy(fontSize = 15.sp), Modifier.padding(start = 24.dp, top = 10.dp))
         val opciones = listOf(0, 1, 2, 3, 5, 10)
@@ -400,11 +400,13 @@ fun AjDescargasScreen(almacen: Almacen, onBack: () -> Unit, onRuta: (Ruta) -> Un
             text = { Text("Se borran los capítulos descargados. Podrás seguir leyéndolos online.") },
             confirmButton = {
                 TextButton(onClick = {
-                    almacen.cargar().filter { it.enLinea }.forEach { almacen.borrarDescargasDe(it.fuenteId, it.urlManga.orEmpty()) }
-                    File(ctx.filesDir, "descargas").listFiles()?.forEach { it.delete() }
-                    com.example.lector.Descargas.version.value++
-                    version++
                     confirmar = false
+                    kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch { // aparte de la pantalla: salir de aquí no lo deja a medias
+                        withContext(Dispatchers.IO) { almacen.borrarTodasLasDescargas() }
+                        com.example.lector.Descargas.version.value++
+                        version++
+                        Avisos.mostrar("Descargas borradas")
+                    }
                 }) { Text("Borrar") }
             },
             dismissButton = { TextButton(onClick = { confirmar = false }) { Text("Cancelar") } },
@@ -544,17 +546,19 @@ private fun TarjetaEspacio(almacen: com.example.lector.Almacen) {
                 Triple("Descargas", almacen.bytesDescargas(), 1f),
                 Triple("Caché", tam(ctx.cacheDir), 0.7f),
                 Triple("Base de datos", tam(ctx.getDatabasePath("x").parentFile) + tam(java.io.File(ctx.filesDir.parentFile, "shared_prefs")), 0.45f),
-                Triple("Otros", tam(ctx.filesDir), 0.25f),
+                // Sin las descargas (si están en la carpeta de fábrica), que ya se cuentan arriba.
+                Triple("Otros", (tam(ctx.filesDir) - tam(java.io.File(ctx.filesDir, "descargas"))).coerceAtLeast(0L), 0.25f),
             )
         }
     }
-    val p = partes ?: return
+    // Mientras se cuenta, la misma tarjeta con todo a cero: al llegar los datos la página no salta.
+    val p = partes ?: listOf(Triple("Descargas", 0L, 1f), Triple("Caché", 0L, 0.7f), Triple("Base de datos", 0L, 0.45f), Triple("Otros", 0L, 0.25f))
     val total = p.sumOf { it.second }
     Column(Modifier.padding(horizontal = MargenLateral, vertical = 8.dp).fillMaxWidth().clip(SuaveShape(22.dp)).background(LectorColors.Card).padding(16.dp).entrada(0)) {
         val (num, uni) = Formatter.formatShortFileSize(ctx, total).split(' ', '\u00A0').let { it.first() to it.drop(1).joinToString(" ") }
         Row(verticalAlignment = Alignment.Bottom) {
             NumeroRodante(num, LectorType.Display.copy(fontSize = 32.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold))
-            LText(" $uni", LectorType.Body, color = LectorColors.Muted, maxLines = 1)
+            LText(if (partes == null) " Calculando…" else " $uni", LectorType.Body, color = LectorColors.Muted, maxLines = 1)
         }
         Spacer(Modifier.height(12.dp))
         BarraSegmentada(p.map { it.second.toFloat() to LectorColors.Text.copy(alpha = it.third) })
@@ -573,8 +577,15 @@ private fun TarjetaEspacio(almacen: com.example.lector.Almacen) {
     }
 }
 
+/** Una fila que lanza una [TareaCopia]: mientras corre la suya ([tarea] = su título), enseña el avance. Aparte, para no repintar la página. */
 @Composable
-fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onBack: () -> Unit) {
+private fun FilaTareaCopia(icono: androidx.compose.ui.graphics.vector.ImageVector, titulo: String, detalle: String, tarea: String, onClick: () -> Unit) {
+    val e = TareaCopia.estado?.takeIf { it.titulo == tarea }
+    FilaAjuste(icono, titulo, if (e == null) detalle else "${e.detalle} · ${(e.fraccion * 100).toInt()} %", onClick)
+}
+
+@Composable
+fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onWebdav: () -> Unit, onBack: () -> Unit) {
     val contexto = LocalContext.current
     val scope = rememberCoroutineScope()
     var resultado by remember { mutableStateOf<String?>(null) }
@@ -651,10 +662,6 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onBack: () -> Unit) {
         }
     }
 
-    // Copias en WebDAV: subpantalla propia, sin ruta nueva.
-    var verWebdav by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    if (verWebdav) { com.example.lector.ui.herramientas.WebdavScreen { verWebdav = false }; return }
-
     val tamImagenes = remember(version) { Formatter.formatShortFileSize(contexto, Imagenes.tamanoDisco()) }
     PaginaAjustes("Datos y almacenamiento", onBack) {
         TarjetaEspacio(almacen)
@@ -677,15 +684,16 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onBack: () -> Unit) {
         Divisor()
         TituloSeccion("Copia de seguridad")
         LText(
-            "Guarda tu biblioteca (también la de Explorar), categorías, progreso, historial, capítulos leídos y marcados, " +
-                "listados de extensiones, búsquedas guardadas y ajustes. No incluye los archivos de los cómics ni las descargas.",
+            "Guarda tu biblioteca (también la de Explorar), categorías, progreso, historial, capítulos leídos y marcados, notas, " +
+                "seguimientos, portadas elegidas, listados de extensiones, búsquedas guardadas y ajustes. No incluye los archivos " +
+                "de los cómics, las descargas ni tus contraseñas.",
             LectorType.Label.copy(fontSize = 13.sp), Modifier.padding(horizontal = 24.dp), color = LectorColors.Muted,
         )
         Spacer(Modifier.height(8.dp))
-        FilaAjuste(Icons.Rounded.Share, "Crear copia", "Guardar en un archivo .json") { crear.launch(CopiaSeguridad.nombreArchivo()) }
-        FilaAjuste(Icons.Rounded.Refresh, "Restaurar copia", "De Lector (.json) o de Mihon, Komikku, TachiyomiSY… (.tachibk)") { restaurar.launch(arrayOf("*/*")) }
+        FilaTareaCopia(Icons.Rounded.Share, "Crear copia", "Guardar en un archivo .json", "Creando copia") { crear.launch(CopiaSeguridad.nombreArchivo()) }
+        FilaTareaCopia(Icons.Rounded.Refresh, "Restaurar copia", "De Lector (.json) o de Mihon, Komikku, TachiyomiSY… (.tachibk)", "Restaurando copia") { restaurar.launch(arrayOf("*/*")) }
         FilaAjuste(Icons.Rounded.List, "Exportar la lista de la biblioteca", "Archivo .csv con título, autor, fuente y progreso") { crearCsv.launch("biblioteca-shiori.csv") }
-        FilaAjuste(Icons.Rounded.Share, "Exportar para Mihon / Komikku", "Archivo .tachibk con tus mangas de fuentes, capítulos leídos, categorías e historial") {
+        FilaTareaCopia(Icons.Rounded.Share, "Exportar para Mihon / Komikku", "Archivo .tachibk con tus mangas de fuentes, capítulos leídos, categorías e historial", "Creando copia .tachibk") {
             crearTachibk.launch(com.example.lector.Tachibk.nombreArchivo())
         }
         FilaAjuste(
@@ -694,7 +702,7 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onBack: () -> Unit) {
                 if (w.configurado) "${com.example.lector.herramientas.WebDavClient.hostOf(w.url)}${if (w.autoSubir) " · sube las automáticas" else ""}"
                 else "Nextcloud, ownCloud, NAS…: subir y restaurar copias"
             },
-        ) { verWebdav = true }
+        ) { onWebdav() }
 
         Divisor()
         TituloSeccion("Copias automáticas")
@@ -711,11 +719,12 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onBack: () -> Unit) {
             val maximos = listOf(2, 5, 10, 20)
             FilaChips(maximos.map { "$it" }, maximos.indexOf(almacen.copiasMax).let { if (it < 0) 1 else it }) { almacen.copiasMax = maximos[it] }
         }
-        FilaAjuste(
+        FilaTareaCopia(
             Icons.Rounded.Check, "Hacer una copia ahora",
             if (almacen.ultimaCopia > 0) "Última automática: ${hace(almacen.ultimaCopia)}" else "En la carpeta de las copias automáticas",
+            "Haciendo la copia",
         ) {
-            if (!TareaCopia.lanzar(contexto, "Creando copia") {
+            if (!TareaCopia.lanzar(contexto, "Haciendo la copia") {
                     paso(0.2f, "Reuniendo la biblioteca…")
                     val donde = CopiaSeguridad.guardarAutomatica(contexto)
                     TareaCopia.Informe("Copia de seguridad", listOf("Copia guardada en $donde"))

@@ -233,19 +233,21 @@ private class PanelAbierto(
 ) {
     var cerrar by mutableStateOf(cerrar)
     var contenido by mutableStateOf(contenido)
+    /** Quien lo abrió ya lo dio por cerrado: solo le queda encogerse. */
+    var saliendo by mutableStateOf(false)
 }
 
 private val paneles = androidx.compose.runtime.mutableStateListOf<PanelAbierto>()
 
 /** Hay un panel encima: lo de debajo no se lee con TalkBack ni recibe toques. */
-val hayPanel: Boolean get() = paneles.isNotEmpty()
+val hayPanel: Boolean get() = paneles.any { !it.saliendo }
 
 @Composable
 private fun PanelQueCrece(onCerrar: () -> Unit, centrado: Boolean, content: @Composable ColumnScope.() -> Unit) {
     // De dónde nace: el último toque en la app (o el centro, si salió solo).
     val panel = remember { PanelAbierto(if (centrado) androidx.compose.ui.geometry.Offset.Unspecified else OrigenToque.punto, onCerrar, content) }
     androidx.compose.runtime.SideEffect { panel.cerrar = onCerrar; panel.contenido = content }
-    DisposableEffect(panel) { paneles.add(panel); onDispose { paneles.remove(panel) } }
+    DisposableEffect(panel) { paneles.add(panel); onDispose { panel.saliendo = true } }
 }
 
 /** Donde viven los paneles. Va una vez, al final de la raíz de la app. */
@@ -266,11 +268,18 @@ private fun PanelFlotante(panel: PanelAbierto) {
             panel.cerrar()
             kotlinx.coroutines.delay(150)
             cerrando[0] = false // si quien lo abrió decide dejarlo, vuelve a estar a mano
-            abierto.snapTo(1f)
+            if (!panel.saliendo) abierto.snapTo(1f)
         }
     }
-    androidx.activity.compose.BackHandler { cerrar() }
-    LaunchedEffect(Unit) { abierto.animateTo(1f, spring(0.78f, 420f, 0.001f)) }
+    androidx.activity.compose.BackHandler(enabled = !panel.saliendo) { cerrar() }
+    LaunchedEffect(panel.saliendo) {
+        if (!panel.saliendo) abierto.animateTo(1f, spring(0.78f, 420f, 0.001f))
+        else {
+            // Al elegir una opción también se encoge hacia el dedo (antes solo al tocar fuera).
+            if (abierto.value > 0f) abierto.animateTo(0f, if (Mov.reducido) tween(80) else tween(150, easing = EnfasisEasing))
+            paneles.remove(panel)
+        }
+    }
     val pivote = remember { arrayOf(androidx.compose.ui.graphics.TransformOrigin.Center) }
     val densidad = androidx.compose.ui.platform.LocalDensity.current
     val arribaPx = WindowInsets.safeDrawing.getTop(densidad)
@@ -279,7 +288,12 @@ private fun PanelFlotante(panel: PanelAbierto) {
     androidx.compose.ui.layout.Layout(
         modifier = Modifier.fillMaxSize()
             .drawBehind { drawRect(Color.Black.copy(alpha = 0.5f * abierto.value.coerceIn(0f, 1f))) }
-            .pointerInput(Unit) { detectTapGestures { cerrar() } },
+            // Mientras se va, los toques no llegan a sus botones (repetirían la acción).
+            .then(
+                if (panel.saliendo) Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope { while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() } }
+                } else Modifier.pointerInput(Unit) { detectTapGestures { cerrar() } },
+            ),
         content = {
             Column(
                 Modifier
@@ -320,7 +334,7 @@ private fun PanelFlotante(panel: PanelAbierto) {
 /**
  * Barra de desplazamiento rápido para listas largas (se pone encima de la lista, ocupando lo mismo): aparece al
  * moverse, y su «pulgar» se puede arrastrar para saltar por la lista. Mientras se arrastra enseña una burbuja con la
- * sección: el `contentType` del primer elemento visible, si es un texto. Solo la franja de la derecha recibe toques.
+ * sección: el `contentType` del primer elemento visible, si es un texto. Solo el pulgar recibe toques, y solo cuando se ve.
  */
 @Composable
 private fun BarraBase(
@@ -353,28 +367,30 @@ private fun BarraBase(
     val altoPulgar = 56.dp
     val y = with(densidad) { ((alto - altoPulgar.toPx()).coerceAtLeast(0f) * fraccion).toDp() }
 
-    Box(modifier.fillMaxSize().graphicsLayer { alpha = opacidad }) {
-        // Franja que recibe el arrastre (solo esto tapa la lista).
+    Box(modifier.fillMaxSize().onSizeChanged { alto = it.height }.graphicsLayer { alpha = opacidad }) {
+        // Solo el pulgar tapa la lista, y solo mientras se ve.
         Box(
-            Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(36.dp)
-                .onSizeChanged { alto = it.height }
-                .pointerInput(total, visible) {
-                    if (!visible) return@pointerInput
-                    fun ir(py: Float) {
-                        val h = altoPulgar.toPx()
-                        val f = ((py - h / 2) / (alto - h).coerceAtLeast(1f)).coerceIn(0f, 1f)
-                        val destino = (f * (total - visibles)).toInt().coerceIn(0, (total - 1).coerceAtLeast(0))
-                        scope.launch { ir0(destino) }
-                    }
-                    detectVerticalDragGestures(
-                        onDragStart = { o -> arrastrando = true; ir(o.y) },
-                        onDragEnd = { arrastrando = false },
-                        onDragCancel = { arrastrando = false },
-                    ) { cambio, _ -> cambio.consume(); ir(cambio.position.y) }
-                },
+            Modifier.align(Alignment.TopEnd).offset(y = y).width(36.dp).height(altoPulgar)
+                .then(
+                    if (!visible) Modifier else Modifier.pointerInput(total) {
+                        val libre = { (alto - altoPulgar.toPx()).coerceAtLeast(1f) }
+                        // Se arrastra desde donde está: agarrarlo por un lado no hace saltar la lista.
+                        var arriba = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { arrastrando = true; arriba = fraccion * libre() },
+                            onDragEnd = { arrastrando = false },
+                            onDragCancel = { arrastrando = false },
+                        ) { cambio, dy ->
+                            cambio.consume()
+                            arriba = (arriba + dy).coerceIn(0f, libre())
+                            val destino = (arriba / libre() * (total - visibles)).roundToInt().coerceIn(0, (total - 1).coerceAtLeast(0))
+                            scope.launch { ir0(destino) }
+                        }
+                    },
+                ),
         ) {
             Box(
-                Modifier.align(Alignment.TopEnd).padding(end = 6.dp).offset(y = y).width(ancho).height(altoPulgar)
+                Modifier.align(Alignment.TopEnd).padding(end = 6.dp).width(ancho).fillMaxHeight()
                     .clip(CircleShape).background(if (arrastrando) LectorColors.Text else LectorColors.Muted.copy(alpha = 0.8f)),
             )
         }

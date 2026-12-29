@@ -1,5 +1,9 @@
 package com.example.lector.ui
 
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -57,7 +61,8 @@ private fun LazyListScope.homeItem(
     content: @Composable () -> Unit,
 ) {
     item(key = key, contentType = contentType) {
-        Box(modifier = Modifier.aparecer(key, revealSeen, cascade = true)) {
+        val ambito = this
+        Box(modifier = Modifier.animarItem(ambito).aparecer(key, revealSeen, cascade = true)) {
             content()
         }
     }
@@ -141,7 +146,7 @@ fun HomeScreen(
     val enSeleccion = seleccion.isNotEmpty()
     LaunchedEffect(comics) { seleccion = seleccion.filterTo(HashSet()) { id -> comics.any { it.id == id } } }
     LaunchedEffect(enSeleccion) { if (!enSeleccion) hojaMas = false }
-    BackHandler(enabled = enSeleccion) { seleccion = emptySet() }
+    BackHandler(enabled = enSeleccion && !GestoAtras.hayEncima) { seleccion = emptySet() }
     // Tocar «Inicio» estando aquí: va de la portada al contenido y vuelve.
     val alternarAntes = remember { intArrayOf(SobreLuz.alternar) }
     LaunchedEffect(SobreLuz.alternar) {
@@ -172,7 +177,9 @@ fun HomeScreen(
                 if (!moviendo && lazylistState.firstVisibleItemIndex == 0) {
                     val y = lazylistState.firstVisibleItemScrollOffset
                     // Cada sentido con su umbral: con un gesto corto hacia arriba o hacia abajo basta.
-                    if (y > 0) irA(if (lazylistState.lastScrolledBackward) y > altoPx * 0.85f else y > altoPx * 0.2f)
+                    val contenido = if (lazylistState.lastScrolledBackward) y > altoPx * 0.85f else y > altoPx * 0.2f
+                    // Con pocos títulos no hay más que bajar: se queda donde está (pedirlo otra vez no acababa nunca).
+                    if (y > 0 && (!contenido || lazylistState.canScrollForward)) irA(contenido)
                 }
             }
         }
@@ -271,10 +278,17 @@ fun HomeScreen(
             item(key = "bottom_spacer", contentType = "spacer") { Spacer(Modifier.height(30.dp)) }
         }
 
-        if (enSeleccion) {
-            Box(Modifier.fillMaxWidth().align(Alignment.TopCenter).fondoCabecera().statusBarsPadding()) {
+        // Al irse sigue diciendo cuántos había.
+        val cuantos = remember { intArrayOf(1) }
+        if (enSeleccion) cuantos[0] = seleccion.size
+        androidx.compose.animation.AnimatedVisibility(
+            enSeleccion, Modifier.align(Alignment.TopCenter),
+            enter = if (Mov.reducido) fadeIn(Mov.entrada()) else fadeIn(Mov.entrada(220)) + slideInVertically(Mov.entrada()) { -it },
+            exit = if (Mov.reducido) fadeOut(Mov.salida()) else fadeOut(Mov.salida(180)) + slideOutVertically(Mov.salida()) { -it },
+        ) {
+            Box(Modifier.fillMaxWidth().fondoCabecera().statusBarsPadding()) {
                 CabeceraSeleccion(
-                    cantidad = seleccion.size,
+                    cantidad = cuantos[0],
                     onCerrar = { seleccion = emptySet() },
                     onTodo = { seleccion = comics.mapTo(HashSet()) { it.id } },
                     onInvertir = { seleccion = comics.mapTo(HashSet()) { it.id } - seleccion },
@@ -330,12 +344,12 @@ fun HomeScreen(
     categoriasDe?.let { ids -> DialogoCategoriasInicio(ids, almacen) { categoriasDe = null; seleccion = emptySet() } }
     editar?.let { c -> DialogoEditarInicio(c, almacen) { editar = null } }
     eliminar?.let { l ->
-        DialogoEliminarInicio(l, onConfirmar = { seleccion = emptySet(); l.forEach { onEliminar?.invoke(it) } }, onCerrar = { eliminar = null })
+        DialogoEliminarInicio(l, onConfirmar = { seleccion = emptySet(); acciones.eliminar(l) }, onCerrar = { eliminar = null })
     }
 }
 
 private fun LazyListScope.espacioSeccion(id: String) {
-    item(key = "section_spacer_$id", contentType = "spacer") { Spacer(Modifier.height(34.dp)) }
+    item(key = "section_spacer_$id", contentType = "spacer") { Spacer(Modifier.animarItem(this).height(34.dp)) }
 }
 
 /** Una sección desplegada (o «En curso»): filas , una por cómic, como items de la lista (6000+ sin problema). */
@@ -344,7 +358,7 @@ private fun LazyListScope.seccionEnFilas(
     onOpen: (Comic) -> Unit, onRead: (Comic) -> Unit,
     seleccion: Set<String>, onLong: (Comic) -> Unit, progreso: Boolean = false,
 ) {
-    items(lista, key = { prefijo + it.id }, contentType = { "row" }) { c ->
+    itemsAnimados(lista, key = { prefijo + it.id }, contentType = { "row" }) { c ->
         val enSel = seleccion.isNotEmpty()
         val sel = c.id in seleccion
         Box(

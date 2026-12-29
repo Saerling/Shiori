@@ -3,7 +3,13 @@ package com.example.lector.ui
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.launch
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
@@ -18,6 +24,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -38,12 +45,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.lector.AccionesCapitulos
 import com.example.lector.ActualizacionCap
 import com.example.lector.Actualizador
 import com.example.lector.Almacen
+import com.example.lector.CapitulosDe
 import com.example.lector.Comic
 import com.example.lector.Descargas
-import com.example.lector.ext.CapituloFuente
 import com.example.lector.ext.ExtManager
 import java.text.DateFormat
 import java.util.Calendar
@@ -115,7 +123,9 @@ fun ActualizacionesScreen(
     }
     abrirMangaAct = alAbrirManga
     var seleccion by remember { mutableStateOf(emptySet<String>()) }
-    var abiertos by remember { mutableStateOf(emptySet<String>()) }
+    var abiertos by androidx.compose.runtime.saveable.rememberSaveable(
+        stateSaver = androidx.compose.runtime.saveable.listSaver<Set<String>, String>({ it.toList() }, { it.toSet() }),
+    ) { mutableStateOf(emptySet<String>()) }
     var menu by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var confirmarLimpiar by remember { mutableStateOf(false) }
@@ -126,7 +136,7 @@ fun ActualizacionesScreen(
     remember { filtros.iniciar(ctx) }
 
     // Entrar a Novedades NO revisa la biblioteca: solo el botón, deslizar hacia abajo o la revisión programada.
-    BackHandler(enabled = seleccion.isNotEmpty()) { seleccion = emptySet() }
+    BackHandler(enabled = seleccion.isNotEmpty() && !GestoAtras.hayEncima) { seleccion = emptySet() }
 
     val leidosV = ext.leidos
     val visibles = remember(lista, leidosV, Descargas.version.value, filtros.descargados, filtros.noLeidos, filtros.empezados, filtros.marcados, filtros.fuentesOcultas) {
@@ -147,41 +157,42 @@ fun ActualizacionesScreen(
 
     fun seleccionadas() = lista.filter { clave(it) in seleccion }
 
-    fun recalcularProgreso(filas: List<ActualizacionCap>) {
-        filas.map { it.fuenteId to it.urlManga }.distinct().forEach { (f, url) ->
-            val conocidos = almacen.capitulosConocidos(f, url)
-            if (conocidos.isNotEmpty()) almacen.actualizarProgresoEnLinea(f, url, conocidos.count { ext.esLeido(f, url, it) }, conocidos.size)
-        }
-    }
+    fun marcar(filas: List<ActualizacionCap>, leido: Boolean) = AccionesCapitulos.marcar(
+        ctx, filas.groupBy { it.fuenteId to it.urlManga }.map { (k, l) -> CapitulosDe(k.first, k.second, l.map { it.capUrl }) }, leido,
+        plural(filas.size, "marcado", "marcados") + if (leido) " como " + (if (filas.size == 1) "leído" else "leídos") else " como no " + (if (filas.size == 1) "leído" else "leídos"),
+    )
 
-    Box(modifier.fillMaxSize()) {
+    // Fuera de la transición: al volver de «Próximos» la lista sigue donde estaba.
+    val estadoLista = rememberLazyListState()
+    AnimatedContent(
+        estadoAct.verProximos, modifier.fillMaxSize(),
+        transitionSpec = {
+            if (Mov.reducido) fadeIn(snap()) togetherWith fadeOut(snap())
+            else (fadeIn(tween(200)) + slideInHorizontally(tween(200, easing = EnfasisEasing)) { if (targetState) it / 12 else -it / 12 }) togetherWith fadeOut(tween(120))
+        },
+        label = "proximos",
+    ) { proximos ->
+    if (proximos) com.example.lector.ui.actualizaciones.ProximosScreen(
+        almacen, onVolver = { estadoAct.cerrarProximos() },
+        onAbrir = { c -> alAbrirManga(ActualizacionCap(c.fuenteId, c.urlManga.orEmpty(), c.titulo, c.portadaUrl, "", "", -1f, 0L, null, 0L)) },
+    )
+    else Box(Modifier.fillMaxSize()) {
         val acento = MaterialTheme.colorScheme.primary
         Column(Modifier.fillMaxSize()) {
-            if (seleccion.isNotEmpty()) {
+            CabeceraCambiante(seleccion.size, seleccion = { n ->
                 CabeceraSeleccion(
-                    seleccion.size, onCerrar = { seleccion = emptySet() },
+                    n, onCerrar = { seleccion = emptySet() },
                     onTodo = { seleccion = visibles.map { clave(it) }.toSet() },
                     onInvertir = { seleccion = visibles.map { clave(it) }.toSet() - seleccion },
                 )
-            } else {
+            }) {
                 Row(
                     Modifier.fillMaxWidth().padding(start = MargenLateral, end = 16.dp, top = 14.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     BloqueTitulo(
-                        "Novedades",
-                        if (Actualizador.corriendo) {
-                            if (Actualizador.total > 0) "Revisando ${Actualizador.hechas} de ${Actualizador.total}…" else "Preparando la revisión…"
-                        } else "Última revisión: ${hace(almacen.ultimaActualizacion)}",
-                        Modifier.weight(1f),
-                        subtitleContent = if (!Actualizador.corriendo) null else ({
-                            Column {
-                                LText(if (Actualizador.total > 0) "Revisando ${Actualizador.hechas} de ${Actualizador.total}…" else "Preparando la revisión…", EstiloDatos, color = LectorColors.Muted, maxLines = 1)
-                                Spacer(Modifier.height(6.dp))
-                                val p by androidx.compose.animation.core.animateFloatAsState(if (Actualizador.total > 0) Actualizador.hechas / Actualizador.total.toFloat() else 0.02f, androidx.compose.animation.core.spring(stiffness = 120f), label = "rev")
-                                BarraLuminosa(p, Modifier.fillMaxWidth(0.9f), LectorColors.Text, 3.dp)
-                            }
-                        }),
+                        "Novedades", "Última revisión: ${hace(almacen.ultimaActualizacion)}", Modifier.weight(1f),
+                        subtitleContent = if (!Actualizador.corriendo) null else ({ AvanceRevision() }),
                     )
                     Box(
                         Modifier.size(42.dp).clip(CircleShape).background(acento.copy(alpha = 0.22f))
@@ -219,26 +230,27 @@ fun ActualizacionesScreen(
                         }
                     }
                 }
-                if (almacen.erroresActualizacion.isNotEmpty() && !Actualizador.corriendo) {
-                    Row(
-                        Modifier.padding(horizontal = MargenLateral, vertical = 6.dp).clip(CircleShape)
-                            .background(LectorColors.Error.copy(alpha = 0.16f)).pressable { verErrores = true }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Rounded.Warning, null, tint = LectorColors.Error, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(8.dp))
-                        LText("${almacen.erroresActualizacion.size} no se pudieron revisar · ver", LectorType.Label, color = LectorColors.Error)
-                    }
+            }
+            if (almacen.erroresActualizacion.isNotEmpty() && !Actualizador.corriendo) {
+                Row(
+                    Modifier.padding(horizontal = MargenLateral, vertical = 6.dp).clip(CircleShape)
+                        .background(LectorColors.Error.copy(alpha = 0.16f)).pressable { verErrores = true }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Warning, null, tint = LectorColors.Error, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    LText(plural(almacen.erroresActualizacion.size, "no se pudo revisar", "no se pudieron revisar") + " · ver", LectorType.Label, color = LectorColors.Error)
                 }
             }
 
             val estadoTirar = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+            val tirado = rememberTirado()
             PullToRefreshBox(
                 state = estadoTirar,
-                indicator = { IndicadorTirar(estadoTirar, Actualizador.corriendo, Modifier.align(Alignment.TopCenter), null) },
-                isRefreshing = Actualizador.corriendo,
-                onRefresh = { if (!Actualizador.corriendo) Actualizador.iniciar(ctx) },
+                indicator = { IndicadorTirar(estadoTirar, tirado.value, Modifier.align(Alignment.TopCenter), null) },
+                isRefreshing = tirado.value,
+                onRefresh = { tirado.value = true; if (!Actualizador.corriendo) Actualizador.iniciar(ctx) },
                 modifier = Modifier.weight(1f),
             ) {
                 if (lista.isEmpty()) {
@@ -252,18 +264,18 @@ fun ActualizacionesScreen(
                 } else if (visibles.isEmpty()) {
                     VacioActualizaciones(
                         "Nada con estos filtros",
-                        "Hay ${lista.size} capítulos nuevos, pero ninguno cumple los filtros elegidos.",
+                        "Hay ${plural(lista.size, "capítulo nuevo", "capítulos nuevos")}, pero ${if (lista.size == 1) "no cumple" else "ninguno cumple"} los filtros elegidos.",
                         enMarcha = false, accion = "Quitar los filtros",
                     ) { filtros.limpiar() }
                 } else {
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
+                    LazyColumn(Modifier.fillMaxSize(), state = estadoLista, contentPadding = PaddingValues(bottom = 190.dp)) {
                         var base = 0
                         grupos.forEach { (dia, mangas) ->
                             val inicioDia = base
                             base += 1
                             stickyHeader(key = "d_$dia", contentType = 0) {
                                 mangas.sumOf { it.size }.let { n ->
-                                    CabeceraGrupo(etiquetaDia(dia), Modifier.entrada(escalonAct(inicioDia)), count = if (n == 1) "1 nuevo" else "$n nuevos")
+                                    CabeceraGrupo(etiquetaDia(dia), Modifier.entrada(inicioDia, enLista = true), count = if (n == 1) "1 nuevo" else "$n nuevos")
                                 }
                             }
                             mangas.forEach { filas ->
@@ -274,18 +286,17 @@ fun ActualizacionesScreen(
                                 base += 1
                                 if (filas.size == 1) {
                                     item(key = "c_${clave(primera)}", contentType = 1) {
-                                        FilaActualizacion(
+                                        Box(Modifier.animarItem(this)) { FilaActualizacion(
                                             primera, comic, almacen, ext, leidos, clave(primera) in seleccion, seleccion.isNotEmpty(),
                                             onClick = { if (seleccion.isNotEmpty()) alternar(primera) else alAbrir(primera) },
                                             onLargo = { alternar(primera) },
-                                            modifier = Modifier.entrada(escalonAct(pos)),
-                                            alCambiarLeido = { recalcularProgreso(listOf(primera)) },
-                                        )
+                                            modifier = Modifier.entrada(pos, enLista = true),
+                                        ) }
                                     }
                                 } else {
                                     val abierto = kGrupo in abiertos
                                     item(key = "g_$kGrupo", contentType = 2) {
-                                        CabeceraGrupo(
+                                        Box(Modifier.animarItem(this)) { CabeceraGrupo(
                                             primera, comic, almacen, filas.size, filas.count { ext.esLeido(it.fuenteId, it.urlManga, it.capUrl) }, abierto,
                                             seleccionado = filas.all { clave(it) in seleccion },
                                             onClick = {
@@ -295,15 +306,14 @@ fun ActualizacionesScreen(
                                                 } else abiertos = if (abierto) abiertos - kGrupo else abiertos + kGrupo
                                             },
                                             onLargo = { seleccion = seleccion + filas.map { clave(it) } },
-                                            modifier = Modifier.entrada(escalonAct(pos)),
-                                        )
+                                            modifier = Modifier.entrada(pos, enLista = true),
+                                        ) }
                                     }
                                     if (abierto) itemsAnimados(filas, key = { "c_${clave(it)}" }, contentType = { 1 }) { a ->
                                         FilaActualizacion(
                                             a, comic, almacen, ext, leidos, clave(a) in seleccion, seleccion.isNotEmpty(),
                                             onClick = { if (seleccion.isNotEmpty()) alternar(a) else alAbrir(a) },
                                             onLargo = { alternar(a) }, sangria = true,
-                                            alCambiarLeido = { recalcularProgreso(listOf(a)) },
                                         )
                                     }
                                 }
@@ -316,48 +326,18 @@ fun ActualizacionesScreen(
 
         BarraAcciones(
             visible = seleccion.isNotEmpty(),
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp),
             acciones = listOf(
-                AccionBarra(Icons.Rounded.Check, "Leído") {
-                    val sel = seleccionadas()
-                    sel.groupBy { it.fuenteId to it.urlManga }.forEach { (k, filas) -> ext.marcarLeidos(k.first, k.second, filas.map { it.capUrl }) }
-                    recalcularProgreso(sel)
-                    seleccion = emptySet()
-                },
-                AccionBarra(Iconos.OjoTachado, "No leído") {
-                    val sel = seleccionadas()
-                    sel.groupBy { it.fuenteId to it.urlManga }.forEach { (k, filas) -> ext.desmarcarLeidos(k.first, k.second, filas.map { it.capUrl }) }
-                    recalcularProgreso(sel)
-                    seleccion = emptySet()
-                },
-                AccionBarra(Iconos.Descargar, "Descargar") {
-                    var n = 0
-                    seleccionadas().groupBy { it.fuenteId to it.urlManga }.forEach { (k, filas) ->
-                        val f = ext.fuente(k.first) ?: return@forEach
-                        n += Descargas.encolar(
-                            ctx, f, k.second, filas.first().titulo,
-                            filas.map { com.example.lector.CacheFichas.conMemo(it.fuenteId, it.urlManga, CapituloFuente(it.capUrl, it.capNombre, it.capFecha, it.scanlator, it.capNumero)) }.asReversed(),
-                            avisar = false,
-                        )
-                    }
-                    Avisos.mostrar(if (n == 0) "Ya estaban descargados" else "$n capítulo(s) en la cola de descargas")
-                    seleccion = emptySet()
-                },
+                AccionBarra(Icons.Rounded.Check, "Leído") { marcar(seleccionadas(), true); seleccion = emptySet() },
+                AccionBarra(Iconos.OjoTachado, "No leído") { marcar(seleccionadas(), false); seleccion = emptySet() },
+                AccionBarra(Iconos.Descargar, "Descargar") { AccionesCapitulos.descargarNovedades(ctx, seleccionadas()); seleccion = emptySet() },
                 AccionBarra(Icons.Rounded.Delete, "Quitar") {
                     almacen.quitarActualizaciones(seleccion)
                     seleccion = emptySet()
                 },
             ),
         )
-
-        if (estadoAct.verProximos) {
-            com.example.lector.ui.actualizaciones.ProximosScreen(
-                almacen, onVolver = { estadoAct.cerrarProximos() },
-                onAbrir = { c ->
-                    alAbrirManga(ActualizacionCap(c.fuenteId, c.urlManga.orEmpty(), c.titulo, c.portadaUrl, "", "", -1f, 0L, null, 0L))
-                },
-            )
-        }
+    }
     }
 
     if (verFiltros) {
@@ -416,9 +396,18 @@ fun ActualizacionesScreen(
 
 private var abrirMangaAct: (ActualizacionCap) -> Unit = {}
 
-/** Solo la primera pantalla aparece escalonada; lo que llega luego al hacer scroll aparece sin retraso. */
-private fun escalonAct(i: Int): Int = if (i < 10) i else 0
+/** Cuánto va de la revisión. Aparte: cambia con cada manga revisado y no debe rehacer la pantalla entera. */
+@Composable
+private fun AvanceRevision() {
+    Column {
+        TextoRevision(EstiloDatos, LectorColors.Muted)
+        Spacer(Modifier.height(6.dp))
+        val p by animateFloatAsState(if (Actualizador.total > 0) Actualizador.hechas / Actualizador.total.toFloat() else 0.02f, androidx.compose.animation.core.spring(stiffness = 120f), label = "rev")
+        BarraLuminosa(p, Modifier.fillMaxWidth(0.9f), LectorColors.Text, 3.dp)
+    }
+}
 
+/** Solo la primera pantalla aparece escalonada; lo que llega luego al hacer scroll aparece sin retraso. */
 @Composable
 private fun VacioActualizaciones(titulo: String, texto: String, enMarcha: Boolean, accion: String = "Buscar ahora", onRevisar: () -> Unit) {
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -459,7 +448,7 @@ private fun CabeceraGrupo(
     val todoLeido = leidos == cuantos
     FilaPortada(
         title = comic?.titulo ?: a.titulo,
-        subtitle = "$cuantos capítulos" + if (leidos > 0) " • $leidos leídos" else "",
+        subtitle = "$cuantos capítulos" + if (leidos > 0) " • " + plural(leidos, "leído", "leídos") else "",
         subtitleColor = if (todoLeido) null else acento,
         dimmed = todoLeido,
         onClick = onClick,
@@ -489,7 +478,6 @@ private fun FilaActualizacion(
     a: ActualizacionCap, comic: Comic?, almacen: Almacen, ext: ExtManager, leidos: Int,
     seleccionado: Boolean, enSeleccion: Boolean,
     onClick: () -> Unit, onLargo: () -> Unit, sangria: Boolean = false, modifier: Modifier = Modifier,
-    alCambiarLeido: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val acento = MaterialTheme.colorScheme.primary
@@ -513,7 +501,7 @@ private fun FilaActualizacion(
             estado is EstadoDescarga.Descargando -> Descargas.cancelar(ctx, k)
             estado is EstadoDescarga.Listo -> { almacen.borrarDescarga(a.fuenteId, a.urlManga, a.capUrl); Descargas.version.value++ }
             f == null -> Avisos.mostrar("Esa fuente no está disponible ahora")
-            else -> Descargas.encolar(ctx, f, a.urlManga, a.titulo, listOf(com.example.lector.CacheFichas.conMemo(a.fuenteId, a.urlManga, CapituloFuente(a.capUrl, a.capNombre, a.capFecha, a.scanlator, a.capNumero))))
+            else -> AccionesCapitulos.descargarNovedades(ctx, listOf(a))
         }
     }
     DeslizarCapitulo(
@@ -524,10 +512,8 @@ private fun FilaActualizacion(
         enabled = !enSeleccion,
         onAction = { acc ->
             when (acc) {
-                AccionGesto.LEIDO -> {
-                    if (leido) ext.desmarcarLeido(a.fuenteId, a.urlManga, a.capUrl) else ext.marcarLeido(a.fuenteId, a.urlManga, a.capUrl); alCambiarLeido()
-                }
-                AccionGesto.ANTERIORES -> { ext.marcarLeido(a.fuenteId, a.urlManga, a.capUrl); alCambiarLeido() }
+                AccionGesto.LEIDO -> AccionesCapitulos.marcar(ctx, listOf(CapitulosDe(a.fuenteId, a.urlManga, listOf(a.capUrl))), !leido)
+                AccionGesto.ANTERIORES -> AccionesCapitulos.marcarAnteriores(ctx, a.fuenteId, a.urlManga, a.capUrl)
                 AccionGesto.MARCA -> ext.alternarMarcado(a.fuenteId, a.urlManga, a.capUrl)
                 AccionGesto.DESCARGA -> descargar()
                 else -> Unit

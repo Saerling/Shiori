@@ -80,6 +80,9 @@ object Aspecto {
         ladoDescargas = runCatching { LadoDescargas.valueOf(p.getString("estilo_descargas_lado", null)!!) }.getOrDefault(LadoDescargas.IZQUIERDA)
     }
 
+    /** Vuelve a leer lo guardado (tras restaurar una copia). */
+    fun recargar(ctx: Context) { prefs = null; iniciar(ctx) }
+
     private fun b(k: String, v: Boolean) { prefs?.edit()?.putBoolean(k, v)?.apply() }
     fun elegir(a: AnimArranque) { arranque = a; prefs?.edit()?.putString("arranque", a.name)?.apply() }
     fun elegirRadioPortada(v: Float) { radioPortada = v; prefs?.edit()?.putFloat("radio_portada3", v)?.apply() }
@@ -122,8 +125,7 @@ object MovimientoApp {
 
     fun iniciar(ctx: Context) {
         val p = ctx.getSharedPreferences("aspecto", Context.MODE_PRIVATE).also { prefs = it }
-        activado = p.getBoolean("animaciones", true)
-        velocidad = p.getFloat("velocidad_anim", 1f)
+        leerGuardado(p)
         Aspecto.iniciar(ctx)
         val res = ctx.contentResolver
         fun leer() = android.provider.Settings.Global.getFloat(res, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
@@ -134,6 +136,17 @@ object MovimientoApp {
                 override fun onChange(selfChange: Boolean) { escalaSistema = leer(); MovimientoReducido.actualizar() }
             },
         )
+    }
+
+    private fun leerGuardado(p: SharedPreferences) {
+        activado = p.getBoolean("animaciones", true)
+        velocidad = p.getFloat("velocidad_anim", 1f)
+    }
+    /** Vuelve a leer lo guardado (tras restaurar una copia). */
+    fun recargar(ctx: Context) {
+        leerGuardado(ctx.applicationContext.getSharedPreferences("aspecto", Context.MODE_PRIVATE))
+        Aspecto.recargar(ctx)
+        MovimientoReducido.actualizar()
     }
 
     fun elegirActivado(v: Boolean) { activado = v; prefs?.edit()?.putBoolean("animaciones", v)?.apply(); MovimientoReducido.actualizar() }
@@ -172,6 +185,8 @@ object GestosCapitulos {
         derecha = leer("derecha", AccionGesto.LEIDO)
         izquierda = leer("izquierda", AccionGesto.MARCA)
     }
+    /** Vuelve a leer lo guardado (tras restaurar una copia). */
+    fun recargar(ctx: Context) { prefs = null; iniciar(ctx) }
     fun elegirDerecha(a: AccionGesto) { derecha = a; prefs?.edit()?.putString("derecha", a.name)?.apply() }
     fun elegirIzquierda(a: AccionGesto) { izquierda = a; prefs?.edit()?.putString("izquierda", a.name)?.apply() }
 }

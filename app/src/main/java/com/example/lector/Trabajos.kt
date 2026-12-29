@@ -49,7 +49,12 @@ object Actualizador {
 
     private const val AHORA = "actualizar_ahora"
 
-    /** Busca capítulos nuevos ya (en un trabajo de fondo: sigue aunque salgas de la app). [categoria] = solo esa. */
+    /** Para [iniciar]: solo los mangas sin categoría, los de una fuente o los de un estado (como agrupa las pestañas la Biblioteca). */
+    const val SIN_CATEGORIA = "sin_categoria"
+    const val DE_FUENTE = "fuente:"
+    const val DE_ESTADO = "estado:"
+
+    /** Busca capítulos nuevos ya (en un trabajo de fondo: sigue aunque salgas de la app). [categoria] = solo esa (o uno de los grupos de arriba). */
     fun iniciar(ctx: Context, categoria: String? = null, avisar: Boolean = true) {
         if (corriendo) return
         corriendo = true
@@ -106,12 +111,24 @@ object RevisorBiblioteca {
         val zona = java.time.ZoneId.systemDefault()
         val actExcl = alm.idsDe(alm.actCatExcluidas)
         val descExcl = alm.idsDe(alm.descCatExcluidas)
+        val cats = alm.categorias().mapTo(HashSet()) { it.id }
+        fun entra(c: Comic): Boolean {
+            val suyas = asign[c.id].orEmpty()
+            return when {
+                categoria == null -> true
+                categoria == Actualizador.SIN_CATEGORIA -> suyas.none { it in cats }
+                categoria.startsWith(Actualizador.DE_FUENTE) -> "${c.fuenteId}" == categoria.removePrefix(Actualizador.DE_FUENTE)
+                categoria.startsWith(Actualizador.DE_ESTADO) -> estadoPublicacion(c.estado) == categoria.removePrefix(Actualizador.DE_ESTADO)
+                else -> categoria in suyas
+            }
+        }
+        val unaCategoria = categoria != null && !categoria.startsWith(Actualizador.DE_FUENTE) && !categoria.startsWith(Actualizador.DE_ESTADO)
         val finDeHoy = java.time.LocalDate.now(zona).plusDays(1).atStartOfDay(zona).toInstant().toEpochMilli()
         val lista = alm.cargar().filter { c ->
             c.enLinea &&
-                (categoria == null || categoria in asign[c.id].orEmpty()) &&
+                entra(c) &&
                 // Categorías excluidas de la revisión global (al revisar una categoría a mano no se aplica).
-                (categoria != null || actExcl.isEmpty() || asign[c.id].orEmpty().none { it in actExcl }) &&
+                (unaCategoria || actExcl.isEmpty() || asign[c.id].orEmpty().none { it in actExcl }) &&
                 // Saltar los terminados (estado «Completado» y nada por leer), como la opción de Komikku.
                 !(alm.actSaltarTerminados && c.estado == 2 && c.sinLeer == 0 && c.paginas > 0) &&
                 !(alm.actSaltarSinLeer && c.sinLeer > 0) &&
@@ -241,12 +258,12 @@ class TrabajoActualizar(ctx: Context, params: WorkerParameters) : CoroutineWorke
                     buildString {
                         append(
                             when {
-                                r.revisados == 0 -> "Tu biblioteca no tiene mangas de fuentes en línea"
+                                r.revisados == 0 -> if (categoria == null) "Tu biblioteca no tiene mangas de fuentes en línea" else "Aquí no hay mangas que revisar"
                                 total == 0 -> "Sin capítulos nuevos"
-                                else -> "$total capítulo(s) nuevo(s)"
+                                else -> com.example.lector.ui.plural(total, "capítulo nuevo", "capítulos nuevos")
                             },
                         )
-                        if (r.fallos > 0) append(" · ${r.fallos} no se pudieron revisar")
+                        if (r.fallos > 0) append(" · " + com.example.lector.ui.plural(r.fallos, "no se pudo revisar", "no se pudieron revisar"))
                     },
                 )
             }

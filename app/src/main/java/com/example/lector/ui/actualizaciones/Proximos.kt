@@ -57,6 +57,7 @@ import com.example.lector.ui.SuaveShape
 import com.example.lector.ui.Tacto
 import com.example.lector.ui.BotonCabecera
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
@@ -117,13 +118,15 @@ fun proximaRevision(fechasSubida: List<Long>, fechasDeteccion: List<Long>, zona:
  * esperada = última novedad + intervalo. Si esa fecha ya pasó, se avanza de intervalo en intervalo hasta hoy; los que
  * llevan mucho sin novedades (más de 4 intervalos y 2 meses) se dejan fuera.
  */
-fun calcularProximos(almacen: Almacen): List<MangaProximo> {
+suspend fun calcularProximos(almacen: Almacen): List<MangaProximo> {
+    val tarea = kotlinx.coroutines.currentCoroutineContext()
     val zona = ZoneId.systemDefault()
     val hoy = LocalDate.now(zona)
     val detectados = almacen.actualizaciones.groupBy { "${it.fuenteId}|${it.urlManga}" }
     return almacen.cargar().asSequence()
         .filter { it.enLinea && it.estado in setOf(0, 1, 4) }
         .mapNotNull { c ->
+            tarea.ensureActive() // si llega otra versión de la biblioteca, este cálculo ya no sirve
             val url = c.urlManga ?: return@mapNotNull null
             val caps = runCatching { CacheFichas.leer(c.fuenteId, url)?.capitulos }.getOrNull().orEmpty()
             val subidas = caps.map { it.fecha }
@@ -155,10 +158,16 @@ private const val FILAS_MES = 6
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ProximosScreen(almacen: Almacen, onVolver: () -> Unit, onAbrir: (Comic) -> Unit, modifier: Modifier = Modifier) {
-    BackHandler(onBack = onVolver)
+    BackHandler(enabled = !com.example.lector.ui.GestoAtras.hayEncima, onBack = onVolver)
     val est = EstadoActualizaciones
     val version = almacen.version
-    LaunchedEffect(version) {
+    // Durante una revisión la biblioteca cambia sin parar: con algo ya en pantalla, se recalcula una vez al terminar.
+    val revisando = com.example.lector.Actualizador.corriendo
+    LaunchedEffect(if (revisando) 0 else version, revisando) {
+        if (est.proximos != null && (revisando || est.versionProximos != version)) {
+            if (revisando) return@LaunchedEffect
+            kotlinx.coroutines.delay(1_500)
+        }
         if (est.proximos == null || est.versionProximos != version) {
             val r = withContext(Dispatchers.IO) { runCatching { calcularProximos(almacen) }.getOrDefault(emptyList()) }
             est.proximos = r
@@ -194,7 +203,7 @@ fun ProximosScreen(almacen: Almacen, onVolver: () -> Unit, onAbrir: (Comic) -> U
             Column(Modifier.weight(1f)) {
                 LText("Próximos", LectorType.Section.copy(fontWeight = FontWeight.Bold))
                 LText(
-                    items?.let { if (it.isEmpty()) "Sin fechas previstas" else "${it.size} mangas con fecha prevista" } ?: "Calculando…",
+                    items?.let { if (it.isEmpty()) "Sin fechas previstas" else plural(it.size, "manga", "mangas") + " con fecha prevista" } ?: "Calculando…",
                     LectorType.Label, color = LectorColors.Muted,
                 )
             }
@@ -205,7 +214,7 @@ fun ProximosScreen(almacen: Almacen, onVolver: () -> Unit, onAbrir: (Comic) -> U
             }
         }
 
-        LazyColumn(Modifier.fillMaxSize(), state = estadoLista, contentPadding = PaddingValues(bottom = 120.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = estadoLista, contentPadding = PaddingValues(bottom = 190.dp)) {
             item(key = "mes", contentType = "mes") {
                 CabeceraMes(
                     base.plusMonths(pager.currentPage.toLong()),
@@ -332,7 +341,7 @@ private fun FilaProximo(p: MangaProximo, hoy: LocalDate, almacen: Almacen, modif
         onClick = onClick,
         onLongClick = null,
         modifier = modifier.fillMaxWidth().padding(horizontal = MargenLateral, vertical = 3.dp),
-        cover = { ComicCover(p.comic, almacen, Modifier.size(TamPortadaFila), SuaveShape(RadioPortadaFila)) },
+        cover = { ComicCover(p.comic, almacen, Modifier.origenTransicion().size(TamPortadaFila), SuaveShape(RadioPortadaFila)) },
         trailing = {
             val hoyEs = p.fecha == hoy
             Box(

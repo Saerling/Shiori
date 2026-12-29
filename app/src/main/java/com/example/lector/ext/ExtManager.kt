@@ -30,6 +30,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import com.example.lector.aJson
+import com.example.lector.desdeJson
 import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
@@ -49,6 +51,10 @@ class ExtManager private constructor(private val app: Context) {
         private const val ACCION_INSTALAR = "com.example.lector.EXT_INSTALAR"
         private const val CARACTERISTICA = "tachiyomi.extension"
         private const val CADUCA_LISTA = 12L * 60 * 60 * 1000
+        private val CLAVES_COPIA = setOf(
+            "desactivadas", "idiomas", "idiomas_pers", "incognitas", "sin_ahorro", "fusiones", "novedades_busq", "modo_lector",
+            "cap_no_leidos", "cap_descargados", "cap_marcados", "cap_orden", "cap_desc", "cap_ver_numero",
+        )
     }
 
     private val prefs = app.getSharedPreferences("lector_ext", Context.MODE_PRIVATE)
@@ -947,7 +953,8 @@ class ExtManager private constructor(private val app: Context) {
     private fun fusionJson(): JSONObject { @Suppress("UNUSED_VARIABLE") val v = fusionVersion; return runCatching { JSONObject(prefs.getString("fusiones", "{}")!!) }.getOrDefault(JSONObject()) }
     fun unidas(principal: String): List<String> = fusionJson().optJSONArray(principal)?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
     fun principalDe(clave: String): String? = fusionJson().let { o -> o.keys().asSequence().firstOrNull { k -> unidas(k).contains(clave) } }
-    fun fusionadas(): Set<String> = fusionJson().let { o -> o.keys().asSequence().flatMap { k -> unidas(k).asSequence() }.toSet() }
+    /** Las unidas a otra; con [biblioteca] («fuente|url» de lo que tienes), solo si su principal sigue ahí: si no, dejarían de verse. */
+    fun fusionadas(biblioteca: Set<String>? = null): Set<String> = fusionJson().let { o -> o.keys().asSequence().filter { biblioteca == null || it in biblioteca }.flatMap { k -> unidas(k).asSequence() }.toSet() }
     fun fusionar(principal: String, otra: String) {
         val o = fusionJson()
         o.put(principal, JSONArray((unidas(principal) + otra).distinct()))
@@ -958,6 +965,21 @@ class ExtManager private constructor(private val app: Context) {
         val resto = unidas(principal) - otra
         if (resto.isEmpty()) o.remove(principal) else o.put(principal, JSONArray(resto))
         prefs.edit().putString("fusiones", o.toString()).apply(); fusionVersion++
+    }
+
+    /** El manga [vieja] («fuente|url») pasó a otra fuente: su grupo sigue unido con la dirección nueva. */
+    fun moverFusion(vieja: String, nueva: String) = cambiarFusiones { principal, unidas ->
+        (if (principal == vieja) nueva else principal) to unidas.map { if (it == vieja) nueva else it }
+    }
+    /** El manga [clave] salió de la biblioteca: los que estaban unidos a él vuelven a verse sueltos. */
+    fun quitarFusion(clave: String) = cambiarFusiones { principal, unidas -> principal to (if (principal == clave) emptyList<String>() else unidas - clave) }
+    private fun cambiarFusiones(f: (String, List<String>) -> Pair<String, List<String>>) {
+        val o = fusionJson()
+        if (o.length() == 0) return
+        val n = JSONObject()
+        o.keys().forEach { k -> val (p, u) = f(k, unidas(k)); (u - p).distinct().takeIf { it.isNotEmpty() }?.let { n.put(p, JSONArray(it)) } }
+        if (n.toString() == o.toString()) return
+        prefs.edit().putString("fusiones", n.toString()).apply(); fusionVersion++
     }
 
     // Grupos de traducción ocultos en un manga (Komikku: «Excluded scanlators»), por «fuente|url».
@@ -1341,7 +1363,38 @@ class ExtManager private constructor(private val app: Context) {
         val busq = JSONObject()
         prefs.all.keys.filter { it.startsWith("busq_") }.forEach { k -> busq.put(k, JSONArray(prefs.getString(k, "[]"))) }
         o.put("busquedas", busq)
+        o.put("prefs", prefs.aJson(::vaEnCopia))
+        o.put("filtros_caps", prefsFiltros.aJson { true })
         return o
+    }
+
+    /** Ajustes sueltos de las fuentes que van en la copia tal cual (con su tipo). */
+    private fun vaEnCopia(k: String) = k in CLAVES_COPIA || k.startsWith("excl_") || k.startsWith("ppc_")
+
+    /** Lo de [vaEnCopia]. Las listas se suman a las que haya; el resto queda como en la copia. */
+    private fun importarPrefs(o: JSONObject) {
+        fun lista(k: String): Set<String> = o.optJSONObject(k)?.optJSONArray("v")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }.orEmpty()
+        val desact = desactivadas + lista("desactivadas"); val incog = incognitas + lista("incognitas"); val sin = sinAhorroIds + lista("sin_ahorro")
+        val busq = (novedadesBusq + o.optJSONObject("novedades_busq")?.optString("v").orEmpty().split('\n').filter { it.contains('\t') }).distinct()
+        // Mangas unidos: se añaden los grupos de la copia; el que ya esté en un grupo de aquí se queda donde está.
+        val fus = fusionJson()
+        val puestas = fusionadas().toHashSet().also { p -> fus.keys().forEach { p += it } }
+        runCatching { JSONObject(o.optJSONObject("fusiones")?.optString("v").orEmpty().ifBlank { "{}" }) }.getOrNull()?.let { copia ->
+            copia.keys().forEach { k ->
+                val a = copia.optJSONArray(k) ?: return@forEach
+                if (k !in puestas) (0 until a.length()).map { a.getString(it) }.filter { it !in puestas && it != k }.takeIf { it.isNotEmpty() }
+                    ?.let { fus.put(k, JSONArray(it)); puestas += k; puestas += it }
+            }
+        }
+        prefs.desdeJson(o, ::vaEnCopia)
+        prefs.edit().putStringSet("desactivadas", desact).putStringSet("incognitas", incog).putStringSet("sin_ahorro", sin)
+            .putString("novedades_busq", busq.joinToString("\n")).putString("fusiones", fus.toString()).apply()
+        desactivadas = desact; incognitas = incog; sinAhorroIds = sin; novedadesBusq = busq
+        idiomasPersonalizados = prefs.getBoolean("idiomas_pers", false)
+        if (idiomasPersonalizados) prefs.getStringSet("idiomas", null)?.let { idiomas = it.toSet() } else sincronizarIdiomas()
+        modoLector = prefs.getInt("modo_lector", 0)
+        com.example.lector.AjustesVivos.releer(prefs) // filtros de capítulos predeterminados
+        fusionVersion++; gruposVersion++; ppcVersion++
     }
 
     fun importar(o: JSONObject) {
@@ -1384,6 +1437,9 @@ class ExtManager private constructor(private val app: Context) {
             if (nuevos.isNotEmpty()) { repos = repos + nuevos; guardarRepos(repos) }
         }
         o.optJSONObject("busquedas")?.let { b -> val e = prefs.edit(); b.keys().forEach { k -> e.putString(k, b.getJSONArray(k).toString()) }; e.apply(); busquedasVersion++ }
+        if (o.has("nsfw")) { mostrarNsfw = o.optBoolean("nsfw", true); prefs.edit().putBoolean("nsfw", mostrarNsfw).apply() }
+        o.optJSONObject("prefs")?.let { importarPrefs(it) }
+        o.optJSONObject("filtros_caps")?.let { f -> prefsFiltros.desdeJson(f) { true } }
         guardarLeidos(); guardarMarcados()
         prefs.edit().putStringSet("fijadas", fijadas).putStringSet("confiadas", confiadas.toSet()).apply()
         guardarPaginasCap()
@@ -1416,7 +1472,7 @@ class ExtManager private constructor(private val app: Context) {
     }
 
     /** Escribe ya lo que esperaba turno (al salir de la app). */
-    fun guardarPendiente() { archPaginasM.guardarYa(); archMarcadosM.guardarYa() }
+    fun guardarPendiente() { archPaginasM.guardarYa(); archMarcadosM.guardarYa(); archLeidosM.guardarYa(leidosH) }
 
     fun esLeido(fuenteId: Long, urlManga: String, url: String): Boolean {
         @Suppress("UNUSED_VARIABLE") val v = versionLeidos // para que Compose se entere de los cambios
@@ -1456,6 +1512,15 @@ class ExtManager private constructor(private val app: Context) {
         }
         val nuevosMarcados = nuevosNum.filter { it.second in marcadosNum }.map { claveTexto(nuevaFuente, nuevaUrlManga, it.first.url) }
         if (nuevosMarcados.isNotEmpty()) { marcados = marcados + nuevosMarcados; guardarMarcados() }
+        // La página por la que ibas en cada capítulo pasa al del mismo número.
+        val paginas = HashMap<Float, Int>()
+        viejosNum.forEach { (c, n) -> paginaDe(viejaFuente, viejaUrlManga, c.url).takeIf { it > 0 }?.let { paginas[n] = maxOf(paginas[n] ?: 0, it) } }
+        var conPagina = false
+        if (paginas.isNotEmpty()) nuevosNum.forEach { (c, n) ->
+            val k = claveTexto(nuevaFuente, nuevaUrlManga, c.url)
+            paginas[n]?.let { if (k !in paginasCap) { paginasCap[k] = it; conPagina = true } }
+        }
+        if (conPagina) guardarPaginasCap()
         return nuevos.count { esLeido(nuevaFuente, nuevaUrlManga, it.url) }
     }
 

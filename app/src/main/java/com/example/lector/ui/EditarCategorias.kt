@@ -1,8 +1,10 @@
 package com.example.lector.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -32,6 +34,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import com.example.lector.Almacen
 import com.example.lector.Categoria
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private val AltoFila = 68.dp
@@ -50,7 +53,9 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
     var renombrar by remember { mutableStateOf<Categoria?>(null) }
     var borrar by remember { mutableStateOf<Categoria?>(null) }
     var arrastrandoId by remember { mutableStateOf<String?>(null) }
-    var desplazamiento by remember { mutableStateOf(0f) }
+    var arrastreY by remember { mutableFloatStateOf(0f) } // dónde va la tarjeta levantada, dentro de la lista
+    val desliza = rememberScrollState()
+    val scope = rememberCoroutineScope()
 
     fun refrescar() {
         lista.clear()
@@ -58,6 +63,27 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
     }
 
     val paso = with(LocalDensity.current) { (AltoFila + SeparacionFila).toPx() }
+    val borde = with(LocalDensity.current) { 80.dp.toPx() }
+
+    /** La levantada ocupa el hueco que tiene debajo; las demás se corren. */
+    fun recolocar() {
+        val i = lista.indexOfFirst { it.id == arrastrandoId }
+        if (i < 0) return
+        val a = (arrastreY / paso).roundToInt().coerceIn(0, lista.lastIndex)
+        if (a != i) { lista.add(a, lista.removeAt(i)); Tacto.tic() }
+    }
+
+    // Con la tarjeta cerca del borde, la lista avanza sola para llegar a lo que no se ve.
+    LaunchedEffect(arrastrandoId) {
+        while (arrastrandoId != null) {
+            withFrameNanos { }
+            val arriba = arrastreY - desliza.value
+            val abajo = desliza.viewportSize - (arriba + paso)
+            val v = if (arriba < borde) -(1f - arriba / borde).coerceAtMost(1f) else if (abajo < borde) (1f - abajo / borde).coerceAtMost(1f) else 0f
+            val tope = lista.lastIndex.coerceAtLeast(0) * paso
+            if (v < 0f || v > 0f && arrastreY < tope) { arrastreY = (arrastreY + desliza.scrollBy(v * borde / 6f)).coerceIn(0f, tope); recolocar() }
+        }
+    }
 
     Box(Modifier.fillMaxSize().fondoPantalla()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -71,8 +97,7 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
             }
 
             Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(SeparacionFila),
+                Modifier.weight(1f).verticalScroll(desliza).padding(horizontal = 16.dp),
             ) {
                 if (lista.isEmpty()) {
                     LText(
@@ -80,14 +105,21 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
                         LectorType.Body, Modifier.padding(8.dp), color = LectorColors.Muted,
                     )
                 }
-                lista.toList().forEach { c ->
+                Box(Modifier.fillMaxWidth().height((AltoFila + SeparacionFila) * lista.size)) {
+                lista.toList().forEachIndexed { i, c ->
                     key(c.id) {
                         val moviendo = arrastrandoId == c.id
+                        val sitio = remember { Animatable(i * paso) }
+                        LaunchedEffect(i, moviendo) { if (!moviendo) { if (Mov.reducido) sitio.snapTo(i * paso) else sitio.animateTo(i * paso, Muelles.espacial()) } }
+                        fun soltar() {
+                            almacen.reordenarCategorias(lista.map { it.id })
+                            scope.launch { sitio.snapTo(arrastreY); arrastrandoId = null } // y desde ahí cae a su sitio
+                        }
                         Row(
                             Modifier
                                 .fillMaxWidth().height(AltoFila)
                                 .zIndex(if (moviendo) 1f else 0f)
-                                .offset { IntOffset(0, if (moviendo) desplazamiento.roundToInt() else 0) }
+                                .offset { IntOffset(0, (if (moviendo) arrastreY else sitio.value).roundToInt()) }
                                 .shadow(if (moviendo) 10.dp else 0.dp, SuaveShape(20.dp))
                                 .clip(SuaveShape(20.dp))
                                 .background(if (moviendo) LectorColors.Hoja else LectorColors.Card)
@@ -99,26 +131,13 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
                             Box(
                                 Modifier.size(width = 52.dp, height = AltoFila).pointerInput(c.id) {
                                     detectDragGestures(
-                                        onDragStart = { arrastrandoId = c.id; desplazamiento = 0f },
-                                        onDragEnd = {
-                                            arrastrandoId = null; desplazamiento = 0f
-                                            almacen.reordenarCategorias(lista.map { it.id })
-                                        },
-                                        onDragCancel = {
-                                            arrastrandoId = null; desplazamiento = 0f
-                                            almacen.reordenarCategorias(lista.map { it.id })
-                                        },
+                                        onDragStart = { arrastreY = sitio.value; arrastrandoId = c.id },
+                                        onDragEnd = { soltar() },
+                                        onDragCancel = { soltar() },
                                         onDrag = { cambio, delta ->
                                             cambio.consume()
-                                            desplazamiento += delta.y
-                                            val i = lista.indexOfFirst { it.id == c.id }
-                                            if (i >= 0) {
-                                                if (desplazamiento > paso / 2 && i < lista.lastIndex) {
-                                                    lista.add(i + 1, lista.removeAt(i)); desplazamiento -= paso
-                                                } else if (desplazamiento < -paso / 2 && i > 0) {
-                                                    lista.add(i - 1, lista.removeAt(i)); desplazamiento += paso
-                                                }
-                                            }
+                                            arrastreY = (arrastreY + delta.y).coerceIn(0f, lista.lastIndex.coerceAtLeast(0) * paso)
+                                            recolocar()
                                         },
                                     )
                                 },
@@ -136,6 +155,7 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
                             BotonIcono(Icons.Rounded.Delete, "Borrar") { borrar = c }
                         }
                     }
+                }
                 }
                 Spacer(Modifier.height(120.dp)) // que el botón "Añadir" no tape la última tarjeta
             }
@@ -157,12 +177,12 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
     }
 
     if (nueva) DialogoNombreCategoria(
-        "Nueva categoría", "",
+        "Nueva categoría", "", lista.map { it.nombre },
         { almacen.crearCategoria(it); refrescar(); nueva = false }, { nueva = false },
     )
     renombrar?.let { c ->
         DialogoNombreCategoria(
-            "Renombrar", c.nombre,
+            "Renombrar", c.nombre, lista.filter { it.id != c.id }.map { it.nombre },
             { almacen.renombrarCategoria(c.id, it); refrescar(); renombrar = null }, { renombrar = null },
         )
     }
@@ -187,13 +207,20 @@ private fun BotonIcono(icono: androidx.compose.ui.graphics.vector.ImageVector, d
 }
 
 @Composable
-private fun DialogoNombreCategoria(titulo: String, inicial: String, alAceptar: (String) -> Unit, alCancelar: () -> Unit) {
+private fun DialogoNombreCategoria(titulo: String, inicial: String, otras: List<String>, alAceptar: (String) -> Unit, alCancelar: () -> Unit) {
     var texto by remember { mutableStateOf(inicial) }
+    // Con dos iguales, al restaurar una copia se juntarían en una.
+    val repetida = otras.any { it.trim().equals(texto.trim(), ignoreCase = true) }
     DialogoAlerta(
         onDismissRequest = alCancelar,
         title = { Text(titulo) },
-        text = { CampoTextoShiori(value = texto, onValueChange = { texto = it }, singleLine = true, label = { Text("Nombre") }) },
-        confirmButton = { TextButton(onClick = { alAceptar(texto) }) { Text("Aceptar") } },
+        text = {
+            Column {
+                CampoTextoShiori(value = texto, onValueChange = { texto = it }, singleLine = true, label = { Text("Nombre") })
+                if (repetida) LText("Ya tienes una categoría con ese nombre", LectorType.Label, Modifier.padding(top = 8.dp), color = LectorColors.Error)
+            }
+        },
+        confirmButton = { TextButton(enabled = texto.isNotBlank() && !repetida, onClick = { alAceptar(texto) }) { Text("Aceptar") } },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
     )
 }

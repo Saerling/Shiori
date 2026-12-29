@@ -35,6 +35,12 @@ interface OrigenPaginas {
     val id: String
     suspend fun total(): Int
     suspend fun bytes(indice: Int): ByteArray
+    /** Borra del disco una página leída en línea (null = todas), para volver a pedirla. */
+    suspend fun olvidar(indice: Int?) {}
+    /** Descarta la lista de páginas guardada: los enlaces de una web vencen. */
+    fun renovar() {}
+    /** Anota la proporción de las páginas que ya están en el celular (solo lee sus cabeceras): la tira les reserva su hueco exacto. */
+    suspend fun medir() {}
 }
 
 /** Un archivo .cbz/.zip del disco (cómic local o capítulo descargado). */
@@ -46,6 +52,24 @@ class OrigenArchivo(private val archivo: File) : OrigenPaginas {
     override suspend fun bytes(indice: Int): ByteArray = withContext(Dispatchers.IO) {
         val nombre = Cbz.paginas(archivo).getOrNull(indice) ?: error("Página ${indice + 1} fuera de rango")
         ZipFile(archivo).use { z -> z.getInputStream(z.getEntry(nombre)).use { it.readBytes() } }
+    }
+
+    override suspend fun medir() = medirComo(id)
+
+    /** [como]: el nombre del capítulo en la caché (el de su fuente, si es una descarga). */
+    suspend fun medirComo(como: String): Unit = withContext(Dispatchers.IO) {
+        runCatching {
+            ZipFile(archivo).use { z ->
+                Cbz.paginas(archivo).forEachIndexed { i, nombre ->
+                    ensureActive()
+                    if (!CacheVisor.medida(como, i)) z.getInputStream(z.getEntry(nombre)).use { e ->
+                        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeStream(e, null, o)
+                        CacheVisor.anotar(como, i, o.outWidth, o.outHeight)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -73,8 +97,24 @@ class OrigenFuente(
         // Una sola petición por página: el capítulo se baja entero por detrás y, a la vez, la pantalla pide la suya. Antes
         // eran dos descargas de lo mismo, y la que estabas esperando hacía cola detrás de la otra.
         return enRedAhora.esperar("$id|$indice") {
-            CacheBytes.leer(id, indice) ?: motor.imagenPagina(fuente, cap, indice, urlManga).also { CacheBytes.guardar(id, indice, it) }
+            CacheBytes.leer(id, indice) ?: motor.imagenPagina(fuente, cap, indice, urlManga).also {
+                // Solo si es una imagen: un aviso de la web guardado como página repetía el mismo error para siempre.
+                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(it, 0, it.size, o)
+                if (o.outWidth > 0) { CacheBytes.guardar(id, indice, it); CacheVisor.anotar(id, indice, o.outWidth, o.outHeight) }
+            }
         }
+    }
+
+    override suspend fun olvidar(indice: Int?) {
+        withContext(Dispatchers.IO) { if (indice != null) CacheBytes.borrar(id, indice) else CacheBytes.borrarCapitulo(id) }
+    }
+
+    override fun renovar() = motor.olvidarPaginas(fuente, cap, urlManga)
+
+    override suspend fun medir() {
+        val f = local()
+        if (f != null) OrigenArchivo(f).medirComo(id) else withContext(Dispatchers.IO) { CacheBytes.medir(id) }
     }
 
     /** Deja la página en el disco sin abrirla en memoria. Si ya está, no hace nada. */
@@ -116,6 +156,20 @@ object CacheBytes {
         runCatching { f.readBytes() }.getOrNull()?.also { f.parentFile?.setLastModified(System.currentTimeMillis()) }
     }
 
+    fun borrar(id: String, i: Int) { carpeta(id)?.let { File(it, "$i").delete() } }
+
+    fun borrarCapitulo(id: String) { carpeta(id)?.deleteRecursively() }
+
+    fun medir(id: String) {
+        carpeta(id)?.listFiles()?.forEach { f ->
+            val i = f.name.toIntOrNull() ?: return@forEach
+            if (CacheVisor.medida(id, i)) return@forEach
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(f.path, o)
+            CacheVisor.anotar(id, i, o.outWidth, o.outHeight)
+        }
+    }
+
     fun guardar(id: String, i: Int, b: ByteArray) {
         val c = carpeta(id) ?: return
         runCatching {
@@ -147,6 +201,8 @@ class PaginaLista(
 ) {
     val ancha: Boolean get() = anchoOriginal > altoOriginal * 1.1f
     val proporcion: Float get() = if (anchoOriginal > 0) altoOriginal.toFloat() / anchoOriginal else 1.45f
+    /** La de lo que se dibuja de verdad (con los bordes ya recortados). */
+    val proporcionDibujada: Float get() = if (animada != null) proporcion else partes.sumOf { it.height }.toFloat() / partes[0].width.coerceAtLeast(1)
     val bytesMemoria: Int get() = partes.sumOf { it.width * it.height * 4 } + (animada?.size ?: 0)
 }
 
@@ -172,6 +228,24 @@ object CacheVisor {
     /** Proporción alto/ancho de la última página: reserva el hueco con la altura probable (la tira no "salta"). */
     @Volatile var proporcion = 1.45f
 
+    // Proporción de cada página ya vista o descargada: al subir en la tira, o al girar el celular, el hueco mide ya lo que
+    // medirá la página y la lectura no salta. La segunda clave es la de la página con los bordes recortados.
+    private val proporciones = LruCache<String, Float>(4000)
+
+    fun medida(id: String, indice: Int): Boolean = proporciones.get("$id|$indice|false") != null
+
+    fun anotar(id: String, indice: Int, ancho: Int, alto: Int) {
+        if (ancho > 0 && alto > 0) proporciones.put("$id|$indice|false", alto.toFloat() / ancho)
+    }
+
+    fun proporcionDe(origen: OrigenPaginas, indice: Int, recortar: Boolean): Float? =
+        proporciones.get("${origen.id}|$indice|$recortar") ?: if (recortar) proporciones.get("${origen.id}|$indice|false") else null
+
+    // Páginas que ya entraron una vez en pantalla: al volver a ellas salen sin fundido.
+    private val vistas = LruCache<String, Boolean>(2000)
+    fun yaVista(clave: String): Boolean = vistas.get(clave) != null
+    fun vista(clave: String) { vistas.put(clave, true) }
+
     fun clave(origen: OrigenPaginas, indice: Int, mitad: Int, ancho: Int, recortar: Boolean) =
         "${origen.id}|$indice|$mitad|$ancho|$recortar"
 
@@ -190,9 +264,15 @@ object CacheVisor {
                 limite.withPermit { decodificar(b, anchoMax, recortar, mitad, permitirHardware) }
             } catch (e: OutOfMemoryError) {
                 throw java.io.IOException("No hay memoria para esta página", e) // un fallo de la página, no un cierre de la app
+            } catch (e: ImagenNoValida) {
+                origen.olvidar(indice) // dañada en el disco (o guardada así por versiones anteriores): la próxima vez se pide otra
+                throw e
             }
             cache.put(k, r)
-            if (mitad == 0) proporcion = r.proporcion.coerceIn(0.5f, 3f)
+            if (mitad == 0) {
+                proporcion = r.proporcion.coerceIn(0.5f, 3f)
+                proporciones.put("${origen.id}|$indice|$recortar", r.proporcionDibujada)
+            }
             r
         }
     }
@@ -200,6 +280,9 @@ object CacheVisor {
 
     fun vaciar() = cache.evictAll()
 }
+
+/** Lo que llegó no es una imagen (o llegó a medias). */
+class ImagenNoValida : java.io.IOException("Imagen no válida")
 
 /**
  * Decodifica una página:
@@ -216,7 +299,7 @@ suspend fun decodificar(
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, medidas)
     val w = medidas.outWidth
     val h = medidas.outHeight
-    if (w <= 0 || h <= 0) error("Imagen no válida")
+    if (w <= 0 || h <= 0) throw ImagenNoValida()
 
     val region = when (mitad) {
         1 -> Rect(0, 0, w / 2, h)
@@ -240,7 +323,7 @@ suspend fun decodificar(
     // «Girar las páginas anchas» de Mihon (mitad 3): entera y girada 90° para que ocupe la pantalla en vertical.
     if (mitad == 3) {
         val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = muestra })
-            ?: error("Imagen no válida")
+            ?: throw ImagenNoValida()
         val girada = Bitmap.createBitmap(b, 0, 0, b.width, b.height, android.graphics.Matrix().apply { postRotate(90f) }, true)
         return@withContext PaginaLista(listOf((if (permitirHardware) aLaGpu(girada) else girada).asImageBitmap()), h, w)
     }
@@ -254,7 +337,7 @@ suspend fun decodificar(
         }
         var bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, op)
             ?: BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = muestra })
-            ?: error("Imagen no válida")
+            ?: throw ImagenNoValida()
         if (recortar) { bmp = runCatching { Cbz.recortarBordes(bmp) }.getOrDefault(bmp); if (permitirHardware) bmp = aLaGpu(bmp) }
         return@withContext PaginaLista(listOf(bmp.asImageBitmap()), w, h)
     }
@@ -263,6 +346,7 @@ suspend fun decodificar(
     if (mitad == 0) {
         val entera = try {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = muestra })
+                ?.let { b -> if (recortar) recortada(b) else b }
         } catch (_: OutOfMemoryError) { null } // sin sitio para la imagen entera: por trozos, como antes
         if (entera != null) {
             val trozos = ArrayList<Bitmap>()
@@ -312,7 +396,7 @@ suspend fun decodificar(
     }
     if (partes.isEmpty()) {
         val completo = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = muestra })
-            ?: error("Imagen no válida")
+            ?: throw ImagenNoValida()
         val r = Rect(region.left / muestra, 0, (region.right / muestra).coerceAtMost(completo.width), completo.height)
         var y = 0
         while (y < r.bottom) {
@@ -322,6 +406,13 @@ suspend fun decodificar(
         }
     }
     PaginaLista(partes, if (mitad == 0) w else rw, h)
+}
+
+/** Sin los bordes lisos, y soltando ya la original. Si no hay sitio para la copia, se queda como está. */
+private fun recortada(b: Bitmap): Bitmap {
+    val r = try { Cbz.recortarBordes(b) } catch (_: OutOfMemoryError) { b }
+    if (r !== b) b.recycle()
+    return r
 }
 
 /**

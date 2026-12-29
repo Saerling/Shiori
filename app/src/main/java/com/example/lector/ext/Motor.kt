@@ -68,16 +68,19 @@ interface MotorFuentes {
     /** Bytes de la imagen de una página, pedidos con el cliente de la propia fuente. */
     suspend fun imagenPagina(fuente: FuenteUI, capitulo: CapituloFuente, indice: Int, urlManga: String = ""): ByteArray
 
+    /** Olvida la lista de páginas guardada del capítulo: sus enlaces vencen, y al recargar hay que pedirlos otra vez. */
+    fun olvidarPaginas(fuente: FuenteUI, capitulo: CapituloFuente, urlManga: String = "") {}
+
     /** Descarga todas las páginas del capítulo y las empaqueta como .cbz en [destino]. */
     suspend fun descargarCbz(
         fuente: FuenteUI, capitulo: CapituloFuente, destino: java.io.File, urlManga: String = "",
         progreso: (hechas: Int, total: Int) -> Unit,
     )
 
-    /** Dirección web de un manga en el sitio de la fuente (null si no se sabe). */
-    fun urlManga(fuente: FuenteUI, manga: MangaFuente): String? = null
+    /** Dirección web de un manga en el sitio de la fuente (null si no se sabe). Puede cargar la extensión: por eso suspende. */
+    suspend fun urlManga(fuente: FuenteUI, manga: MangaFuente): String? = null
     /** Dirección web real del capítulo (HttpSource.getChapterUrl): cada web arma la suya. */
-    fun urlCapitulo(fuente: FuenteUI, capitulo: CapituloFuente): String? = null
+    suspend fun urlCapitulo(fuente: FuenteUI, capitulo: CapituloFuente): String? = null
 
     /**
      * Descarga una imagen (una portada) con el cliente y las cabeceras de la PROPIA fuente, como Mihon/Komikku: así

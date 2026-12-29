@@ -79,8 +79,8 @@ fun HistorialScreen(
     alAbrirManga: (EntradaHistorial) -> Unit = {},
 ) {
     abrirMangaHist = alAbrirManga
-    var consulta by remember { mutableStateOf("") }
-    var buscando by remember { mutableStateOf(false) }
+    var consulta by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var buscando by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var quitar by remember { mutableStateOf<ItemHistorial?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var confirmarTodo by remember { mutableStateOf(false) }
@@ -161,7 +161,7 @@ fun HistorialScreen(
                     val inicio = base
                     base += lista.size + 1
                     stickyHeader(key = "dia_$dia", contentType = 0) {
-                        CabeceraGrupo(etiquetaDia(dia), Modifier.entrada(escalonHist(inicio)), count = "${lista.size}")
+                        CabeceraGrupo(etiquetaDia(dia), Modifier.entrada(inicio, enLista = true), count = "${lista.size}")
                     }
                     itemsIndexedAnimados(lista, key = { _, it -> it.clave }, contentType = { _, _ -> 1 }) { i, item ->
                         FilaHistorial(item, almacen, formatoHora.format(Date(item.tiempo)),
@@ -172,7 +172,7 @@ fun HistorialScreen(
                                 }
                             },
                             alQuitar = { quitar = item },
-                            modifier = Modifier.entrada(escalonHist(inicio + 1 + i)),
+                            modifier = Modifier.entrada(inicio + 1 + i, enLista = true),
                         )
                     }
                 }
@@ -212,8 +212,6 @@ fun HistorialScreen(
 private var abrirMangaHist: (EntradaHistorial) -> Unit = {}
 
 /** Solo la primera pantalla aparece escalonada; lo que llega luego al hacer scroll aparece sin retraso. */
-private fun escalonHist(i: Int): Int = if (i < 10) i else 0
-
 /** Vacio . */
 @Composable
 private fun VacioHistorial(titulo: String, texto: String) {
@@ -248,9 +246,10 @@ private fun FilaHistorial(item: ItemHistorial, almacen: Almacen, hora: String, a
             estado = EstadoGesto(leido, ext.esMarcado(e.fuenteId, e.urlManga, e.capUrl), descargado),
             onAction = { acc ->
                 when (acc) {
-                    AccionGesto.LEIDO ->
-                        if (leido) ext.desmarcarLeido(e.fuenteId, e.urlManga, e.capUrl) else ext.marcarLeido(e.fuenteId, e.urlManga, e.capUrl)
-                    AccionGesto.ANTERIORES -> ext.marcarLeido(e.fuenteId, e.urlManga, e.capUrl)
+                    AccionGesto.LEIDO -> com.example.lector.AccionesCapitulos.marcar(
+                        ctx, listOf(com.example.lector.CapitulosDe(e.fuenteId, e.urlManga, listOf(e.capUrl))), !leido, if (leido) "Marcado como no leído" else "Marcado como leído",
+                    )
+                    AccionGesto.ANTERIORES -> com.example.lector.AccionesCapitulos.marcarAnteriores(ctx, e.fuenteId, e.urlManga, e.capUrl)
                     AccionGesto.MARCA -> ext.alternarMarcado(e.fuenteId, e.urlManga, e.capUrl)
                     AccionGesto.DESCARGA -> {
                         val f = ext.fuente(e.fuenteId)
@@ -263,7 +262,12 @@ private fun FilaHistorial(item: ItemHistorial, almacen: Almacen, hora: String, a
                     else -> Unit
                 }
             },
-        ) { FilaHistorialBase(item, almacen, hora, principal, progreso, acento, haptic, formaPortada, alAbrir, alQuitar, modifier) }
+        ) {
+            FilaHistorialBase(
+                item, almacen, hora, if (leido) principal.substringBeforeLast(" · Pág. ") + " · Leído" else principal, if (leido) 0f else progreso,
+                acento, haptic, formaPortada, alAbrir, alQuitar, modifier,
+            )
+        }
     }
 }
 

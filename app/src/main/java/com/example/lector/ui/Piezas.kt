@@ -558,9 +558,12 @@ fun FilaMenu(icon: (@Composable () -> Unit)?, enabled: Boolean, onClick: () -> U
 
 // ───────────── Aparición ─────────────
 
-/** Recuerda qué elementos ya aparecieron (para no repetir la entrada al volver). */
+/** Recuerda qué elementos ya aparecieron (para no repetir la entrada al volver; también al cambiar de pestaña). */
 class VistosAparicion { val vistos = mutableStateMapOf<String, Boolean>() }
-@Composable fun rememberVistos(): VistosAparicion = remember { VistosAparicion() }
+private val SaverVistos = androidx.compose.runtime.saveable.listSaver<VistosAparicion, String>(
+    save = { it.vistos.keys.toList() }, restore = { l -> VistosAparicion().apply { l.forEach { vistos[it] = true } } },
+)
+@Composable fun rememberVistos(): VistosAparicion = androidx.compose.runtime.saveable.rememberSaveable(saver = SaverVistos) { VistosAparicion() }
 
 /** Aparición suave y corta la primera vez que se ve un elemento. */
 fun Modifier.aparecer(key: String, seenState: VistosAparicion, enabled: Boolean = true, delayMillis: Int = 0, cascade: Boolean = false): Modifier =

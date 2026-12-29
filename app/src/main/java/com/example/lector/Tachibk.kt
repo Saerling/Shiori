@@ -28,6 +28,9 @@ object Tachibk {
     fun nombreArchivo(): String =
         "lector_" + SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date()) + ".tachibk"
 
+    /** Los demás servicios de seguimiento, con el id que usan Mihon y Komikku en sus copias. */
+    private val otros get() = listOf(1 to Seguidores.mal, 3 to Seguidores.kitsu, 7 to Seguidores.mangaUpdates)
+
     fun esTachibk(bytes: ByteArray): Boolean = TachibkFormato.esTachibk(bytes)
 
     fun descomprimirSiHace(bytes: ByteArray): ByteArray = TachibkFormato.descomprimirSiHace(bytes)
@@ -115,7 +118,9 @@ object Tachibk {
                         categorias = asign[c.id].orEmpty().mapNotNull { ordenCat[it] },
                         seguimiento = listOfNotNull(almacen.seguimientoDe(c.id)?.let { s ->
                             TachibkFormato.Seguimiento(ANILIST, s.mediaId.toLong(), s.titulo, s.numero.toFloat())
-                        }),
+                        }) + otros.mapNotNull { (id, s) ->
+                            Seguidores.vinculo(ctx, s, c.id)?.let { v -> TachibkFormato.Seguimiento(id, v.id, v.titulo, v.capitulo.toFloat()) }
+                        },
                         favorito = true,
                         historial = hist.map { TachibkFormato.Historial(it.capUrl, it.leido) },
                         tituloPropio = c.titulo.takeIf { c.editado },
@@ -270,6 +275,7 @@ object Tachibk {
         avance?.paso(0.84f, "Guardando categorías e historial…")
         val categoriasDe = HashMap<String, Set<String>>()
         var anilist = 0
+        var vinculos = 0
         var editados = 0
         extras.forEach { m ->
             val comic = porClave["${m.fuente}|${m.url}"] ?: return@forEach
@@ -291,8 +297,19 @@ object Tachibk {
                 }
             }.onFailure { errores += "«${comic.titulo}»: ${it.message ?: it.javaClass.simpleName}" }
         }
+        extras.forEach { m ->
+            val comic = porClave["${m.fuente}|${m.url}"] ?: return@forEach
+            otros.forEach { (id, s) ->
+                val t = m.seguimiento.firstOrNull { it.servicio == id && it.mediaId > 0 } ?: return@forEach
+                if (Seguidores.vinculo(ctx, s, comic.id) == null) {
+                    Seguidores.vincular(ctx, s, comic.id, Seguidores.Vinculo(t.mediaId, t.titulo.ifBlank { comic.titulo }, t.ultimoCapitulo.toInt()))
+                    vinculos++
+                }
+            }
+        }
         almacen.anadirCategoriasVarios(categoriasDe)
         almacen.anadirHistorialVarios(historialNuevo)
+        com.example.lector.herramientas.ReplayRegistro.repasar(ctx, almacen)
 
         // Listados de extensiones (se comprueban por internet: se espera un poco a cada uno).
         var listadosOk = 0
@@ -326,6 +343,7 @@ object Tachibk {
                 "$catsNuevas categorías nuevas".takeIf { catsNuevas > 0 },
                 "${historialNuevo.size} entradas de historial".takeIf { historialNuevo.isNotEmpty() },
                 "$anilist vínculos con AniList".takeIf { anilist > 0 },
+                "$vinculos vínculos con MyAnimeList, Kitsu o MangaUpdates".takeIf { vinculos > 0 },
                 "$editados mangas con información editada".takeIf { editados > 0 },
                 "$listadosOk listados de extensiones".takeIf { listadosOk > 0 },
             ),

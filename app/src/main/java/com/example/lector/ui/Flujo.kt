@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
@@ -38,13 +40,16 @@ fun Modifier.bordeLuminoso(forma: Shape, fuerza: Float = 1f): Modifier = compose
 }
 
 /** Superficie flotante (barra, mini lector): tinte casi opaco según «Intensidad del vidrio», línea finísima y sombra suave. */
-fun Modifier.vidrioFlotante(forma: Shape, elevacion: Dp = 16.dp, sobreLuz: Float = 0f): Modifier = composed {
+fun Modifier.vidrioFlotante(forma: Shape, elevacion: Dp = 16.dp, sobreLuz: (() -> Float)? = null): Modifier = composed {
     // Más opaco que antes: lo que pasa por detrás ensuciaba la barra (comentario de un diseñador sobre otra app de manga).
     val a = if (TemaActual.conLuz) 0.98f - 0.05f * Aspecto.vidrio else 0.97f - 0.17f * Aspecto.vidrio
     val linea = if (TemaActual.oscuro) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.08f)
-    (if (elevacion > 0.dp && sobreLuz < 0.5f) this.shadow(elevacion, forma, clip = false, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)) else this)
+    // [sobreLuz] se lee al dibujar: cruzar la portada no recompone la barra en cada fotograma.
+    val conSombra by remember(sobreLuz) { derivedStateOf { sobreLuz == null || sobreLuz() < 0.5f } }
+    val cristal = LectorColors.Cristal.copy(alpha = a)
+    (if (elevacion > 0.dp && conSombra) this.shadow(elevacion, forma, clip = false, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)) else this)
         .clip(forma)
-        .background(androidx.compose.ui.graphics.lerp(LectorColors.Cristal.copy(alpha = a), Luz.Tinta.copy(alpha = 0.13f), sobreLuz))
+        .then(if (sobreLuz == null) Modifier.background(cristal) else Modifier.drawBehind { drawRect(androidx.compose.ui.graphics.lerp(cristal, Luz.Tinta.copy(alpha = 0.13f), sobreLuz())) })
         .then(if (Aspecto.luminoso) Modifier.bordeLuminoso(forma) else Modifier.border(0.5.dp, linea, forma))
 }
 

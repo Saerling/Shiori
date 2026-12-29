@@ -3,7 +3,6 @@ package com.example.lector.ui
 // Piezas de lectura de Silencio: propiedades y #etiquetas (idea de Obsidian) y mapa de lectura por días
 // (idea de Anx Reader y Readest). Redibujadas desde cero con las piezas de Shiori.
 
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -28,16 +27,47 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.lector.Almacen
 import com.example.lector.Comic
+import com.example.lector.herramientas.ReplayRegistro
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
-private const val DIA = 86_400_000L
+/**
+ * Capítulos leídos por día del calendario local (índice 0 = hoy): del registro de Replay, que anota cada capítulo con su hora
+ * (el historial solo guarda el último de cada manga), y de los cómics locales. Un día con tiempo de lectura pero sin capítulos
+ * nuevos (releer, o seguir uno de ayer) cuenta como uno. Lee un archivo la primera vez: fuera del hilo principal.
+ */
+internal fun lecturasPorDia(comics: List<Comic>, dias: Int): IntArray {
+    val (lecturas, tiempos) = ReplayRegistro.instantanea()
+    return contarPorDia(lecturas.map { it.cuando } + comics.filter { !it.enLinea && it.leido > 0 }.map { it.leido }, tiempos, dias)
+}
 
-/** Capítulos leídos por día (índice 0 = hoy), a partir del historial en línea y de los cómics locales. */
-internal fun lecturasPorDia(almacen: Almacen, comics: List<Comic>, dias: Int): IntArray {
-    val hoy = System.currentTimeMillis() / DIA
+internal fun contarPorDia(
+    cuando: List<Long>, tiempoPorDia: Map<String, Long>, dias: Int, hoy: LocalDate = LocalDate.now(), zona: ZoneId = ZoneId.systemDefault(),
+): IntArray {
     val cuenta = IntArray(dias)
-    almacen.historialLinea.forEach { val d = (hoy - it.leido / DIA).toInt(); if (d in 0 until dias) cuenta[d]++ }
-    comics.forEach { if (!it.enLinea && it.leido > 0) { val d = (hoy - it.leido / DIA).toInt(); if (d in 0 until dias) cuenta[d]++ } }
+    val desde = hoy.minusDays(dias - 1L).atStartOfDay(zona).toInstant().toEpochMilli()
+    fun sumar(dia: LocalDate, n: Int) { val d = hoy.toEpochDay() - dia.toEpochDay(); if (d in 0 until dias) cuenta[d.toInt()] += n }
+    cuando.forEach { if (it >= desde) sumar(Instant.ofEpochMilli(it).atZone(zona).toLocalDate(), 1) }
+    tiempoPorDia.forEach { (k, ms) ->
+        val dia = if (ms >= 60_000L) runCatching { LocalDate.parse(k) }.getOrNull() else null
+        if (dia != null && (hoy.toEpochDay() - dia.toEpochDay()).let { it in 0 until dias && cuenta[it.toInt()] == 0 }) sumar(dia, 1)
+    }
     return cuenta
+}
+
+private var ultimasLecturas = IntArray(0) // lo último calculado: al volver a la pantalla no parte de cero
+
+/** [lecturasPorDia] al día, calculado en segundo plano (pueden ser miles de capítulos). */
+@Composable
+internal fun rememberLecturasPorDia(comics: List<Comic>, dias: Int): IntArray {
+    val v by produceState(ultimasLecturas.copyOf(dias), ReplayRegistro.version, comics, dias) {
+        value = withContext(Dispatchers.Default) { lecturasPorDia(comics, dias) }
+        if (dias >= ultimasLecturas.size) ultimasLecturas = value
+    }
+    return v
 }
 
 private val EstiloClave = LectorType.Label.copy(fontSize = 12.sp, fontFeatureSettings = "tnum")
@@ -75,13 +105,20 @@ fun EtiquetaObsidian(texto: String, onClick: () -> Unit) {
     )
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun FilaEtiquetas(generos: List<String>, modifier: Modifier = Modifier, alTocar: (String) -> Unit) {
-    // La cinta de géneros da 2 pasadas y se detiene: en bucle infinito redibujaba a 60 fps con la ficha abierta.
+    val desliza = rememberScrollState()
+    // Si no caben todos, un solo vaivén al abrir lo enseña; tocar la fila lo corta y se arrastra con el dedo.
+    LaunchedEffect(generos) {
+        if (!Fx.bucles || generos.size <= 3) return@LaunchedEffect
+        kotlinx.coroutines.delay(1200)
+        if (desliza.maxValue in 1 until Int.MAX_VALUE && desliza.value == 0) {
+            desliza.animateScrollTo(desliza.maxValue, tween((desliza.maxValue * 2).coerceIn(600, 2400)))
+            desliza.animateScrollTo(0, tween(600))
+        }
+    }
     Row(
-        if (Fx.bucles && generos.size > 3) modifier.then(Modifier.basicMarquee(iterations = 2, initialDelayMillis = 1200, velocity = 28.dp))
-        else modifier.horizontalScroll(rememberScrollState()),
+        modifier.horizontalScroll(desliza),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         generos.forEach { g -> EtiquetaObsidian(g) { alTocar(g) } }
@@ -91,7 +128,7 @@ fun FilaEtiquetas(generos: List<String>, modifier: Modifier = Modifier, alTocar:
 /** Tres tarjetas sobre el mapa: capítulos de esta semana, racha de días seguidos y días con lectura. */
 @Composable
 fun TarjetasLectura(almacen: Almacen, comics: List<Comic>, modifier: Modifier = Modifier) {
-    val dias = remember(almacen.historialLinea, comics) { lecturasPorDia(almacen, comics, 126) }
+    val dias = rememberLecturasPorDia(comics, 126)
     val semana = remember(dias) { (0 until 7).sumOf { dias[it] } }
     val racha = remember(dias) { var i = if (dias[0] > 0) 0 else 1; var n = 0; while (i < dias.size && dias[i] > 0) { n++; i++ }; n }
     val activos = remember(dias) { dias.count { it > 0 } }
@@ -110,7 +147,7 @@ fun TarjetasLectura(almacen: Almacen, comics: List<Comic>, modifier: Modifier = 
  */
 @Composable
 fun MapaLectura(almacen: Almacen, comics: List<Comic>, modifier: Modifier = Modifier, semanas: Int = 20) {
-    val dias = remember(almacen.historialLinea, comics, semanas) { lecturasPorDia(almacen, comics, semanas * 7) }
+    val dias = rememberLecturasPorDia(comics, semanas * 7)
     val maximo = remember(dias) { (dias.maxOrNull() ?: 0).coerceAtLeast(1) }
     val total = remember(dias) { dias.sum() }
     val activos = remember(dias) { dias.count { it > 0 } }

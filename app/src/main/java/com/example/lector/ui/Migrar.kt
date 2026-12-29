@@ -211,7 +211,7 @@ fun MigrarScreen(
                 Column {
                     Text("«${m.titulo}» sustituirá a «${comic.titulo}» en tu biblioteca.")
                     Spacer(Modifier.size(8.dp))
-                    Text("Se conservan categorías y portada; los capítulos leídos se emparejan por número. Las descargas de la fuente anterior no se mueven.")
+                    Text("Se conservan categorías, portada, notas e historial; los capítulos leídos se emparejan por número. Las descargas de la fuente anterior no se mueven.")
                     if (migrando) {
                         Spacer(Modifier.size(12.dp))
                         IndicadorCarga(Modifier.size(22.dp), strokeWidth = 2.dp, estado = null)
@@ -252,7 +252,14 @@ suspend fun migrarComic(
     val viejos = capsOrigen ?: comic.urlManga?.let { com.example.lector.CacheFichas.leer(origenId, it)?.capitulos }
     val leidos = ext.migrarLeidos(origenId, comic.urlManga.orEmpty(), viejos, f.id, m.url, ficha.capitulos, comic.ultimaPagina)
     val portada = ficha.detalle.portadaUrl ?: m.portadaUrl
-    check(almacen.migrarEnLinea(comic, f.id, m.url, portada, ficha.capitulos.size, leidos)) { "No se pudo migrar" }
+    // Su sitio en el historial: el capítulo del mismo número o, si la fuente nueva no lo tiene, el último leído.
+    val historial = almacen.historialLinea.firstOrNull { it.fuenteId == origenId && it.urlManga == comic.urlManga }?.let { h ->
+        val numero = ext.numeroReconocido(viejos?.firstOrNull { it.url == h.capUrl } ?: CapituloFuente(h.capUrl, h.capNombre, 0L, null, -1f, null))
+        val cap = ficha.capitulos.firstOrNull { numero >= 0f && ext.numeroReconocido(it) == numero } ?: ficha.capitulos.firstOrNull { ext.esLeido(f.id, m.url, it.url) }
+        cap?.let { h.copy(fuenteId = f.id, urlManga = m.url, portadaUrl = portada ?: h.portadaUrl, capUrl = it.url, capNombre = it.nombre) }
+    }
+    check(almacen.migrarEnLinea(comic, f.id, m.url, portada, ficha.capitulos.size, leidos, historial)) { "No se pudo migrar" }
+    ext.moverFusion("$origenId|${comic.urlManga}", "${f.id}|${m.url}")
     // Los capítulos que hay ahora son la base: solo lo que salga después contará como novedad.
     almacen.registrarCapitulos(f.id, m.url, ficha.detalle.titulo.ifBlank { m.titulo }, portada, ficha.capitulos)
     // Historial de migraciones (Más → Migraciones recientes).

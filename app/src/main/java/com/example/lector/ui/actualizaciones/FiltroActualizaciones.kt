@@ -72,6 +72,9 @@ object FiltrosActualizaciones {
         agrupar = p.getBoolean("agrupar", true)
     }
 
+    /** Vuelve a leer lo guardado (tras restaurar una copia). */
+    fun recargar(ctx: Context) { prefs = null; iniciar(ctx) }
+
     val hayFiltros: Boolean
         get() = descargados != Tri.IGNORAR || noLeidos != Tri.IGNORAR || empezados != Tri.IGNORAR ||
             marcados != Tri.IGNORAR || fuentesOcultas.isNotEmpty()

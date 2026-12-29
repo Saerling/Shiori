@@ -28,6 +28,7 @@ object Notificaciones {
     const val ID_DESCARGAS_FIN = 106
     const val ID_APP = 107
     const val ID_ERRORES = 108
+    const val ID_COPIA_AVANCE = 109
 
     const val GRUPO_CAPITULOS = "com.example.lector.CAPITULOS"
 
@@ -148,7 +149,7 @@ object Notificaciones {
         val resumen = base(ctx, CANAL_CAPITULOS)
             .setContentTitle(if (total == 1) "1 capítulo nuevo" else "$total capítulos nuevos")
             .setContentText(
-                if (ocultar) "En ${mangas.size} manga(s)"
+                if (ocultar) "En " + com.example.lector.ui.plural(mangas.size, "manga", "mangas")
                 else if (mangas.size == 1) mangas.first().titulo else "${mangas.size} mangas con novedades",
             )
             .setLargeIcon(iconoApp(ctx))
@@ -236,6 +237,16 @@ object Notificaciones {
 
     fun quitar(ctx: Context, id: Int) {
         runCatching { NotificationManagerCompat.from(ctx).cancel(id) }
+    }
+
+    /** Quita el aviso de un manga y, si era el último, también el resumen del grupo («N capítulos nuevos»). */
+    fun quitarDeManga(ctx: Context, id: Int) {
+        val quedan = runCatching {
+            ctx.getSystemService(android.app.NotificationManager::class.java).activeNotifications
+                .any { it.id != id && it.id != ID_CAPITULOS && it.notification.group == GRUPO_CAPITULOS }
+        }.getOrDefault(true)
+        quitar(ctx, id)
+        if (!quedan) quitar(ctx, ID_CAPITULOS)
     }
 
     fun permitidas(ctx: Context): Boolean = NotificationManagerCompat.from(ctx).areNotificationsEnabled()

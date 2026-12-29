@@ -13,7 +13,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import com.example.lector.ui.AccionesVisor
 import com.example.lector.ui.Avisos
 import com.example.lector.ui.CapVisor
@@ -47,7 +47,8 @@ fun LectorScreen(comic: Comic, almacen: Almacen, alCerrar: () -> Unit) {
         }
     }
     if (!listo) {
-        Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) { com.example.lector.ui.IndicadorCarga(color = Color.White) }
+        val fondo = colorFondo(almacen.fondoLector)
+        Box(Modifier.fillMaxSize().background(fondo), Alignment.Center) { com.example.lector.ui.IndicadorCarga(sobreOscuro = fondo.luminance() < 0.5f) }
         return
     }
 
@@ -71,6 +72,7 @@ fun LectorScreen(comic: Comic, almacen: Almacen, alCerrar: () -> Unit) {
             }
         },
         acciones = AccionesVisor(
+            alPausar = { almacen.publicarLectura() },
             usarComoPortada = { bytes -> withContext(Dispatchers.IO) { almacen.cambiarPortada(comic.id, bytes) } },
         ),
         onBack = alCerrar,

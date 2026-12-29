@@ -529,6 +529,7 @@ private fun NovedadesTab(
             }
             }
             val ctxM = androidx.compose.ui.platform.LocalContext.current
+            val scopeM = rememberCoroutineScope()
             val almM = remember { com.example.lector.Almacen.obtener(ctxM) }
             val enBiblioM = remember(almM.version) { almM.clavesEnLinea() }
             MenuMantener(item = retenido, held = fotoRetenida, hazeState = fondoRetenido, onDismiss = ::soltar,
@@ -542,7 +543,7 @@ private fun NovedadesTab(
                 if (onBuscarTitulo != null) com.example.lector.ui.herramientas.HeldMenuAction(Icons.Rounded.Search, "Buscar en todas") { soltar(); onBuscarTitulo(m.titulo) }
                 com.example.lector.ui.herramientas.HeldMenuAction(Icons.Rounded.Share, "Compartir") {
                     soltar()
-                    compartirTexto(ctxM, runCatching { motor.urlManga(f, m) }.getOrNull()?.let { "${m.titulo}\n$it" } ?: m.titulo)
+                    scopeM.launch { compartirTexto(ctxM, motor.urlManga(f, m)?.let { "${m.titulo}\n$it" } ?: m.titulo) }
                 }
             }
             }

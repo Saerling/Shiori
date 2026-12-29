@@ -86,18 +86,20 @@ fun Inicio(
     }
 
     var ruta by rememberSaveable { mutableStateOf<Ruta?>(null) }
-    // Datos y Acerca de se abren desde Más o desde Ajustes: atrás vuelve a donde estabas.
-    var desdeAjustes by rememberSaveable { mutableStateOf(false) }
-    var rutaPrevia by remember { mutableStateOf<Ruta?>(null) }
-    LaunchedEffect(ruta) {
-        if (ruta == Ruta.Datos || ruta == Ruta.AcercaDe) { if (rutaPrevia != Ruta.Datos && rutaPrevia != Ruta.AcercaDe) desdeAjustes = rutaPrevia == Ruta.Ajustes }
-        rutaPrevia = ruta
-    }
-    fun volverDe(r: Ruta?): Ruta? = if (r == Ruta.Datos || r == Ruta.AcercaDe) (if (desdeAjustes) Ruta.Ajustes else null) else r?.padre()
+    // Estas se abren desde Más (o una pestaña) o desde Ajustes: atrás vuelve a donde estabas.
+    val conOrigen = remember { setOf(Ruta.Datos, Ruta.AcercaDe, Ruta.Categorias, Ruta.Descargas, Ruta.ListadosExt) }
+    var origenRuta by rememberSaveable { mutableStateOf<Ruta?>(null) }
+    var rutaPrevia by rememberSaveable { mutableStateOf<Ruta?>(null) }
     var webUrl by rememberSaveable { mutableStateOf("") }
     var webTitulo by rememberSaveable { mutableStateOf("") }
     var webDesdeExt by rememberSaveable { mutableStateOf(false) }
     val abrirWeb: (String, String) -> Unit = { u, t -> webDesdeExt = ruta == Ruta.ExtDetalle; webUrl = u; webTitulo = t; ruta = Ruta.Web }
+    fun volverDe(r: Ruta?): Ruta? = when (r) {
+        null -> null
+        in conOrigen -> origenRuta
+        Ruta.Web -> if (webDesdeExt) Ruta.ExtDetalle else null
+        else -> r.padre()
+    }
     var detalleId by rememberSaveable { mutableStateOf<String?>(null) }
     // Explorar / extensiones: gestor único + qué extensión o fuente se está viendo.
     val contexto = LocalContext.current
@@ -107,16 +109,16 @@ fun Inicio(
     var extPkg by rememberSaveable { mutableStateOf<String?>(null) }
     var fuenteId by rememberSaveable { mutableStateOf<Long?>(null) }
     // Manga abierto desde una fuente y capítulos que se están leyendo online.
-    var mangaSel by remember { mutableStateOf<MangaFuente?>(null) }
+    var mangaSel by rememberSaveable(stateSaver = SaverManga) { mutableStateOf<MangaFuente?>(null) }
     var generoBuscar by remember { mutableStateOf<String?>(null) } // género tocado en una ficha → se busca en su fuente
-    var desdeNovedades by remember { mutableStateOf(false) } // la ficha se abrió desde Explorar → Novedades
+    var desdeNovedades by rememberSaveable { mutableStateOf(false) } // la ficha se abrió desde Explorar → Novedades
     var capsLectura by remember { mutableStateOf<List<CapituloFuente>>(emptyList()) }
     var capIndice by remember { mutableStateOf(0) }
     var paginaLectura by remember { mutableStateOf(0) }
     // Capítulo y página que hay que abrir al cargar la ficha (cuando se entra desde el historial).
     var reanudar by remember { mutableStateOf<Pair<String, Int>?>(null) }
     // Pantalla a la que vuelve la ficha cuando no se abrió desde la lista de una fuente (p. ej. búsqueda global).
-    var vueltaFicha by remember { mutableStateOf<Ruta?>(null) }
+    var vueltaFicha by rememberSaveable { mutableStateOf<Ruta?>(null) }
     // Estado guardado (búsqueda, modo, desplazamiento…) de la búsqueda global y de la lista de cada fuente: al ir a un
     // manga y volver, siguen como estaban en vez de reiniciarse.
     val estadosPantallas = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
@@ -124,6 +126,45 @@ fun Inicio(
     // al anterior en vez de salir de la ficha. Se vacía al salir de la ficha.
     val fichasAnteriores = remember { androidx.compose.runtime.mutableStateListOf<Pair<Long, MangaFuente>>() }
     var consultaGlobal by rememberSaveable { mutableStateOf("") }
+    // Con qué clave se guarda la búsqueda global abierta: cada una nueva estrena la suya (si no, salía la anterior).
+    var claveGlobal by rememberSaveable { mutableStateOf("global") }
+    // Desde dónde se abrió la búsqueda global o un género: «atrás» vuelve a esa ficha (o a esa lista).
+    val vueltas = remember { androidx.compose.runtime.mutableStateListOf<Vuelta>() }
+    fun guardarVuelta() {
+        val r = ruta ?: return
+        if (r != Ruta.Ficha && r != Ruta.LeerOnline && r != Ruta.FuenteDetalle) return
+        vueltas.add(Vuelta(if (r == Ruta.LeerOnline) Ruta.Ficha else r, fuenteId, mangaSel, desdeNovedades, vueltaFicha, fichasAnteriores.toList(), claveGlobal))
+    }
+    fun abrirGlobal(q: String) {
+        guardarVuelta()
+        if (vueltas.none { it.claveGlobal == claveGlobal }) estadosPantallas.removeState(claveGlobal)
+        claveGlobal = "global_${System.nanoTime()}"
+        consultaGlobal = q; ruta = Ruta.BusquedaGlobal
+    }
+    /** Atrás desde [r] (el gesto y el botón de la pantalla). */
+    fun atrasDe(r: Ruta?) {
+        val v = if (r == Ruta.BusquedaGlobal || r == Ruta.FuenteDetalle) vueltas.removeLastOrNull() else null
+        if (v == null) { ruta = volverDe(r); return }
+        if (v.claveGlobal != claveGlobal) { estadosPantallas.removeState(claveGlobal); claveGlobal = v.claveGlobal }
+        fuenteId = v.fuenteId; mangaSel = v.manga; desdeNovedades = v.desdeNovedades; vueltaFicha = v.vueltaFicha; reanudar = null
+        fichasAnteriores.clear(); fichasAnteriores.addAll(v.anteriores)
+        ruta = v.ruta
+    }
+    // Fichas abiertas con su sitio guardado (se sueltan al salir de ellas).
+    val fichasGuardadas = remember { HashSet<String>() }
+    LaunchedEffect(ruta) {
+        val antes = rutaPrevia
+        if (ruta == antes) return@LaunchedEffect
+        // Al cerrar una página se olvida su sitio; al abrir otra desde ella, no: atrás la deja como estaba.
+        if (antes != null && (ruta == null || volverDe(antes) == ruta)) estadosPantallas.removeState("r_${antes.name}")
+        if (ruta == null) {
+            Ruta.entries.forEach { estadosPantallas.removeState("r_${it.name}") }
+            (vueltas.map { it.claveGlobal } + claveGlobal).forEach { estadosPantallas.removeState(it) }
+            vueltas.clear()
+        }
+        if (ruta in conOrigen && antes?.padre() != ruta) origenRuta = antes?.takeIf { it !in conOrigen && (it == Ruta.Ajustes || it.padre() == Ruta.Ajustes) }
+        rutaPrevia = ruta
+    }
     var migrarId by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Solo en la versión debug: «probar:<paquete>» confía en esa extensión y abre el catálogo de su primera fuente.
@@ -230,7 +271,7 @@ fun Inicio(
                     val n = PruebaMemoria.preparar(ext, pkg, langs.split(',').filter { it.isNotBlank() }.toSet())
                     android.util.Log.i("LectorPrueba", "memoria: $n fuentes, consulta «$q»")
                     if ("relacionados" in modo) PruebaMemoria.relacionados(ext, pkg, q)
-                    else { consultaGlobal = q; ruta = Ruta.BusquedaGlobal }
+                    else abrirGlobal(q)
                 }
                 // «Fuente no disponible»: abre un manga de una fuente que no existe (busca su título en las demás).
                 if (destino?.startsWith("probar-huerfano:") == true && depurable) {
@@ -282,7 +323,7 @@ fun Inicio(
                     if (h != null) {
                         fuenteId = h.first.id; mangaSel = h.second; desdeNovedades = true; vueltaFicha = null; reanudar = null
                         ruta = Ruta.Ficha
-                    } else { consultaGlobal = url; ruta = Ruta.BusquedaGlobal }
+                    } else abrirGlobal(url)
                 }
                 // Prueba de un listado de extensiones: lo mismo que «Añadir listado», sin guardarlo.
                 if (destino?.startsWith("probar-repo:") == true && depurable) {
@@ -325,34 +366,46 @@ fun Inicio(
     // Al cambiar de pestaña la barra vuelve a abrirse.
     LaunchedEffect(tab) { BarraCompacta.activa = false }
 
-    // `ruta` se restaura tras morir el proceso, pero el manga y los capítulos abiertos viven solo en memoria:
-    // sin esto se veía una ficha o un lector vacíos ("No se puede abrir el capítulo").
+    // `ruta` y el manga se restauran tras morir el proceso, pero los capítulos abiertos viven solo en memoria: se abre la
+    // ficha y ella salta al capítulo y la página que quedaron en el historial.
     LaunchedEffect(ruta) {
-        if ((ruta == Ruta.Ficha || ruta == Ruta.LeerOnline) && mangaSel == null) ruta = null
-        else if (ruta == Ruta.LeerOnline && capsLectura.isEmpty()) ruta = Ruta.Ficha
+        val m = mangaSel
+        if ((ruta == Ruta.Ficha || ruta == Ruta.LeerOnline) && m == null) ruta = null
+        else if (ruta == Ruta.LeerOnline && capsLectura.isEmpty()) {
+            reanudar = almacen.historialLinea.firstOrNull { it.fuenteId == fuenteId && it.urlManga == m?.url }?.let { it.capUrl to it.pagina }
+            ruta = Ruta.Ficha
+        }
     }
 
     // Atrás desde una ficha: primero al manga anterior (si se abrió esta desde otra ficha); si no, a donde se venía.
     val volverDeFicha: () -> Unit = {
         val previa = fichasAnteriores.removeLastOrNull()
         if (previa != null) {
+            claveFicha(fuenteId, mangaSel).let { k -> if (fichasAnteriores.none { claveFicha(it.first, it.second) == k }) estadosPantallas.removeState(k) }
             fuenteId = previa.first; mangaSel = previa.second; reanudar = null
         } else ruta = if (desdeNovedades) vueltaFicha else Ruta.FuenteDetalle
     }
-    LaunchedEffect(ruta) { if (ruta != Ruta.Ficha && ruta != Ruta.LeerOnline) fichasAnteriores.clear() }
+    LaunchedEffect(ruta) {
+        if (ruta == Ruta.Ficha || ruta == Ruta.LeerOnline) return@LaunchedEffect
+        fichasAnteriores.clear()
+        if (vueltas.isEmpty()) { fichasGuardadas.toList().forEach { estadosPantallas.removeState(it) }; fichasGuardadas.clear() }
+    }
+
+    // Atrás desde una pestaña lleva a Inicio, y desde Inicio sale. Va antes que los demás: cualquiera de ellos manda más.
+    BackHandler(enabled = activo && ruta == null && detalleId == null && tab != LectorTab.Home) { onTab(LectorTab.Home) }
 
     // Atrás predictivo (Android 14+): mientras se desliza, la página de arriba sigue al dedo; al soltar, se navega.
     val ambitoGesto = rememberCoroutineScope()
     GestoAtras.hayEncima = ruta != null || detalleId != null
-    androidx.activity.compose.PredictiveBackHandler(enabled = activo && ruta != null && detalleId == null) { gesto ->
+    androidx.activity.compose.PredictiveBackHandler(enabled = activo && (ruta != null || detalleId != null)) { gesto ->
         GestoAtras.vuelta?.cancel()
         try {
             gesto.collect { e ->
                 GestoAtras.desdeIzquierda = e.swipeEdge == androidx.activity.BackEventCompat.EDGE_LEFT
                 GestoAtras.progreso = e.progress
             }
-            val mismaPagina = ruta == Ruta.Ficha && fichasAnteriores.isNotEmpty()
-            if (ruta == Ruta.Ficha) volverDeFicha() else ruta = volverDe(ruta)
+            val mismaPagina = detalleId == null && ruta == Ruta.Ficha && fichasAnteriores.isNotEmpty()
+            if (detalleId != null) detalleId = null else if (ruta == Ruta.Ficha) volverDeFicha() else atrasDe(ruta)
             // Entre fichas encadenadas la página sigue arriba: vuelve a su tamaño con muelle, sin salto.
             if (mismaPagina) GestoAtras.vuelta = ambitoGesto.launchGesto {
                 androidx.compose.animation.core.animate(GestoAtras.progreso, 0f, animationSpec = Muelles.espacial()) { v, _ -> GestoAtras.progreso = v }
@@ -364,7 +417,6 @@ fun Inicio(
             throw e
         }
     }
-    BackHandler(enabled = activo && detalleId != null) { detalleId = null }
 
     // Abre la ficha de un manga de una fuente (desde la biblioteca o el historial).
     val abrirEnLinea: (Long, String, String, String?, Pair<String, Int>?) -> Unit = { fId, url, titulo, portada, cap ->
@@ -385,7 +437,22 @@ fun Inicio(
             detalleId = it.id
         }
     }
-    val leerComic: (Comic) -> Unit = { if (it.enLinea) abrirDetalle(it) else alAbrir(it) }
+    // Seguir leyendo: el capítulo por el que vas o, si ya lo terminaste, el siguiente sin leer. Si no se sabe, la ficha.
+    val leerComic: (Comic) -> Unit = { c ->
+        if (!c.enLinea) alAbrir(c) else ambitoGesto.launch {
+            val url = c.urlManga.orEmpty()
+            val e = almacen.historialLinea.firstOrNull { it.fuenteId == c.fuenteId && it.urlManga == url }
+            val cap = if (e != null && !ext.esLeido(c.fuenteId, url, e.capUrl)) e.capUrl to e.pagina else {
+                val caps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.example.lector.CacheFichas.leer(c.fuenteId, url)?.capitulos.orEmpty() }
+                // Del más viejo al más nuevo (la fuente los da al revés).
+                val i = if (e == null) -1 else caps.indexOfFirst { it.url == e.capUrl }
+                val sin = { x: Int -> !ext.esLeido(c.fuenteId, url, caps[x].url) }
+                ((i - 1 downTo 0).firstOrNull(sin) ?: (caps.lastIndex downTo 0).firstOrNull(sin))
+                    ?.let { x -> caps[x].url to ext.paginaDe(c.fuenteId, url, caps[x].url) }
+            }
+            abrirEnLinea(c.fuenteId, url, c.titulo, c.portadaUrl, cap)
+        }
+    }
     LaunchedEffect(mangaPedido) {
         val id = mangaPedido ?: return@LaunchedEffect
         mangaPedido = null
@@ -405,6 +472,8 @@ fun Inicio(
     val capa = when {
         detalleId != null -> "d:$detalleId"
         ruta != null && ruta !in pila -> ruta!!.name
+        // La búsqueda global se queda debajo de la ficha que abrió: al volver sigue ahí, sin abrirse otra vez.
+        pila.isNotEmpty() && desdeNovedades && vueltaFicha != null -> vueltaFicha!!.name
         else -> ""
     }
 
@@ -487,11 +556,11 @@ fun Inicio(
                     onManga = { f, m -> fuenteId = f.id; mangaSel = m; desdeNovedades = true; vueltaFicha = null; reanudar = null; ruta = Ruta.Ficha },
                     almacen = almacen,
                     onMigrar = { migrarId = it.id; ruta = Ruta.MigrarSerie },
-                    onBuscarGlobal = { consultaGlobal = ""; ruta = Ruta.BusquedaGlobal },
-                    onBuscarTitulo = { t -> consultaGlobal = t; ruta = Ruta.BusquedaGlobal },
+                    onBuscarGlobal = { abrirGlobal("") },
+                    onBuscarTitulo = { t -> abrirGlobal(t) },
                     onWeb = abrirWeb,
                 )
-                LectorTab.Library -> Box(Modifier.padding(bottom = 76.dp)) {
+                LectorTab.Library -> Box {
                     BibliotecaScreen(
                         comics = comics,
                         almacen = almacen,
@@ -505,7 +574,7 @@ fun Inicio(
                         alEliminar = alEliminar,
                     )
                 }
-                LectorTab.Updates -> Box(Modifier.statusBarsPadding().padding(bottom = 76.dp).anchoLectura()) {
+                LectorTab.Updates -> Box(Modifier.statusBarsPadding().anchoLectura()) {
                     ActualizacionesScreen(
                         almacen = almacen, ext = ext,
                         // Abre el capítulo nuevo directamente (la ficha carga y salta al lector).
@@ -516,10 +585,10 @@ fun Inicio(
                             )
                         },
                         alAbrirManga = { a -> abrirEnLinea(a.fuenteId, a.urlManga, a.titulo, a.portadaUrl, null) },
-                        alBuscarGlobal = { t -> consultaGlobal = t; ruta = Ruta.BusquedaGlobal },
+                        alBuscarGlobal = { t -> abrirGlobal(t) },
                     )
                 }
-                LectorTab.History -> Box(Modifier.statusBarsPadding().padding(bottom = 76.dp).anchoLectura()) {
+                LectorTab.History -> Box(Modifier.statusBarsPadding().anchoLectura()) {
                     HistorialScreen(
                         comics = visibles, almacen = almacen,
                         alAbrir = leerComic,
@@ -545,7 +614,8 @@ fun Inicio(
             // volver se encoge hacia arriba: scaleOut 260 a 0,82 desde (0,5, 0,22) + fadeOut 180); las demás páginas
             // usan la transición por defecto del NavHost (un octavo de pantalla + fundido de 200).
             transitionSpec = {
-                val vuelta = targetState.isEmpty() || (targetState == Ruta.Ajustes.name && initialState.isNotEmpty())
+                val vuelta = targetState.isEmpty() || (targetState == Ruta.Ajustes.name && initialState.isNotEmpty()) ||
+                    (initialState.isNotEmpty() && !initialState.startsWith("d:") && volverDe(Ruta.valueOf(initialState))?.name == targetState)
                 val portada = (if (vuelta) initialState else targetState).startsWith("d:")
                 if (Mov.reducido) ContentTransform(fadeIn(tween(120)), fadeOut(tween(100)))
                 else if (portada && !vuelta && OrigenToque.rectCapa.containsKey(targetState)) {
@@ -585,8 +655,9 @@ fun Inicio(
           if (clave.isNotEmpty()) AnotarQuieta(clave, transition, quietas)
           Box(
               Modifier.fillMaxSize()
+                  .sinPintarSi { tapada(null) }
                   .arrastrarParaCerrar(clave == capa && clave.startsWith("d:")) { detalleId = null }
-                  .gestoAtras(clave == capa && clave.isNotEmpty())
+                  .gestoAtras(clave == capa && (clave.startsWith("d:") || clave == ruta?.name))
           ) {
             when {
                 clave.isEmpty() -> Box(Modifier.fillMaxSize())
@@ -614,10 +685,12 @@ fun Inicio(
                         Box(Modifier.fillMaxSize().fondoPantalla())
                     }
                 }
-                else -> when (Ruta.valueOf(clave)) {
-                    Ruta.Categorias -> EditarCategoriasScreen(almacen) { ruta = null }
-                    Ruta.Estadisticas -> EstadisticasScreen(visibles, almacen, ext) { ruta = null }
-                    Ruta.Datos -> DatosScreen(almacen, alRecargar) { ruta = volverDe(Ruta.Datos) }
+                else -> estadosPantallas.SaveableStateProvider("r_$clave") { when (Ruta.valueOf(clave)) {
+                    Ruta.Categorias -> EditarCategoriasScreen(almacen) { ruta = volverDe(Ruta.Categorias) }
+                    Ruta.Estadisticas -> EstadisticasScreen(visibles, almacen, ext, { ruta = Ruta.Replay }) { ruta = null }
+                    Ruta.Replay -> com.example.lector.ui.herramientas.ReplayScreen(almacen) { ruta = Ruta.Estadisticas }
+                    Ruta.Datos -> DatosScreen(almacen, alRecargar, { ruta = Ruta.Webdav }) { ruta = volverDe(Ruta.Datos) }
+                    Ruta.Webdav -> com.example.lector.ui.herramientas.WebdavScreen { ruta = Ruta.Datos }
                     Ruta.Ajustes -> AjustesScreen(almacen, { ruta = null }) { ruta = it }
                     Ruta.Apariencia -> AparienciaScreen(almacen) { ruta = Ruta.Ajustes }
                     Ruta.AjBiblioteca -> AjBibliotecaScreen(almacen, { ruta = Ruta.Ajustes }) { ruta = it }
@@ -628,14 +701,14 @@ fun Inicio(
                     Ruta.AjSeguridad -> AjSeguridadScreen(almacen) { ruta = Ruta.Ajustes }
                     Ruta.AjAvanzado -> AjAvanzadoScreen(almacen) { ruta = Ruta.Ajustes }
                     Ruta.AcercaDe -> AcercaDeScreen { ruta = volverDe(Ruta.AcercaDe) }
-                    Ruta.Descargas -> ColaDescargasScreen(almacen) { ruta = null }
-                    Ruta.BusquedaGlobal -> estadosPantallas.SaveableStateProvider("global") { BusquedaGlobalScreen(
-                        ext, almacen, consultaGlobal,
+                    Ruta.Descargas -> ColaDescargasScreen(almacen) { ruta = volverDe(Ruta.Descargas) }
+                    Ruta.BusquedaGlobal -> estadosPantallas.SaveableStateProvider(claveGlobal) { BusquedaGlobalScreen(
+                        ext, almacen, consultaGlobal, tapada = ruta != Ruta.BusquedaGlobal,
                         onManga = { f, m ->
                             fuenteId = f.id; mangaSel = m; desdeNovedades = true; reanudar = null
                             vueltaFicha = Ruta.BusquedaGlobal; ruta = Ruta.Ficha
                         },
-                    ) { ruta = null } }
+                    ) { atrasDe(Ruta.BusquedaGlobal) } }
                     Ruta.MigracionesRecientes -> com.example.lector.ui.migrar.MigracionesRecientesScreen(
                         onAbrir = { m -> abrirEnLinea(m.aId, m.aUrl.orEmpty(), m.titulo, m.portada, null) },
                     ) { ruta = null }
@@ -655,11 +728,11 @@ fun Inicio(
                             onBack = { ruta = null },
                         )
                     }
-                    Ruta.ListadosExt -> ListadosExtScreen(ext) { ruta = null }
+                    Ruta.ListadosExt -> ListadosExtScreen(ext) { ruta = volverDe(Ruta.ListadosExt) }
                     Ruta.ExtDetalle -> ExtDetalleScreen(ext, extPkg.orEmpty(), abrirWeb) { ruta = null }
-                    Ruta.Web -> WebViewScreen(webUrl, webTitulo) { ruta = if (webDesdeExt) Ruta.ExtDetalle else null }
+                    Ruta.Web -> WebViewScreen(webUrl, webTitulo) { ruta = volverDe(Ruta.Web) }
                     Ruta.FuenteDetalle, Ruta.Ficha, Ruta.LeerOnline -> Box(Modifier.fillMaxSize())
-                }
+                } }
             }
           }
         }
@@ -706,8 +779,8 @@ fun Inicio(
                             ext, fuenteId ?: 0L,
                             onManga = { mangaSel = it; desdeNovedades = false; reanudar = null; ruta = Ruta.Ficha },
                             generoBuscar = generoBuscar, alConsumirGenero = { generoBuscar = null },
-                            onBuscarGlobal = { t -> consultaGlobal = t; ruta = Ruta.BusquedaGlobal },
-                        ) { ruta = null } }
+                            onBuscarGlobal = { t -> abrirGlobal(t) },
+                        ) { atrasDe(Ruta.FuenteDetalle) } }
                         Ruta.Ficha -> {
                             val m = mangaSel
                             if (m == null) Box(Modifier.fillMaxSize().fondoPantalla())
@@ -720,7 +793,7 @@ fun Inicio(
                                 },
                                 contentKey = { "${it.first}|${it.second.url}" },
                                 label = "ficha",
-                            ) { (fid, mm) -> FichaMangaScreen(
+                            ) { (fid, mm) -> claveFicha(fid, mm).let { k -> remember(k) { fichasGuardadas.add(k) }; estadosPantallas.SaveableStateProvider(k) { FichaMangaScreen(
                                 ext, fid, mm, almacen, alRecargar,
                                 onBack = volverDeFicha,
                                 onLeer = { caps, i, pagina ->
@@ -729,18 +802,18 @@ fun Inicio(
                                 reanudarCap = reanudar,
                                 alConsumirReanudar = { reanudar = null },
                                 // Vuelve a la lista de la fuente (si la ficha venía de la biblioteca, se abre) y busca el género.
-                                alGenero = { g -> generoBuscar = g; desdeNovedades = false; ruta = Ruta.FuenteDetalle },
-                                alBuscarGlobal = { q -> consultaGlobal = q; ruta = Ruta.BusquedaGlobal },
+                                alGenero = { g -> guardarVuelta(); generoBuscar = g; desdeNovedades = false; ruta = Ruta.FuenteDetalle },
+                                alBuscarGlobal = { q -> abrirGlobal(q) },
                                 alAbrirOtro = { f2, m2 ->
                                     fichasAnteriores.add(fid to mm)
                                     fuenteId = f2.id; mangaSel = m2; reanudar = null
                                 },
-                            ) }
+                            ) } } }
                         }
                         Ruta.LeerOnline -> LeerOnlineScreen(
                             ext, fuenteId ?: 0L, mangaSel?.titulo.orEmpty(), capsLectura, capIndice,
                             almacen = almacen, manga = mangaSel, paginaInicial = paginaLectura,
-                            alBuscarGlobal = { q -> consultaGlobal = q; ruta = Ruta.BusquedaGlobal },
+                            alBuscarGlobal = { q -> abrirGlobal(q) },
                         ) { ruta = Ruta.Ficha }
                         else -> Unit
                         }
@@ -776,18 +849,11 @@ fun Inicio(
                 ) { Column {
                     if (ultimoLinea != null && (ultimo == null || ultimoLinea.leido >= ultimo.leido)) {
                         val e = ultimoLinea
-                        // Cargar la extensión tarda: se pide en segundo plano y, mientras, se usa lo que ya haya en caché.
-                        val fuenteMini = ext.fuente(e.fuenteId)
-                        val cabeceras by produceState(
-                            initialValue = fuenteMini?.let { Motor.actual?.cabeceras(it) }.orEmpty(), fuenteMini?.id,
-                        ) {
-                            value = fuenteMini?.let { Motor.actual?.cabecerasCargando(it) }.orEmpty()
-                        }
                         MiniReaderGenerico(
                             e.titulo, e.capNombre.trim().trimEnd(':').trim().ifBlank { "Seguir leyendo" },
                             onClick = { abrirEnLinea(e.fuenteId, e.urlManga, e.titulo, e.portadaUrl, null) },
                             progreso = if (e.total > 0) ((e.pagina + 1).toFloat() / e.total).coerceIn(0f, 1f) else null,
-                        ) { m -> ImagenRemota(e.portadaUrl, m.clip(CircleShape), cabeceras, fuenteId = e.fuenteId, efectosPortada = false) }
+                        ) { m -> ImagenRemota(e.portadaUrl, m.clip(CircleShape), fuenteId = e.fuenteId, efectosPortada = false) }
                         Spacer(Modifier.height(8.dp))
                     } else if (ultimo != null) {
                         MiniReader(ultimo, almacen, onClick = { abrirDetalle(ultimo) })
@@ -820,11 +886,22 @@ fun Inicio(
         // Hoja del indicador de descargas (la píldora va acoplada encima de la barra flotante).
         if (hojaDescargas) com.example.lector.ui.herramientas.DownloadManagerSheet({ hojaDescargas = false }) { ruta = Ruta.Descargas }
         InformeCopia()
-
-        // Avisos (en lugar de Toast): píldora que cae desde arriba.
-        AvisosHost(Modifier.align(Alignment.TopCenter))
     }
 }
+
+/** Dónde estabas al abrir una búsqueda global o un género desde un manga. */
+private class Vuelta(
+    val ruta: Ruta, val fuenteId: Long?, val manga: MangaFuente?, val desdeNovedades: Boolean, val vueltaFicha: Ruta?,
+    val anteriores: List<Pair<Long, MangaFuente>>, val claveGlobal: String,
+)
+
+private fun claveFicha(fuenteId: Long?, m: MangaFuente?) = "ficha_$fuenteId|${m?.url}"
+
+/** El manga abierto, para seguir en él si Android cierra la app por detrás. */
+private val SaverManga = androidx.compose.runtime.saveable.listSaver<MangaFuente?, String?>(
+    save = { m -> if (m == null) emptyList() else listOf(m.url, m.titulo, m.portadaUrl, m.memo?.takeIf { it.length < 8_000 }) },
+    restore = { l -> MangaFuente(l[0].orEmpty(), l[1].orEmpty(), l[2], l[3]) },
+)
 
 /** Anota en [quietas] si la página [clave] ya terminó de abrirse (ver «tapada»). */
 @Composable

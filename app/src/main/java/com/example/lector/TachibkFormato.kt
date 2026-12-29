@@ -177,9 +177,14 @@ object TachibkFormato {
 
     /** ¿Es una copia .tachibk (protobuf) y no una copia .json de Lector? */
     fun esTachibk(bytes: ByteArray): Boolean {
-        val datos = runCatching { descomprimirSiHace(bytes) }.getOrNull() ?: return false
-        val primero = datos.firstOrNull { !it.toInt().toChar().isWhitespace() } ?: return false
-        return primero.toInt().toChar() != '{'
+        // Basta el primer carácter: no se descomprime entera (una copia grande son decenas de MB).
+        return runCatching {
+            flujo(bytes).use { s ->
+                var b = s.read()
+                while (b >= 0 && b.toChar().isWhitespace()) b = s.read()
+                b >= 0 && b.toChar() != '{'
+            }
+        }.getOrDefault(false)
     }
 
     fun decodificar(bytes: ByteArray): Copia {

@@ -30,7 +30,7 @@ import com.example.lector.ext.ExtManager
 /** Páginas que se abren encima de las pestañas (con animación de deslizamiento). */
 enum class Ruta {
     Categorias, Estadisticas, Datos, Ajustes, Apariencia, AjBiblioteca, AjSeguimiento,
-    AjVisor, AjDescargas, AjExplorar, AjSeguridad, AjAvanzado, AcercaDe,
+    AjVisor, AjDescargas, AjExplorar, AjSeguridad, AjAvanzado, AcercaDe, Replay, Webdav,
     Descargas, BusquedaGlobal, MigrarSerie, MigracionesRecientes,
     // Explorar / extensiones
     ListadosExt, ExtDetalle, FuenteDetalle,
@@ -43,6 +43,8 @@ enum class Ruta {
 fun Ruta.padre(): Ruta? = when (this) {
     Ruta.Apariencia, Ruta.AjBiblioteca, Ruta.AjSeguimiento, Ruta.AjVisor, Ruta.AjDescargas, Ruta.AjExplorar,
     Ruta.AjSeguridad, Ruta.AjAvanzado, Ruta.AcercaDe -> Ruta.Ajustes
+    Ruta.Replay -> Ruta.Estadisticas
+    Ruta.Webdav -> Ruta.Datos
     Ruta.Ficha -> Ruta.FuenteDetalle
     Ruta.LeerOnline -> Ruta.Ficha
     else -> null
@@ -145,12 +147,13 @@ private fun duracion(ms: Long): String {
 
 /** Estadísticas (como la pantalla de Komikku): biblioteca, capítulos, tiempo de lectura, seguimiento y fuentes. */
 @Composable
-fun EstadisticasScreen(comics: List<Comic>, almacen: Almacen, ext: ExtManager, onBack: () -> Unit) {
+fun EstadisticasScreen(comics: List<Comic>, almacen: Almacen, ext: ExtManager, onReplay: () -> Unit = {}, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val enLinea = comics.count { it.enLinea }
     val terminados = comics.count { it.terminado() }
-    val enCurso = comics.count { it.enCurso() }
-    val sinEmpezar = comics.count { it.ultimaPagina == 0 && it.leido == 0L }
+    // Los tres grupos suman el total: abierto alguna vez y sin terminar cuenta como en curso.
+    val enCurso = comics.count { !it.terminado() && (it.enCurso() || it.leido > 0L) }
+    val sinEmpezar = comics.size - terminados - enCurso
     val capsTotales = comics.filter { it.enLinea }.sumOf { it.paginas }
     val sinLeer = comics.filter { it.enLinea }.sumOf { it.sinLeer }
     val paginasLocales = comics.filter { it.leido > 0 && !it.enLinea }.sumOf { it.ultimaPagina + 1 }
@@ -160,14 +163,10 @@ fun EstadisticasScreen(comics: List<Comic>, almacen: Almacen, ext: ExtManager, o
         comics.filter { it.enLinea }.groupingBy { it.fuenteId }.eachCount().entries.sortedByDescending { it.value }.take(6)
             .map { (id, n) -> (ext.fuente(id)?.nombre ?: "Fuente $id") to n }
     }
-    // Replay: subpantalla propia, sin ruta nueva.
-    var verReplay by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    if (verReplay) { com.example.lector.ui.herramientas.ReplayScreen(almacen) { verReplay = false }; return }
-
     PaginaAjustes("Estadísticas", onBack) {
-        com.example.lector.ui.herramientas.ReplayTarjeta(almacen) { verReplay = true }
+        com.example.lector.ui.herramientas.ReplayTarjeta(almacen) { onReplay() }
         // Esta semana: capítulos por día en barras que crecen con rebote (hoy resaltado).
-        val semanaDias = remember(almacen.historialLinea, comics) { lecturasPorDia(almacen, comics, 7) }
+        val semanaDias = rememberLecturasPorDia(comics, 7)
         val letras = remember {
             val n = listOf("D", "L", "M", "X", "J", "V", "S")
             (6 downTo 0).map { atras -> java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, -atras) }.get(java.util.Calendar.DAY_OF_WEEK).let { n[it - 1] } }
@@ -239,20 +238,22 @@ private fun AnilloBiblioteca(terminados: Int, enCurso: Int, sinEmpezar: Int, tot
         Box(Modifier.size(150.dp), Alignment.Center) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize().then(Modifier.rotate(-90f + (1f - p) * -40f))) {
                 val grosor = 16.dp.toPx()
-                val hueco = 6f
-                var inicio = 0f
+                // Las puntas redondas sobresalen casi 7° por lado: el hueco las separa y hasta el grupo más pequeño se ve.
+                val grupos = valores.count { it > 0 }
+                val hueco = if (grupos > 1) 16f else 0f
+                var inicio = hueco / 2
                 drawArc(LectorColors.PillFill, 0f, 360f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(grosor),
                     topLeft = androidx.compose.ui.geometry.Offset(grosor / 2, grosor / 2),
                     size = androidx.compose.ui.geometry.Size(size.width - grosor, size.height - grosor))
                 valores.forEachIndexed { i, v ->
-                    val barrido = (v.toFloat() / suma * 360f - hueco).coerceAtLeast(0f) * p
+                    val barrido = if (v > 0) (v.toFloat() / suma * (360f - hueco * grupos)).coerceAtLeast(1f) * p else 0f
                     if (barrido > 0f) drawArc(
                         colores[i], inicio, barrido, false,
                         style = androidx.compose.ui.graphics.drawscope.Stroke(grosor, cap = androidx.compose.ui.graphics.StrokeCap.Round),
                         topLeft = androidx.compose.ui.geometry.Offset(grosor / 2, grosor / 2),
                         size = androidx.compose.ui.geometry.Size(size.width - grosor, size.height - grosor),
                     )
-                    inicio += v.toFloat() / suma * 360f * p
+                    if (v > 0) inicio += barrido + hueco * p
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

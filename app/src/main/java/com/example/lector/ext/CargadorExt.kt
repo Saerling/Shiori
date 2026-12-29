@@ -152,6 +152,7 @@ object CargadorExt {
 
     // pkg:versionCode:firma -> fuentes cargadas de esa extensión
     private val cache = ConcurrentHashMap<String, List<Source>>()
+    private val candados = ConcurrentHashMap<String, Any>()
 
     private fun clave(e: ExtInstalada) = "${e.pkg}:${e.versionCode}:${e.firma}"
 
@@ -166,7 +167,8 @@ object CargadorExt {
     fun fuentes(ctx: Context, e: ExtInstalada): List<Source> {
         usos[e.pkg] = android.os.SystemClock.elapsedRealtime()
         cache[clave(e)]?.let { return it }
-        val lista = synchronized(this) {
+        // Un candado por extensión: con uno solo para todas, abrir una ficha esperaba a que cargaran las de una búsqueda.
+        val lista = synchronized(candados.getOrPut(e.pkg) { Any() }) {
             cache[clave(e)]?.let { return it }
             cache.keys.filter { it.startsWith("${e.pkg}:") }.forEach { cache.remove(it) } // versiones viejas
             val nueva = try { cargar(ctx, e.pkg) } catch (t: Throwable) { alFallar?.invoke(e, t); throw t }

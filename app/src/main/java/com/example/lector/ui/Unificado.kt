@@ -225,7 +225,7 @@ fun CampoTextoShiori(
 // ───── Listas con animación de entrada, salida y recolocación (Modifier.animateItem), como en Komikku ─────
 
 @Composable
-private fun Modifier.animarItem(scope: androidx.compose.foundation.lazy.LazyItemScope): Modifier = with(scope) {
+internal fun Modifier.animarItem(scope: androidx.compose.foundation.lazy.LazyItemScope): Modifier = with(scope) {
     if (Mov.reducido) this@animarItem else this@animarItem.animateItem(
         fadeInSpec = tween(220, easing = EnfasisEasing),
         placementSpec = androidx.compose.animation.core.spring(

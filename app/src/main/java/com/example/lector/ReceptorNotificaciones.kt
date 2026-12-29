@@ -27,11 +27,16 @@ class ReceptorNotificaciones : BroadcastReceiver() {
                 Thread {
                     runCatching {
                         val ext = com.example.lector.ext.ExtManager.obtener(app)
-                        ext.marcarLeidos(f, u, caps)
                         val alm = Almacen.obtener(app)
+                        ext.marcarLeidos(f, u, caps)
+                        val avances = AccionesCapitulos.trasMarcar(app, listOf(CapitulosDe(f, u, caps)), true)
                         alm.quitarActualizaciones(caps.map { "$f|$u|$it" }.toSet())
+                        Notificaciones.quitarDeManga(app, i.getIntExtra("id_notif", 0))
+                        // Android puede cerrar la app en cuanto acabe este aviso: primero se deja en el disco y luego se sube.
+                        alm.guardarPendiente(); ext.guardarPendiente()
+                        Persistencia.hilo.submit { }.get(5, java.util.concurrent.TimeUnit.SECONDS)
+                        kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(4_000) { AccionesCapitulos.subirProgreso(app, avances) } }
                     }
-                    Notificaciones.quitar(app, i.getIntExtra("id_notif", 0))
                     r.finish()
                 }.start()
             }

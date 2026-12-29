@@ -85,12 +85,17 @@ import kotlin.math.roundToInt
 object BarraCompacta {
     var activa by mutableStateOf(false)
 
-    /** Se engancha a las pestañas: bajar recoge la barra; subir la despliega. */
+    /** Se engancha a las pestañas: bajar recoge la barra; subir (o llegar arriba del todo) la despliega. */
     val conexion = object : NestedScrollConnection {
+        // Cuenta lo recorrido, no lo que se movió en un fotograma: a 120 Hz, o deslizando despacio, no llegaba nunca.
+        private val umbral = 24f * android.content.res.Resources.getSystem().displayMetrics.density
+        private var recorrido = 0f
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
             val dy = consumed.y
-            if (dy < -6f) { if (!activa) activa = true }
-            else if (dy > 6f) { if (activa) activa = false }
+            if (recorrido * dy < 0f) recorrido = 0f
+            recorrido += dy
+            if (recorrido < -umbral) { recorrido = 0f; if (!activa) activa = true }
+            else if (recorrido > umbral || available.y > 0f) { recorrido = 0f; if (activa) activa = false }
             return Offset.Zero
         }
     }

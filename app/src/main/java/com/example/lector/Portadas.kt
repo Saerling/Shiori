@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -50,16 +51,32 @@ object Portadas {
             }.getOrNull()?.also { memoria.put(id, it) }
         }
     }
+
+    /** Guarda la portada bajada de internet de un manga de la biblioteca que no la tenía: la próxima vez sale sin su extensión. */
+    fun guardarRemota(almacen: Almacen, id: String, img: ImageBitmap) = Persistencia.enFondo {
+        val f = almacen.portadaDe(id)
+        if (f.exists() || almacen.comic(id) == null) return@enFondo
+        val tmp = File(f.path + ".tmp")
+        val bien = tmp.outputStream().use { img.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
+        if (!bien || !tmp.renameTo(f)) tmp.delete()
+    }
 }
 
-/** Portada guardada de una serie (null mientras carga o si no tiene). Se refresca si cambia la biblioteca. */
+/** La portada guardada: [lista] = ya se miró en el disco ([img] null entonces quiere decir que no tiene). */
+class PortadaLeida(val img: ImageBitmap?, val lista: Boolean)
+
+/** Portada guardada de una serie. Se refresca si se cambia la portada. */
 @Composable
-fun rememberPortada(almacen: Almacen, id: String): ImageBitmap? {
-    val version = almacen.version
-    var img by remember(id) { mutableStateOf(Portadas.enMemoria(id)) }
+fun rememberPortadaLeida(almacen: Almacen, id: String): PortadaLeida {
+    val version = almacen.versionPortadas
+    var leida by remember(id) { mutableStateOf(Portadas.enMemoria(id).let { PortadaLeida(it, it != null) }) }
     LaunchedEffect(id, version) {
-        val actual = Portadas.enMemoria(id)
-        img = actual ?: Portadas.cargar(almacen.portadaDe(id), id)
+        val img = Portadas.enMemoria(id) ?: Portadas.cargar(almacen.portadaDe(id), id)
+        if (!leida.lista || leida.img !== img) leida = PortadaLeida(img, true)
     }
-    return img
+    return leida
 }
+
+/** Solo la imagen (null mientras carga o si no tiene). */
+@Composable
+fun rememberPortada(almacen: Almacen, id: String): ImageBitmap? = rememberPortadaLeida(almacen, id).img

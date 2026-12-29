@@ -81,7 +81,6 @@ fun ReplayTarjeta(almacen: Almacen, onClick: () -> Unit) {
 
 @Composable
 fun ReplayScreen(almacen: Almacen, onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { ReplayRegistro.iniciar(ctx, almacen) }
     var periodo by rememberSaveable { mutableIntStateOf(1) }

@@ -48,8 +48,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -59,6 +61,8 @@ import com.example.lector.ui.ArranqueOverlay
 import com.example.lector.ui.Inicio
 import com.example.lector.ui.LectorTab
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -144,8 +148,11 @@ class MainActivity : ComponentActivity() {
         com.example.lector.ui.Imagenes.iniciar(applicationContext)
         Notificaciones.crearCanales(applicationContext)
         Programador.programar(applicationContext)
+        // Abierta de nuevo, o Android la cerró por detrás: cuenta el tiempo que llevaba fuera. Al recrearse (tamaño de letra) sigue como estaba.
+        val fuera = savedInstanceState?.getLong("salio") ?: 0L
+        bloqueada = almacen.bloqueo && dispositivoSeguro() && (savedInstanceState == null || savedInstanceState.getBoolean("bloqueada", true) ||
+            (fuera > 0L && System.currentTimeMillis() - fuera >= almacen.bloqueoMinutos * 60_000L))
         if (savedInstanceState == null) {
-            bloqueada = almacen.bloqueo && dispositivoSeguro()
             pedirPermisoNotificaciones()
             // App abierta de nuevo: Novedades se vuelven a pedir (dentro de la misma sesión se reutilizan).
             com.example.lector.ui.NovedadesGuardadas.olvidar()
@@ -176,6 +183,12 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         procesarEnlace(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("bloqueada", bloqueada)
+        outState.putLong("salio", if (isChangingConfigurations) 0L else System.currentTimeMillis())
     }
 
     override fun onStop() {
@@ -209,7 +222,7 @@ class MainActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     private fun pedirDesbloqueo() {
         val km = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
-        val i = km?.createConfirmDeviceCredentialIntent("Lector", "Desbloquea para entrar")
+        val i = km?.createConfirmDeviceCredentialIntent("Shiori", "Desbloquea para entrar")
         if (i == null) bloqueada = false else runCatching { desbloqueo.launch(i) }.onFailure { bloqueada = false }
     }
 
@@ -302,6 +315,10 @@ fun App(
     LaunchedEffect(oscuro) { alCambiarTema(oscuro) }
     val ctxTema = LocalContext.current
     LaunchedEffect(almacen.modoTema) { almacen.modoTema.decirAlSistema(ctxTema) }
+    // Al cambiar el ajuste se aplica ya (onStart solo lo ponía al volver a la app).
+    LaunchedEffect(almacen.pantallaSegura) {
+        (ctxTema as? android.app.Activity)?.window?.setFlags(if (almacen.pantallaSegura) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
+    }
     LaunchedEffect(arranque, bloqueada) { com.example.lector.ui.ArranqueRevelado.lista = !arranque && !bloqueada }
     LectorTheme(acento = colorDePaleta(almacen.paleta, oscuro).let { c -> remember(c, TemaActual.oscuro, TemaActual.luz) { com.example.lector.ui.legibleSobreLuz(c) } }, oscuro = oscuro, puro = puro) {
       // Sin ripple de Material en toda la app: cada componente da su propia
@@ -328,6 +345,8 @@ fun App(
                 },
             ) { Contenido(almacen, destino, alConsumirDestino) }
             com.example.lector.ui.PanelesHost()
+            // Aquí y no dentro de Inicio, que no se dibuja mientras lees un cómic tuyo.
+            com.example.lector.ui.AvisosHost(Modifier.align(Alignment.TopCenter))
             if (arranque) ArranqueOverlay { arranque = false }
             if (!bloqueada) com.example.lector.ui.DialogoActualizacion()
             if (bloqueada) PantallaBloqueo(alDesbloquear)
@@ -372,12 +391,22 @@ private fun Contenido(almacen: Almacen, destino: String?, alConsumirDestino: () 
     val contexto = LocalContext.current
     val scope = rememberCoroutineScope()
     var comics by remember { mutableStateOf(almacen.cargar()) }
-    var abierto by remember { mutableStateOf<Comic?>(null) }
+    // Se guarda cuál es: si Android cierra la app por detrás, al volver sigues en el cómic que leías.
+    var abierto by rememberSaveable(stateSaver = Saver<Comic?, String>(save = { it?.id }, restore = { almacen.comic(it) })) { mutableStateOf<Comic?>(null) }
     var importando by remember { mutableStateOf(false) }
     // Pestaña de la barra inferior y vista (biblioteca/historial) dentro de la pestaña Biblioteca.
     var tab by rememberSaveable { mutableStateOf(LectorTab.Home) }
     // Al terminar una copia (crear o restaurar) se relee la biblioteca.
     LaunchedEffect(TareaCopia.terminadas) { if (TareaCopia.terminadas > 0) comics = almacen.cargar() }
+    // Y con cualquier cambio de la biblioteca (marcar, añadir, una revisión): agrupados, y no mientras hay una página encima
+    // (al cerrarla se relee), así leer no recalcula las pestañas tapadas en cada página.
+    LaunchedEffect(Unit) {
+        snapshotFlow { if (abierto != null || com.example.lector.ui.GestoAtras.hayEncima) null else almacen.version }.conflate().collect {
+            if (it != null) { comics = almacen.cargar(); delay(if (Actualizador.corriendo) 1_500 else 80) }
+        }
+    }
+    // Una notificación o un enlace piden otra pantalla: se cierra el cómic que la taparía.
+    LaunchedEffect(destino) { if (destino != null && abierto != null) { abierto = null; comics = almacen.cargar() } }
 
     // Con sesión de AniList: averigua el nombre de usuario y sube lo que quedó pendiente.
     // Se repite al volver a la biblioteca.
@@ -452,8 +481,9 @@ private fun Contenido(almacen: Almacen, destino: String?, alConsumirDestino: () 
     // Inicio se queda en composición mientras lees: así, al cerrar el capítulo, vuelves exactamente donde estabas
     // (ficha abierta, scroll, lista de la extensión...) en vez de recargar todo desde cero.
     Box(Modifier.fillMaxSize()) {
-        // Con el lector encima no se dibuja (el lector es opaco): sigue vivo, pero no gasta.
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (abierto != null) 0f else 1f }) { Inicio(
+        // Con el lector encima y ya quieto no se dibuja (el lector es opaco): sigue vivo, pero no gasta.
+        val lectorQuieto = remember { mutableStateOf(false) }
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (lectorQuieto.value) 0f else 1f }) { Inicio(
             tab = tab,
             onTab = { tab = it },
             comics = comics,
@@ -470,16 +500,26 @@ private fun Contenido(almacen: Almacen, destino: String?, alConsumirDestino: () 
             alConsumirDestino = alConsumirDestino,
             activo = actual == null,
         ) }
-        if (actual != null) {
-            val cerrar = {
-                abierto = null
-                comics = almacen.cargar()
-            }
+        val cerrar = {
+            abierto = null
+            comics = almacen.cargar()
+        }
+        // La misma transición que las demás páginas que se abren encima (ver CapaEncima). Mientras se va, sigue pintando el último.
+        var ultimo by remember { mutableStateOf(actual) }
+        if (actual != null) ultimo = actual
+        androidx.compose.animation.AnimatedVisibility(actual != null, enter = com.example.lector.ui.Mov.entraCapa(), exit = com.example.lector.ui.Mov.saleCapa()) {
+            val c = ultimo ?: return@AnimatedVisibility
+            val visible = androidx.compose.animation.EnterExitState.Visible
+            val quieto = transition.currentState == visible && transition.targetState == visible
+            SideEffect { lectorQuieto.value = quieto }
+            androidx.compose.runtime.DisposableEffect(Unit) { onDispose { lectorQuieto.value = false } }
             BackHandler { cerrar() }
             // El lector tapa todo y se queda con los toques (Inicio sigue vivo debajo).
             Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
-                LectorScreen(comic = actual, almacen = almacen, alCerrar = cerrar)
+                LectorScreen(comic = c, almacen = almacen, alCerrar = cerrar)
             }
+            // Mientras se va, «atrás» no llega al lector que sale.
+            BackHandler(transition.targetState == androidx.compose.animation.EnterExitState.PostExit) { }
         }
     }
 }
@@ -503,7 +543,7 @@ private fun DialogoFallo(texto: String, alCerrar: () -> Unit) {
         confirmButton = {
             androidx.compose.material3.TextButton(onClick = {
                 val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                cm?.setPrimaryClip(android.content.ClipData.newPlainText("Error de Lector", texto))
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("Error de Shiori", texto))
                 Toast.makeText(ctx, "Copiado", Toast.LENGTH_SHORT).show()
             }) { Text("Copiar") }
         },

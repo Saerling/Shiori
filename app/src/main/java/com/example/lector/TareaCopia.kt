@@ -7,16 +7,24 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Crear o restaurar una copia de seguridad en segundo plano, con su avance visible en la app (la píldora de arriba)
+ * Crear o restaurar una copia de seguridad en segundo plano, con su avance visible en la app (Ajustes → Datos)
  * y en una notificación, y un informe al terminar (lo que salió bien, avisos y errores).
- * Sigue aunque cambies de pantalla. Solo puede haber una a la vez.
+ * Sigue aunque cambies de pantalla o de app ([TrabajoTareaCopia]). Solo puede haber una a la vez.
  */
 object TareaCopia {
 
@@ -63,21 +71,30 @@ object TareaCopia {
             // Android limita las notificaciones por segundo: se actualiza como mucho ~3 veces por segundo.
             if (ahora - ultimaNotif > 350 || f >= 1f) {
                 ultimaNotif = ahora
-                Notificaciones.mostrar(
-                    ctx, Notificaciones.ID_COPIA,
-                    Notificaciones.progreso(ctx, Notificaciones.CANAL_COPIAS, titulo, detalle, (f * 1000).toInt(), 1000, DESTINO, Notificaciones.ID_COPIA),
-                )
+                Notificaciones.mostrar(ctx, Notificaciones.ID_COPIA_AVANCE, aviso(ctx, TareaCopia.estado))
             }
         }
     }
 
     const val DESTINO = "copia"
 
+    internal fun aviso(ctx: Context, e: Estado?) = Notificaciones.progreso(
+        ctx, Notificaciones.CANAL_COPIAS, e?.titulo ?: "Copia de seguridad", e?.detalle ?: "Preparando…",
+        ((e?.fraccion ?: 0f) * 1000).toInt(), 1000, DESTINO, Notificaciones.ID_COPIA,
+    )
+
     /** Lanza el trabajo si no hay otro en marcha. Devuelve false si ya había uno. */
     fun lanzar(ctx: Context, titulo: String, trabajo: suspend Avance.() -> Informe): Boolean {
         if (ocupada) return false
         val app = ctx.applicationContext
         estado = Estado(titulo, 0f, "Preparando…")
+        // Con la app detrás, Android congela lo que no esté en primer plano: una copia grande se quedaba a medias.
+        runCatching {
+            WorkManager.getInstance(app).enqueueUniqueWork(
+                "tarea_copia", ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<TrabajoTareaCopia>().setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST).build(),
+            )
+        }
         scope.launch {
             val inicio = SystemClock.elapsedRealtime()
             val r = try {
@@ -92,10 +109,19 @@ object TareaCopia {
             informeVisto = false
             estado = null
             terminadas++
+            Notificaciones.quitar(app, Notificaciones.ID_COPIA_AVANCE)
             notificarFin(app, r)
+            // En la propia app también se dice cómo acabó: con errores o avisos se abre el informe.
+            if (aLaVista()) {
+                if (r.conErrores || r.avisos.isNotEmpty()) { informeVisto = true; verInforme = true }
+                else com.example.lector.ui.Avisos.mostrar(if (titulo.startsWith("Restaurando")) "Copia restaurada" else "Copia guardada")
+            }
         }
         return true
     }
+
+    private fun aLaVista(): Boolean = android.app.ActivityManager.RunningAppProcessInfo()
+        .also { android.app.ActivityManager.getMyMemoryState(it) }.importance == android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
 
     private fun notificarFin(ctx: Context, r: Informe) {
         val resumen = buildString {
@@ -118,4 +144,20 @@ object TareaCopia {
     fun duracion(ms: Long): String =
         if (ms < 60_000) String.format(java.util.Locale.getDefault(), "%.1f s", ms / 1000f)
         else "${ms / 60_000} min ${(ms % 60_000) / 1000} s"
+}
+
+/** Mantiene la app en primer plano mientras [TareaCopia] trabaja (la tarea corre allí; aquí solo se espera). */
+class TrabajoTareaCopia(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun getForegroundInfo(): ForegroundInfo =
+        Notificaciones.primerPlano(Notificaciones.ID_COPIA_AVANCE, TareaCopia.aviso(applicationContext, TareaCopia.estado))
+
+    override suspend fun doWork(): Result {
+        if (TareaCopia.ocupada) {
+            Notificaciones.crearCanales(applicationContext)
+            runCatching { setForeground(getForegroundInfo()) }
+            while (TareaCopia.ocupada) delay(300)
+        }
+        Notificaciones.quitar(applicationContext, Notificaciones.ID_COPIA_AVANCE)
+        return Result.success()
+    }
 }

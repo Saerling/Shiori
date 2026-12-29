@@ -11,7 +11,10 @@ import java.util.zip.ZipFile
 
 // Un archivo .cbz es un .zip con imágenes dentro. Aquí lo leemos.
 object Cbz {
-    private val extensiones = setOf("jpg", "jpeg", "png", "webp", "gif")
+    private val extensiones = setOf("jpg", "jpeg", "png", "webp", "gif") +
+        // Los que Android sabe abrir según su versión.
+        (if (android.os.Build.VERSION.SDK_INT >= 28) setOf("heic", "heif") else emptySet()) +
+        (if (android.os.Build.VERSION.SDK_INT >= 31) setOf("avif") else emptySet())
 
     // ¿Este píxel se distingue del color de fondo?
     private fun distinto(pixel: Int, fondo: Int): Boolean {

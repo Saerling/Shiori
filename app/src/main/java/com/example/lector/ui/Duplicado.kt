@@ -19,9 +19,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowForward
@@ -82,6 +85,7 @@ fun DialogoDuplicado(ext: ExtManager, almacen: Almacen, alRecargar: () -> Unit, 
     fun cerrar() { if (!migrando) Duplicados.pedido = null }
 
     AnimatedVisibility(p != null, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
+        androidx.activity.compose.BackHandler(enabled = p != null) { cerrar() }
         Box(
             Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).pointerInput(Unit) { detectTapGestures { cerrar() } },
             Alignment.Center,
@@ -95,8 +99,9 @@ fun DialogoDuplicado(ext: ExtManager, almacen: Almacen, alRecargar: () -> Unit, 
                 exit = scaleOut(tween(140), targetScale = 0.97f) + fadeOut(tween(120)),
             ) {
                 Column(
-                    Modifier.padding(24.dp).widthIn(max = 420.dp).fillMaxWidth().clip(SuaveShape(30.dp))
-                        .background(LectorColors.Hoja).pointerInput(Unit) { detectTapGestures { } }.padding(22.dp),
+                    Modifier.safeDrawingPadding().padding(24.dp).widthIn(max = 420.dp).fillMaxWidth().clip(SuaveShape(30.dp))
+                        .background(LectorColors.Hoja).pointerInput(Unit) { detectTapGestures { } }
+                        .verticalScroll(rememberScrollState()).padding(22.dp), // con el celular girado no cabe entera
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     // Las dos portadas: la que tienes → la nueva.
@@ -121,7 +126,7 @@ fun DialogoDuplicado(ext: ExtManager, almacen: Almacen, alRecargar: () -> Unit, 
                     Spacer(Modifier.height(6.dp))
                     LText(
                         "«${d.existente.titulo}» está guardado desde $nombreViejo. ¿Qué quieres hacer?",
-                        LectorType.Body, color = LectorColors.Muted,
+                        LectorType.Body, color = LectorColors.Muted, maxLines = 4,
                     )
                     Spacer(Modifier.height(18.dp))
                     PillButton("Ver el que tengo", Icons.Rounded.ArrowForward, {

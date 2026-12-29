@@ -18,4 +18,8 @@ fun Comic.enCurso(): Boolean =
 
 fun Comic.terminado(): Boolean =
     if (enLinea) paginas > 0 && ultimaPagina >= paginas
-    else leido > 0 && paginas > 0 && ultimaPagina >= paginas - 1
+    // Con la página basta (también si se marcó como leído sin abrirlo); con una sola página, la 0 no dice nada: hay que haberlo leído.
+    else ultimaPagina >= paginas - 1 && (paginas > 1 || paginas == 1 && leido > 0)
+
+/** «1 capítulo», «3 capítulos». */
+fun plural(n: Int, uno: String, varios: String): String = if (n == 1) "1 $uno" else "$n $varios"

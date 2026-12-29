@@ -198,6 +198,9 @@ fun AjustesVisorContenido(
     modoActual: ModoVisor? = null,
     paraSerie: Boolean = false,
     alElegirModo: ((ModoVisor, Boolean) -> Unit)? = null,
+    /** Autodesplazamiento en marcha y cómo encenderlo o apagarlo (solo con el lector abierto). */
+    autodesplaza: Boolean = false,
+    alAutodesplazar: ((Boolean) -> Unit)? = null,
 ) {
     var soloSerie by remember { mutableStateOf(paraSerie) }
     val modo = modoActual ?: almacen.modoVisor
@@ -259,6 +262,9 @@ fun AjustesVisorContenido(
         FilaSwitch("Mantener la pantalla encendida", null, almacen.mantenerEncendida) { almacen.elegirMantenerEncendida(it) }
         BloqueVisor("Páginas que se precargan", "${almacen.precargaPaginas}") {
             GrupoVisor(listOf("2", "4", "6", "8", "10"), (almacen.precargaPaginas / 2 - 1).coerceIn(0, 4)) { almacen.precargaPaginas = (it + 1) * 2 }
+        }
+        if (alAutodesplazar != null) {
+            FilaSwitch("Desplazar solo", "Avanza sin tocar la pantalla. Un toque lo detiene", autodesplaza) { alAutodesplazar(it) }
         }
         BloqueVisor("Velocidad del autodesplazamiento", "${almacen.velocidadAuto.roundToInt()}") {
             DeslizadorVisor(almacen.velocidadAuto, 1f..10f, 8) { almacen.velocidadAuto = it.roundToInt().toFloat() }

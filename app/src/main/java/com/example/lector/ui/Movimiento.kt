@@ -28,19 +28,23 @@ import com.example.lector.textoSobre
 import kotlinx.coroutines.delay
 
 /**
- * Entrada escalonada: el aparecer  (ui/mochy/RevealOnAppear.kt), fundido y subida de 20 dp la
- * primera vez que aparece; el elemento [indice] espera [pasoMs] por cada uno de delante (hasta 6). Solo ocurre una
- * vez (el estado de «ya visto» se guarda con rememberSaveable); con el movimiento reducido no se anima.
+ * Entrada escalonada la primera vez que aparece; el elemento [indice] espera [pasoMs] por cada uno de delante (hasta 6). Solo
+ * ocurre una vez (se guarda con rememberSaveable: ni al volver a la pestaña ni al volver a pasar por la lista); con el
+ * movimiento reducido no se anima. Con [enLista], solo lo que se ve al abrir (los 12 primeros), sin desenfoque: lo que
+ * llega al deslizar sale ya puesto.
  */
 @Composable
-fun Modifier.entrada(indice: Int, pasoMs: Int = 60): Modifier {
+fun Modifier.entrada(indice: Int, pasoMs: Int = 60, enLista: Boolean = false): Modifier {
     if (MovimientoReducido.activo) return this
-    val visto = rememberVistos()
-    return this.aparecer(
-        key = "entrada",
-        seenState = visto,
-        delayMillis = indice.coerceIn(0, 6) * pasoMs,
-    )
+    var visto by rememberSaveable { mutableStateOf(false) }
+    val quieto = remember { visto || (enLista && indice >= 12) }
+    if (quieto) return this
+    val a = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        visto = true
+        a.animateTo(1f, tween(if (enLista) 320 else 620, indice.coerceIn(0, 6) * (if (enLista) minOf(pasoMs, 30) else pasoMs), EnfasisEasing))
+    }
+    return if (enLista) this.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 8.dp.toPx() } else this.entradaDesenfocada { a.value }
 }
 
 /** Colores que salen de una portada: un fondo muy oscuro del mismo tono y un acento claro. */

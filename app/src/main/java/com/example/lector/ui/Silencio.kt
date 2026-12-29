@@ -39,11 +39,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 
 /*
  * «Silencio»: la identidad propia de Shiori 3.
@@ -67,20 +70,54 @@ fun BarraSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit, modifier: 
     // Como en iOS 26: mientras bajas por una lista la cápsula se recoge hasta quedarse en la pestaña activa; al subir
     // (o al tocarla) vuelve a abrirse. La búsqueda sigue en su esfera.
     val compacta = BarraCompacta.activa
-    val abierta by animateFloatAsState(if (compacta) 0f else 1f, spring(dampingRatio = 0.82f, stiffness = 420f), label = "barraAbierta")
-    val luz = rememberSobreLuz()
+    // El pliegue y la luz se leen al medir y al dibujar: abrir o cerrar la barra no la recompone en cada fotograma.
+    val abierta = animateFloatAsState(if (compacta) 0f else 1f, spring(dampingRatio = 0.82f, stiffness = 420f), label = "barraAbierta")
+    val luzEstado = rememberSobreLuz()
+    val luz: () -> Float = remember(luzEstado) { { luzEstado.value } }
+    val plegada: () -> Float = remember(abierta) { { abierta.value } }
+    // Cuánto necesita la elegida para su nombre entero (22 del icono + 7 + el texto + 8 a cada lado). La letra crece como mucho un 15 %:
+    // más ya no cabe junto a las otras cuatro.
+    val densidad = androidx.compose.ui.platform.LocalDensity.current
+    val estiloNombre = LectorType.Body.copy(fontSize = if (densidad.fontScale > 1.15f) (13f * 1.15f / densidad.fontScale).sp else 13.sp, fontWeight = FontWeight.SemiBold)
+    val medidor = androidx.compose.ui.text.rememberTextMeasurer()
+    val anchos = remember(medidor, estiloNombre, densidad) {
+        pestanas.map { medidor.measure(nombrePestana(it), estiloNombre, maxLines = 1).size.width + with(densidad) { 45.dp.roundToPx() } }
+    }
+    val elegida = pestanas.map { t -> animateFloatAsState(if (t == selected) 1f else 0f, spring(dampingRatio = 0.9f, stiffness = 500f), label = "pesoPestana") }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         val forma = CircleShape
         Box(Modifier.weight(1f).height(62.dp)) {
-            Box(Modifier.fillMaxHeight().anchoFraccion(62.dp) { abierta }.vidrioFlotante(forma, sobreLuz = luz).destelloToque()) {
+            Box(Modifier.fillMaxHeight().anchoFraccion(62.dp, plegada).vidrioFlotante(forma, sobreLuz = luz).destelloToque()) {
                 // La pestaña elegida se ensancha y enseña su nombre AL LADO del icono, dentro de su cápsula de luz
                 // (antes: cinco nombres de 9 sp debajo de los iconos, apretados). El ancho fluye con un muelle.
-                Row(Modifier.fillMaxSize().padding(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    pestanas.forEach { t ->
-                        PestanaBarra(t, t == selected, abierta, compacta, luz) {
-                            if (compacta) { Tacto.tic(); BarraCompacta.activa = false } else onSelect(t)
+                androidx.compose.ui.layout.Layout(
+                    modifier = Modifier.fillMaxSize().padding(5.dp),
+                    content = {
+                        pestanas.forEach { t ->
+                            PestanaBarra(t, t == selected, plegada, compacta, luz, estiloNombre) {
+                                if (compacta) { Tacto.tic(); BarraCompacta.activa = false } else onSelect(t)
+                            }
                         }
+                    },
+                ) { medibles, c ->
+                    // Recogida: las demás se quedan sin ancho y la elegida ocupa la cápsula.
+                    val k = plegada().coerceIn(0.0001f, 1f) // nunca 0: en Explorar no hay elegida y hay que poder tocarla para abrirla
+                    val w = c.maxWidth.toFloat()
+                    val minimo = w * 2.3f / 6.3f
+                    val tope = maxOf(minimo, w - 34.dp.toPx() * (medibles.size - 1))
+                    val partes = FloatArray(medibles.size) { i ->
+                        val suyo = anchos[i].toFloat().coerceIn(minimo, tope)
+                        val e = elegida[i].value.coerceIn(0f, 1f)
+                        val otra = (w - minimo) / (medibles.size - 1)
+                        (otra + (suyo - otra) * e) * (if (i == indice) 1f else k)
                     }
+                    val total = partes.sum().coerceAtLeast(1e-6f)
+                    var x = 0f
+                    val piezas = medibles.mapIndexed { i, m ->
+                        val desde = x.roundToInt(); x += partes[i] / total * w
+                        desde to m.measure(androidx.compose.ui.unit.Constraints.fixed((x.roundToInt() - desde).coerceAtLeast(0), c.maxHeight))
+                    }
+                    layout(c.maxWidth, c.maxHeight) { piezas.forEach { (px, p) -> p.placeRelative(px, 0) } }
                 }
             }
         }
@@ -94,17 +131,27 @@ fun BarraSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit, modifier: 
             contentAlignment = Alignment.Center,
         ) {
             if (activa) Box(Modifier.matchParentSize().padding(5.dp).clip(CircleShape).background(LectorColors.Text.copy(alpha = 0.12f)))
-            Icon(Icons.Rounded.Search, "Explorar", tint = tintaCromo(luz).copy(alpha = if (activa) 1f else 0.75f), modifier = Modifier.size(25.dp))
+            IconoTinta(Icons.Rounded.Search, "Explorar", 25.dp) { tintaCromo(luz()).copy(alpha = if (activa) 1f else 0.75f) }
         }
     }
 }
 
 /** Lo que flota cuando tiene la luz de la portada debajo: 0 = vidrio de siempre, 1 = tinta sobre luz. */
 @Composable
-private fun rememberSobreLuz(): Float {
-    val v by animateFloatAsState(if (SobreLuz.cromo) 1f else 0f, tween(220), label = "sobreLuz")
-    return v
+private fun rememberSobreLuz(): androidx.compose.runtime.State<Float> =
+    animateFloatAsState(if (SobreLuz.cromo) 1f else 0f, tween(220), label = "sobreLuz")
+
+/** Un icono cuyo color se lee al dibujar (Icon recompone con cada cambio de tinte). */
+@Composable
+private fun IconoTinta(icono: androidx.compose.ui.graphics.vector.ImageVector, desc: String?, tam: androidx.compose.ui.unit.Dp, tinta: () -> Color) {
+    val pintor = androidx.compose.ui.graphics.vector.rememberVectorPainter(icono)
+    Box(
+        Modifier.size(tam).then(if (desc == null) Modifier else Modifier.semantics { contentDescription = desc; role = Role.Image })
+            .drawBehind { val lado = size; with(pintor) { draw(lado, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tinta())) } },
+    )
 }
+
+private fun nombrePestana(t: LectorTab) = when (t) { LectorTab.Updates -> "Novedades"; LectorTab.Library -> "Biblioteca"; else -> t.label }
 
 private fun tintaCromo(luz: Float): Color = androidx.compose.ui.graphics.lerp(LectorColors.Text, Luz.Tinta, luz)
 
@@ -137,39 +184,49 @@ fun RielSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit) {
 }
 
 @Composable
-private fun RowScope.PestanaBarra(t: LectorTab, activa: Boolean, abierta: Float, compacta: Boolean, sobreLuz: Float, onClick: () -> Unit) {
-    val muelle = spring<Float>(dampingRatio = 0.9f, stiffness = 500f)
-    val pesoBase by animateFloatAsState(if (activa) 2.3f else 1f, muelle, label = "pesoPestana")
-    // Recogida: las demás pestañas se quedan sin ancho y se apagan; la activa ocupa la cápsula.
-    val peso = if (activa) pesoBase else (pesoBase * abierta).coerceAtLeast(0.0001f)
+private fun PestanaBarra(
+    t: LectorTab, activa: Boolean, abierta: () -> Float, compacta: Boolean, sobreLuz: () -> Float,
+    estilo: androidx.compose.ui.text.TextStyle, onClick: () -> Unit,
+) {
     val luz by animateFloatAsState(if (activa) 1f else 0f, spring(stiffness = 700f), label = "luzPestana")
-    val fuerza by animateFloatAsState(if (activa) 1f else if (TemaActual.conLuz) 0.72f else 0.55f + 0.17f * sobreLuz, spring(stiffness = 700f), label = "tintaPestana")
-    val tinta = tintaCromo(sobreLuz).copy(alpha = fuerza)
+    val tinta: () -> Color = {
+        val l = sobreLuz()
+        val apagada = if (TemaActual.conLuz) 0.72f else 0.55f + 0.17f * l
+        tintaCromo(l).copy(alpha = apagada + (1f - apagada) * luz.coerceIn(0f, 1f))
+    }
     val fuente = remember { MutableInteractionSource() }
     val pulsada by fuente.collectIsPressedAsState()
     val escala by animateFloatAsState(if (pulsada) 0.92f else 1f, spring(dampingRatio = 0.9f, stiffness = 900f), label = "pulsaPestana")
-    val nombre = when (t) { LectorTab.Updates -> "Novedades"; LectorTab.Library -> "Biblioteca"; else -> t.label }
+    val nombre = nombrePestana(t)
     Box(
-        Modifier.weight(peso).fillMaxHeight()
-            .graphicsLayer { scaleX = escala; scaleY = escala; if (!activa) alpha = abierta }
+        Modifier.fillMaxSize()
+            .graphicsLayer { scaleX = escala; scaleY = escala; if (!activa) alpha = abierta().coerceIn(0f, 1f) }
             .clip(CircleShape)
-            .drawBehind { if (luz > 0f) drawRoundRect(androidx.compose.ui.graphics.lerp(if (TemaActual.oscuro) Color.White else Color.Black, Luz.Tinta, sobreLuz).copy(alpha = 0.11f * luz), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)) }
+            .drawBehind { if (luz > 0f) drawRoundRect(androidx.compose.ui.graphics.lerp(if (TemaActual.oscuro) Color.White else Color.Black, Luz.Tinta, sobreLuz()).copy(alpha = 0.11f * luz), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)) }
             .selectable(selected = activa, interactionSource = fuente, indication = null, role = Role.Tab, onClick = { Tacto.tic(); onClick() })
             .then(if (compacta && activa) Modifier.semantics { stateDescription = "Barra recogida: toca para ver las pestañas" } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (t == LectorTab.More) Icons.Rounded.Settings else if (activa) t.icon else t.iconoApagado, nombre, tint = tinta, modifier = Modifier.size(22.dp))
+            IconoTinta(if (t == LectorTab.More) Icons.Rounded.Settings else if (activa) t.icon else t.iconoApagado, nombre, 22.dp, tinta)
             androidx.compose.animation.AnimatedVisibility(
                 activa && !compacta,
                 enter = androidx.compose.animation.fadeIn(tween(180, delayMillis = 60)) + androidx.compose.animation.expandHorizontally(spring(dampingRatio = 0.9f, stiffness = 500f)),
                 exit = androidx.compose.animation.fadeOut(tween(90)) + androidx.compose.animation.shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 600f)),
             ) {
-                LText(nombre, LectorType.Body.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), Modifier.padding(start = 7.dp), color = tinta, maxLines = 1)
+                TextoTinta(nombre, estilo, Modifier.padding(start = 7.dp), tinta)
             }
         }
     }
 }
+
+/** Una línea de texto cuyo color se lee al dibujar. */
+@Composable
+private fun TextoTinta(texto: String, estilo: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier, tinta: () -> Color) =
+    androidx.compose.foundation.text.BasicText(
+        texto, modifier, estilo, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, maxLines = 1,
+        color = androidx.compose.ui.graphics.ColorProducer { tinta() },
+    )
 
 @Composable
 private fun PestanaSilencio(t: LectorTab, activa: Boolean, modifier: Modifier, lupa: Float = 1f, alPulsar: (Boolean) -> Unit = {}, onClick: () -> Unit) {
@@ -202,29 +259,31 @@ fun MiniSilencio(
     progreso: Float? = null,
     portada: @Composable (Modifier) -> Unit,
 ) {
-    val luz = rememberSobreLuz()
-    val tinta = tintaCromo(luz)
-    val gris = androidx.compose.ui.graphics.lerp(LectorColors.Muted, Luz.Tinta.copy(alpha = 0.92f), luz)
-    val sobreTinta = androidx.compose.ui.graphics.lerp(LectorColors.Bg, Luz.SobreTinta, luz)
+    val luzEstado = rememberSobreLuz()
+    val luz: () -> Float = remember(luzEstado) { { luzEstado.value } }
     Box(modifier.fillMaxWidth().height(60.dp).vidrioFlotante(CircleShape, sobreLuz = luz).clickable(onClickLabel = "Seguir leyendo", onClick = onClick)) {
         Row(Modifier.fillMaxSize().padding(start = 9.dp, end = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             portada(Modifier.size(42.dp).clip(SuaveShape(10.dp)))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                LText(titulo, LectorType.Body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = tinta, maxLines = 1)
-                LText(subtitulo, LectorType.Label, color = gris, maxLines = 1)
+                TextoTinta(titulo, LectorType.Body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)) { tintaCromo(luz()) }
+                TextoTinta(subtitulo, LectorType.Label) { androidx.compose.ui.graphics.lerp(LectorColors.Muted, Luz.Tinta.copy(alpha = 0.92f), luz()) }
             }
-            Box(Modifier.size(42.dp).esfera(CircleShape, tinta).clickable(onClickLabel = "Seguir leyendo", onClick = onClick), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.PlayArrow, "Seguir leyendo", tint = sobreTinta, modifier = Modifier.size(24.dp))
+            Box(Modifier.size(42.dp).esfera(CircleShape, Color.Transparent).drawBehind { drawRect(tintaCromo(luz())) }.clickable(onClickLabel = "Seguir leyendo", onClick = onClick), contentAlignment = Alignment.Center) {
+                IconoTinta(Icons.Rounded.PlayArrow, "Seguir leyendo", 24.dp) { androidx.compose.ui.graphics.lerp(LectorColors.Bg, Luz.SobreTinta, luz()) }
             }
         }
-        if (progreso != null) {
-            BarraLuminosa(progreso, Modifier.align(Alignment.BottomCenter).padding(horizontal = 30.dp), alto = 2.dp,
-                color = androidx.compose.ui.graphics.lerp(androidx.compose.material3.MaterialTheme.colorScheme.primary, Luz.Tinta, luz),
-                pista = androidx.compose.ui.graphics.lerp(LectorColors.PillFill, Luz.Tinta.copy(alpha = 0.16f), luz))
-        }
+        if (progreso != null) ProgresoMini(progreso, luz, Modifier.align(Alignment.BottomCenter).padding(horizontal = 30.dp))
     }
 }
+
+/** Aparte: solo esto se recompone al cruzar la portada. */
+@Composable
+private fun ProgresoMini(progreso: Float, luz: () -> Float, modifier: Modifier) = BarraLuminosa(
+    progreso, modifier, alto = 2.dp,
+    color = androidx.compose.ui.graphics.lerp(androidx.compose.material3.MaterialTheme.colorScheme.primary, Luz.Tinta, luz()),
+    pista = androidx.compose.ui.graphics.lerp(LectorColors.PillFill, Luz.Tinta.copy(alpha = 0.16f), luz()),
+)
 
 // ───────────── Piezas de página (Silencio) ─────────────
 
@@ -329,7 +388,7 @@ fun TarjetaSeguir(
     val forma = SuaveShape(24.dp)
     Box(
         Modifier.width(260.dp).height(360.dp).shadow(12.dp, forma, clip = false).inclinarAlTocar(6f, 0.98f).clip(forma)
-            .hazDeBorde(forma).combinedClickableSilencio(onOpen, onLong),
+            .hazDeBorde(forma).origenTransicion().combinedClickableSilencio(onOpen, onLong),
     ) {
         ComicCover(comic, almacen, Modifier.fillMaxSize(), RoundedCornerShape(0.dp))
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))))

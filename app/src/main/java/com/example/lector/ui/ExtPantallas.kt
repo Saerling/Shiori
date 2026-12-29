@@ -844,7 +844,7 @@ private fun NavegarFuente(
                 val esta = "${f.id}|${m.url}" in enBiblioteca
                 // Mantener pulsado = añadir o quitar de la biblioteca (como en Komikku).
                 val foto = com.example.lector.ui.herramientas.rememberHeldPicture()
-                val mod = Modifier.entrada(i % 12).origenTransicion().press3D().pressable(onLongClick = {
+                val mod = Modifier.entrada(i, enLista = true).origenTransicion().press3D().pressable(onLongClick = {
                     if (Aspecto.accionDirecta) alternarEnBiblioteca(ctx, almacen, f, m)
                     else scope.launch { fotoRetenida = foto.capture(); mangaRetenido = m }
                 }) { onManga(m) }.heldPicture(foto)
@@ -939,7 +939,7 @@ private fun NavegarFuente(
         if (onBuscarGlobal != null) com.example.lector.ui.herramientas.HeldMenuAction(Icons.Rounded.Search, "Buscar en todas") { soltar(); onBuscarGlobal(m.titulo) }
         com.example.lector.ui.herramientas.HeldMenuAction(Icons.Rounded.Share, "Compartir") {
             soltar()
-            compartirTexto(ctx, runCatching { motor.urlManga(f, m) }.getOrNull()?.let { "${m.titulo}\n$it" } ?: m.titulo)
+            scope.launch { compartirTexto(ctx, motor.urlManga(f, m)?.let { "${m.titulo}\n$it" } ?: m.titulo) }
         }
     }
     }
