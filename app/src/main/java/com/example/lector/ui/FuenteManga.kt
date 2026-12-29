@@ -251,7 +251,7 @@ fun FichaMangaScreen(
             }.onFailure {
                 // Salir de la ficha mientras carga cancela la petición: no es un error que haya que mostrar.
                 if (it is kotlinx.coroutines.CancellationException) throw it
-                val m = it.message ?: "No se pudo cargar la ficha"
+                val m = mensajeFuente(it)
                 if (antes == null) error = m else Avisos.mostrar("No se pudo actualizar: $m")
             }
             cargando = false
@@ -455,6 +455,9 @@ fun FichaMangaScreen(
     // La banda de la portada marca cuándo aparece la barra de arriba.
     val altoPortada = altoPortadaFicha()
     val plegado = rememberPlegadoFicha(listaCab, altoPortada)
+    // Lo que tapa la barra de arriba al ir a un apartado de la lista.
+    val densidad = androidx.compose.ui.platform.LocalDensity.current
+    val margenBarra = with(densidad) { 56.dp.roundToPx() } + WindowInsets.statusBars.getTop(densidad)
     val morph: () -> Float = remember(plegado) { { plegado.value } }
     // Entrada en orden: portada, título, botones, descripción y, lo último, la tabla y lo de debajo.
     val cas = rememberCascada(clNotas)
@@ -823,9 +826,9 @@ fun FichaMangaScreen(
                     val c = iv.value
                     val clave = Descargas.clave(f, manga.url, c)
                     val paginaGuardada = ext.paginaDe(f.id, manga.url, c.url)
-                    val fraccion = Descargas.progreso[clave] ?: if (Descargas.enCola(clave)) 0f else null
+                    val enDescarga = Descargas.estadoDe(clave)
                     val estado: EstadoDescarga = when {
-                        fraccion != null -> EstadoDescarga.Descargando(fraccion)
+                        enDescarga != null -> enDescarga
                         versionDesc >= 0 && almacen.estaDescargado(f.id, manga.url, c.url) -> EstadoDescarga.Listo
                         else -> EstadoDescarga.Libre
                     }
@@ -836,7 +839,7 @@ fun FichaMangaScreen(
                     DeslizarCapitulo(
                         estado = EstadoGesto(
                             leido = leido, marcado = marcado,
-                            descargado = estado is EstadoDescarga.Listo, descargando = estado is EstadoDescarga.Descargando,
+                            descargado = estado is EstadoDescarga.Listo, descargando = estado is EstadoDescarga.Descargando || estado is EstadoDescarga.EnCola,
                         ),
                         onAction = { accion ->
                             when (accion) {
@@ -848,7 +851,8 @@ fun FichaMangaScreen(
                                 AccionGesto.MARCA -> ext.alternarMarcado(f.id, manga.url, c.url)
                                 AccionGesto.DESCARGA -> when (estado) {
                                     is EstadoDescarga.Libre -> Descargas.encolar(ctx, f, manga.url, tituloFicha, listOf(c))
-                                    is EstadoDescarga.Descargando -> Descargas.cancelar(ctx, clave)
+                                    is EstadoDescarga.Descargando, is EstadoDescarga.EnCola -> Descargas.cancelar(ctx, clave)
+                                    is EstadoDescarga.Fallida -> Descargas.reintentar(ctx, clave)
                                     is EstadoDescarga.Listo -> {
                                         almacen.borrarDescarga(f.id, manga.url, c.url)
                                         Descargas.version.value++
@@ -890,7 +894,8 @@ fun FichaMangaScreen(
                                     BotonDescarga(estado, modifier = Modifier.clip(CircleShape).background(acento.copy(alpha = if (estado is EstadoDescarga.Libre) 0.1f else 0.18f)), onClick = {
                                         when (estado) {
                                             is EstadoDescarga.Libre -> Descargas.encolar(ctx, f, manga.url, tituloFicha, listOf(c))
-                                            is EstadoDescarga.Descargando -> Descargas.cancelar(ctx, clave)
+                                            is EstadoDescarga.Descargando, is EstadoDescarga.EnCola -> Descargas.cancelar(ctx, clave)
+                                            is EstadoDescarga.Fallida -> Descargas.reintentar(ctx, clave)
                                             is EstadoDescarga.Listo -> quitarDescarga = c
                                         }
                                     })
@@ -1178,7 +1183,7 @@ fun FichaMangaScreen(
         }
     }
 
-    if (seguimiento && comic != null) DialogoSeguimientoComic(comic, almacen) { seguimiento = false }
+    if (seguimiento && comic != null) DialogoSeguimientoComic(comic, almacen, leidoHasta = remember { leidoHasta() }) { seguimiento = false }
     if (otrosSeguimientos && comic != null) DialogoServicios(
         comic.id, tituloFicha, { otrosSeguimientos = false }, almacen,
         leidoLocal = leidoHasta(), alTraer = { n -> traerProgreso(n) },

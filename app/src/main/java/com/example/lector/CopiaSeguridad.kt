@@ -90,11 +90,22 @@ object CopiaSeguridad {
         )
     }
 
+    /**
+     * Deja en el disco lo restaurado antes de decir «listo»: el historial y lo leído se escriben unos segundos después, y si
+     * la app se cerraba en ese rato el Historial salía vacío.
+     */
+    fun guardarYa(ctx: Context) {
+        Almacen.obtener(ctx).guardarPendiente()
+        ExtManager.obtener(ctx).guardarPendiente()
+        runCatching { Persistencia.hilo.submit { }.get(20, java.util.concurrent.TimeUnit.SECONDS) }
+    }
+
     /** Restaura una copia .json con su informe. */
     fun restaurarConInforme(ctx: Context, texto: String, avance: TareaCopia.Avance?): TareaCopia.Informe {
         avance?.paso(0.1f, "Leyendo la copia…")
         val antes = Almacen.obtener(ctx).cargar().size
         val r = restaurar(ctx, texto)
+        guardarYa(ctx)
         avance?.paso(1f, "Listo")
         val despues = Almacen.obtener(ctx).cargar().size
         return TareaCopia.Informe(
@@ -119,7 +130,8 @@ object CopiaSeguridad {
 
     /**
      * Copia automática: la guarda en la carpeta elegida (si hay) o en la interna, y borra las más viejas para
-     * quedarse con [Almacen.copiasMax]. Devuelve dónde se guardó (texto para el usuario) o lanza el error.
+     * quedarse con [Almacen.copiasMax]. Devuelve dónde se guardó (texto para el usuario) o lanza el error. Si la carpeta
+     * elegida falló y quedó en la interna, el motivo queda en [Almacen.copiaError].
      */
     fun guardarAutomatica(ctx: Context): String {
         val a = Almacen.obtener(ctx)
@@ -127,8 +139,10 @@ object CopiaSeguridad {
         val nombre = nombreArchivo()
         val max = a.copiasMax.coerceIn(1, 50)
         val carpeta = a.copiaCarpeta.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+        var fallo = ""
         val dondeQuedo = if (carpeta != null) {
-            runCatching { guardarEnArbol(ctx, carpeta, nombre, texto, max) }.getOrNull()
+            runCatching { guardarEnArbol(ctx, carpeta, nombre, texto, max) }
+                .onFailure { fallo = it.message ?: it.javaClass.simpleName }.getOrNull()
         } else null
         val resultado = dondeQuedo ?: run {
             val dir = carpetaInterna(ctx)
@@ -138,6 +152,7 @@ object CopiaSeguridad {
             dir.path
         }
         a.ultimaCopia = System.currentTimeMillis()
+        a.copiaError = fallo
         return resultado
     }
 

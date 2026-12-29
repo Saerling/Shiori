@@ -3,7 +3,6 @@
 package com.example.lector.ui.herramientas
 
 import com.example.lector.ui.*
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,6 +15,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +54,7 @@ import kotlinx.coroutines.launch
 fun WebdavScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val aj = remember { WebDavAjustes(ctx) }
+    val almacen = remember { com.example.lector.Almacen.obtener(ctx) }
     val scope = rememberCoroutineScope()
     var url by remember { mutableStateOf(aj.url) }
     var usuario by remember { mutableStateOf(aj.usuario) }
@@ -63,7 +64,8 @@ fun WebdavScreen(onBack: () -> Unit) {
     var probando by remember { mutableStateOf(false) }
     var estado by remember { mutableStateOf<String?>(null) }
     var ultima by remember { mutableStateOf(aj.ultimaSubida) }
-    var copias by remember { mutableStateOf<List<WebDavClient.Entry>?>(null) }
+    var copias by remember { mutableStateOf<Result<List<WebDavClient.Entry>>?>(null) }
+    var cargando by remember { mutableStateOf(false) }
     var confirmar by remember { mutableStateOf<WebDavClient.Entry?>(null) }
     var pedirUltima by remember { mutableStateOf(false) }
 
@@ -73,11 +75,14 @@ fun WebdavScreen(onBack: () -> Unit) {
     }
     fun ocupado() = Avisos.mostrar("Ya hay una copia en marcha: espera a que termine")
     fun cargarCopias() {
-        if (!aj.configurado) return
-        scope.launch { copias = runCatching { WebDavCopias.listar(ctx) }.getOrNull() }
+        if (!aj.configurado || cargando) return
+        cargando = true
+        scope.launch { copias = runCatching { WebDavCopias.listar(ctx) }; cargando = false }
     }
-    LaunchedEffect(Unit) { cargarCopias() }
-    LaunchedEffect(TareaCopia.estado) { if (TareaCopia.estado == null) { ultima = aj.ultimaSubida; cargarCopias() } }
+    // Al abrir y cada vez que termina una copia (no con cada paso de su avance).
+    LaunchedEffect(TareaCopia.terminadas) { ultima = aj.ultimaSubida; cargarCopias() }
+    // También al volver con el gesto, sin quitarle su animación.
+    DisposableEffect(Unit) { onDispose { guardar() } }
 
     PaginaAjustes("Copias en WebDAV", { guardar(); onBack() }) {
         LText(
@@ -134,14 +139,31 @@ fun WebdavScreen(onBack: () -> Unit) {
         }
         FilaSwitch(
             "Subir las copias automáticas",
-            "Cuando se hace una copia automática (Datos → Copias automáticas) también se sube aquí",
+            if (auto && almacen.copiaAutoDias == 0) "Las copias automáticas están apagadas: enciéndelas en Datos → Copias automáticas"
+            else "Cuando se hace una copia automática (Datos → Copias automáticas) también se sube aquí",
             auto,
-        ) { auto = it; aj.autoSubir = it; guardar() }
+        ) {
+            auto = it; aj.autoSubir = it
+            if (it && almacen.copiaAutoDias == 0) {
+                // Sin copias automáticas no habría nada que subir.
+                almacen.copiaAutoDias = 1
+                com.example.lector.Programador.programar(ctx)
+                Avisos.mostrar("Copias automáticas: cada día")
+            }
+            guardar()
+        }
 
-        copias?.takeIf { it.isNotEmpty() }?.let { lista ->
+        if (cargando || copias != null) {
             Divisor()
             TituloSeccion("En el servidor")
-            lista.take(20).forEach { e ->
+            val r = copias
+            val lista = r?.getOrNull()
+            when {
+                cargando && lista.isNullOrEmpty() -> PuntosCarga(Modifier.padding(horizontal = 24.dp, vertical = 14.dp))
+                r != null && r.isFailure -> FilaAjuste(Icons.Rounded.Refresh, "No se pudo leer el servidor", "Toca para reintentar") { cargarCopias() }
+                lista.isNullOrEmpty() -> LText("Aún no hay copias", LectorType.Label, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = LectorColors.Muted)
+            }
+            lista?.take(20)?.forEach { e ->
                 FilaAjuste(
                     null, e.displayName,
                     buildString {

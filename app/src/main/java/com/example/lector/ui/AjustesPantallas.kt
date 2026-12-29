@@ -164,6 +164,37 @@ private val AJUSTES_BUSCABLES: List<Triple<String, String, Ruta>> = listOf(
     Triple("DNS sobre HTTPS", "dns doh cloudflare google bloqueo red", Ruta.AjAvanzado),
     Triple("Cookies", "cookies webview borrar", Ruta.AjAvanzado),
     Triple("Batería", "batería optimización segundo plano", Ruta.AjAvanzado),
+    Triple("Ahorro de datos", "datos móviles comprimir imágenes webp wsrv", Ruta.AjAvanzado),
+    Triple("Agente de usuario", "user agent navegador chrome", Ruta.AjAvanzado),
+    Triple("Diagnóstico de extensiones", "informe escanear extensiones que faltan", Ruta.AjAvanzado),
+    Triple("Restablecer el modo de lectura de cada serie", "modo paginado tira serie", Ruta.AjAvanzado),
+    Triple("Revocar la confianza en extensiones desconocidas", "confiar extensiones", Ruta.AjAvanzado),
+    Triple("Borrar los datos de WebView", "navegador sesiones cloudflare", Ruta.AjAvanzado),
+    Triple("Vaciar la caché de red", "caché internet", Ruta.AjAvanzado),
+    Triple("Notificaciones", "avisos permiso canales", Ruta.AjAvanzado),
+    Triple("Ocultar el contenido de las notificaciones", "avisos pantalla de bloqueo privacidad", Ruta.AjSeguridad),
+    Triple("Copias en WebDAV", "nextcloud owncloud nas servidor subir nube copia", Ruta.Webdav),
+    Triple("Copias automáticas", "backup copia diaria semanal carpeta de las copias", Ruta.Datos),
+    Triple("Crear copia", "backup exportar json", Ruta.Datos),
+    Triple("Restaurar copia", "backup importar json tachibk mihon komikku", Ruta.Datos),
+    Triple("Exportar para Mihon / Komikku", "tachibk tachiyomi copia", Ruta.Datos),
+    Triple("Exportar la lista de la biblioteca", "csv excel lista", Ruta.Datos),
+    Triple("Limpiar datos de mangas que no tienes", "espacio fichas borrar", Ruta.Datos),
+    Triple("Vaciar la caché de imágenes", "portadas espacio memoria", Ruta.Datos),
+    Triple("Color de la portada", "acento ficha lector", Ruta.Apariencia),
+    Triple("Portadas panorámicas", "apaisadas ancho historial novedades", Ruta.Apariencia),
+    Triple("Categoría por defecto al añadir", "categoría añadir biblioteca", Ruta.AjBiblioteca),
+    Triple("Revisión inteligente", "actualizar capítulos ritmo", Ruta.AjBiblioteca),
+    Triple("Saltar los completados", "revisión actualizar terminados sin leer no empezados", Ruta.AjBiblioteca),
+    Triple("Descargar los capítulos nuevos", "descarga automática", Ruta.AjBiblioteca),
+    Triple("Fuentes a la vez", "descargas simultáneas paralelas", Ruta.AjDescargas),
+    Triple("Cola de descargas", "pendientes pausar", Ruta.AjDescargas),
+    Triple("Borrar todas las descargas", "espacio eliminar", Ruta.AjDescargas),
+    Triple("Extensiones privadas", "instalar sin permisos", Ruta.AjExplorar),
+    Triple("Instalar una extensión desde un archivo", "apk", Ruta.AjExplorar),
+    Triple("Avisar de actualizaciones de extensiones", "notificación extensiones", Ruta.AjExplorar),
+    Triple("Búsqueda global solo en fuentes ancladas", "buscar ancladas", Ruta.AjExplorar),
+    Triple("Esconder lo que ya está en la biblioteca", "explorar catálogo", Ruta.AjExplorar),
     Triple("Versión y actualizaciones", "versión actualizar app novedades", Ruta.AcercaDe),
 )
 
@@ -365,9 +396,18 @@ fun AjDescargasScreen(almacen: Almacen, onBack: () -> Unit, onRuta: (Ruta) -> Un
     val ctx = LocalContext.current
     var confirmar by remember { mutableStateOf(false) }
     var version by remember { mutableIntStateOf(0) }
-    val espacio = remember(version, almacen.version) { Formatter.formatShortFileSize(ctx, almacen.bytesDescargas()) }
+    // Mide cada archivo de la carpeta: fuera del hilo principal, y no más de una vez seguida mientras bajan capítulos.
+    val espacio by produceState<String?>(null, version, almacen.version) {
+        if (value != null) kotlinx.coroutines.delay(300)
+        value = withContext(Dispatchers.IO) { Formatter.formatShortFileSize(ctx, almacen.bytesDescargas()) }
+    }
     PaginaAjustes("Descargas", onBack) {
-        FilaAjuste(Iconos.Descargar, "Cola de descargas", "${com.example.lector.Descargas.cola.size} pendientes") { onRuta(Ruta.Descargas) }
+        FilaAjuste(Iconos.Descargar, "Cola de descargas", com.example.lector.Descargas.let { d ->
+            listOfNotNull(
+                plural(d.pendientes, "pendiente", "pendientes"),
+                if (d.fallidas > 0) "${d.fallidas} con error" else null,
+            ).joinToString(" · ")
+        }) { onRuta(Ruta.Descargas) }
         Divisor()
         FilaSwitch("Solo con Wi‑Fi", "Las descargas esperan a tener Wi‑Fi", almacen.descSoloWifi) {
             almacen.descSoloWifi = it
@@ -391,7 +431,7 @@ fun AjDescargasScreen(almacen: Almacen, onBack: () -> Unit, onRuta: (Ruta) -> Un
         }
         Divisor()
         TituloSeccion("Almacenamiento")
-        FilaAjuste(Icons.Rounded.Delete, "Borrar todas las descargas", "Ocupan $espacio") { confirmar = true }
+        FilaAjuste(Icons.Rounded.Delete, "Borrar todas las descargas", espacio?.let { "Ocupan $it" } ?: "Calculando…") { confirmar = true }
     }
     if (confirmar) {
         DialogoAlerta(
@@ -480,7 +520,7 @@ fun AjExplorarScreen(almacen: Almacen, ext: ExtManager, onBack: () -> Unit, onRu
         }
     }
     PaginaAjustes("Explorar", onBack) {
-        FilaAjuste(Icons.Rounded.List, "Listados de extensiones", "${ext.repos.size} listados") { onRuta(Ruta.ListadosExt) }
+        FilaAjuste(Icons.Rounded.List, "Listados de extensiones", plural(ext.repos.size, "listado", "listados")) { onRuta(Ruta.ListadosExt) }
         FilaAjuste(Icons.Rounded.Place, "Idiomas", ext.idiomas.take(8).joinToString(" ") { bandera(it) }) { idiomas = true }
         FilaSwitch("Mostrar contenido +18", "Fuentes y extensiones para adultos", ext.mostrarNsfw) { ext.alternarNsfw() }
         Divisor()
@@ -503,7 +543,7 @@ fun AjExplorarScreen(almacen: Almacen, ext: ExtManager, onBack: () -> Unit, onRu
                 scope.launch {
                     withContext(Dispatchers.IO) { runCatching { ext.actualizarListaAhora() } }
                     val n = ext.conActualizacion().size
-                    Avisos.mostrar(if (n == 0) "Todas las extensiones están al día" else "$n extensión(es) con actualización")
+                    Avisos.mostrar(if (n == 0) "Todas las extensiones están al día" else plural(n, "extensión con actualización", "extensiones con actualización"))
                     revisando = false
                 }
             }
@@ -592,21 +632,24 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onWebdav: () -> Unit, 
     var version by remember { mutableIntStateOf(0) }
 
     // Carpeta de la app (descargas y copias), como «Ubicación de almacenamiento» de Komikku.
-    var rutaCarpeta by remember { mutableStateOf(com.example.lector.CarpetaApp.ruta(contexto)) }
-    val elegirCarpetaApp = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        val ruta = uri?.let { com.example.lector.CarpetaApp.rutaDeArbol(it) } ?: return@rememberLauncherForActivityResult
-        scope.launch {
-            val movidas = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                com.example.lector.CarpetaApp.cambiar(contexto, ruta).also { almacen.recargarCarpeta() }
-            }
-            rutaCarpeta = ruta
-            Tacto.confirmar()
-            Avisos.mostrar(if (movidas > 0) "Carpeta lista: $movidas descargas movidas" else "Carpeta lista")
-        }
-    }
+    val rutaCarpeta = remember(TareaCopia.terminadas) { com.example.lector.CarpetaApp.ruta(contexto) }
 
-    // Crear y restaurar van en segundo plano con avance (píldora arriba + notificación) e informe al terminar.
+    // Crear, restaurar y mover van en segundo plano con avance (píldora arriba + notificación) e informe al terminar.
     fun ocupado() = Avisos.mostrar("Ya hay una copia en marcha: espera a que termine")
+    fun usarCarpeta(ruta: String?) {
+        if (!TareaCopia.lanzar(contexto, "Moviendo descargas") {
+                val (movidas, faltan) = com.example.lector.CarpetaApp.cambiar(contexto, ruta) { i, n -> paso(i / n.toFloat(), "Descarga ${i + 1} de $n") }
+                TareaCopia.Informe(
+                    "Carpeta de la app",
+                    bien = listOf(if (movidas > 0) "Carpeta lista: " + plural(movidas, "descarga movida", "descargas movidas") else "Carpeta lista"),
+                    avisos = if (faltan > 0) listOf(plural(faltan, "descarga no se pudo mover", "descargas no se pudieron mover") + ": se intentará otra vez al volver a abrir la app") else emptyList(),
+                )
+            }
+        ) ocupado()
+    }
+    val elegirCarpetaApp = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) com.example.lector.CarpetaApp.rutaDeArbol(uri)?.let { usarCarpeta(it) } ?: Avisos.mostrar("Elige una carpeta de la memoria del celular")
+    }
     val crear = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null && !TareaCopia.lanzar(contexto, "Creando copia") {
                 val (texto, informe) = CopiaSeguridad.crearConInforme(contexto, this)
@@ -658,18 +701,20 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onWebdav: () -> Unit, 
                     uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
                 )
             }
-            almacen.copiaCarpeta = uri.toString()
+            almacen.copiaCarpeta = uri.toString(); almacen.copiaError = ""
         }
     }
 
-    val tamImagenes = remember(version) { Formatter.formatShortFileSize(contexto, Imagenes.tamanoDisco()) }
+    val tamImagenes by produceState("calculando…", version) {
+        value = withContext(Dispatchers.IO) { Formatter.formatShortFileSize(contexto, Imagenes.tamanoDisco()) }
+    }
     PaginaAjustes("Datos y almacenamiento", onBack) {
         TarjetaEspacio(almacen)
         TituloSeccion("Carpeta de la app")
         val permiso = com.example.lector.CarpetaApp.hayPermiso(contexto)
         FilaAjuste(
             Icons.Rounded.Add,
-            if (rutaCarpeta == null) "Elegir carpeta" else rutaCarpeta!!.substringAfterLast('/').ifBlank { rutaCarpeta!! },
+            if (rutaCarpeta == null) "Elegir carpeta" else rutaCarpeta.substringAfterLast('/').ifBlank { rutaCarpeta },
             when {
                 rutaCarpeta == null -> "Ahora se guarda dentro de la app (no se ve). Elige o crea una carpeta para las descargas y las copias."
                 !permiso -> "Falta el permiso de acceso a archivos: toca para darlo"
@@ -681,6 +726,7 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onWebdav: () -> Unit, 
                 com.example.lector.CarpetaApp.pedirPermiso(contexto)
             } else elegirCarpetaApp.launch(null)
         }
+        if (rutaCarpeta != null && permiso) FilaAjuste(Icons.Rounded.Home, "Volver a la carpeta de fábrica", "Trae las descargas de vuelta dentro de la app. Las copias ya hechas se quedan donde están.") { usarCarpeta(null) }
         Divisor()
         TituloSeccion("Copia de seguridad")
         LText(
@@ -691,7 +737,7 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onWebdav: () -> Unit, 
         )
         Spacer(Modifier.height(8.dp))
         FilaTareaCopia(Icons.Rounded.Share, "Crear copia", "Guardar en un archivo .json", "Creando copia") { crear.launch(CopiaSeguridad.nombreArchivo()) }
-        FilaTareaCopia(Icons.Rounded.Refresh, "Restaurar copia", "De Lector (.json) o de Mihon, Komikku, TachiyomiSY… (.tachibk)", "Restaurando copia") { restaurar.launch(arrayOf("*/*")) }
+        FilaTareaCopia(Icons.Rounded.Refresh, "Restaurar copia", "De Shiori (.json) o de Mihon, Komikku, TachiyomiSY… (.tachibk)", "Restaurando copia") { restaurar.launch(arrayOf("*/*")) }
         FilaAjuste(Icons.Rounded.List, "Exportar la lista de la biblioteca", "Archivo .csv con título, autor, fuente y progreso") { crearCsv.launch("biblioteca-shiori.csv") }
         FilaTareaCopia(Icons.Rounded.Share, "Exportar para Mihon / Komikku", "Archivo .tachibk con tus mangas de fuentes, capítulos leídos, categorías e historial", "Creando copia .tachibk") {
             crearTachibk.launch(com.example.lector.Tachibk.nombreArchivo())
@@ -713,8 +759,16 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onWebdav: () -> Unit, 
         if (almacen.copiaAutoDias > 0) {
             FilaAjuste(
                 Icons.Rounded.Home, "Carpeta de las copias",
-                if (almacen.copiaCarpeta.isBlank()) "Interna: ${CopiaSeguridad.carpetaInterna(contexto).path}" else "Una carpeta que elegiste",
+                when {
+                    almacen.copiaCarpeta.isNotBlank() && almacen.copiaError.isNotBlank() -> "No se pudo guardar en tu carpeta: tócala para elegirla otra vez"
+                    almacen.copiaError.isNotBlank() -> "No se pudo guardar la última copia: ${almacen.copiaError}"
+                    almacen.copiaCarpeta.isNotBlank() -> "Una carpeta que elegiste"
+                    else -> CopiaSeguridad.carpetaInterna(contexto).path.let { if (rutaCarpeta != null && it.startsWith(rutaCarpeta)) "En la carpeta de la app: $it" else "Interna: $it" }
+                },
             ) { elegirCarpeta.launch(null) }
+            if (almacen.copiaCarpeta.isNotBlank()) FilaAjuste(Icons.Rounded.Refresh, "Volver a la carpeta de la app", "Las copias nuevas se guardan otra vez ahí") {
+                almacen.copiaCarpeta = ""; almacen.copiaError = ""
+            }
             LText("Copias que se guardan", LectorType.Body.copy(fontSize = 15.sp), Modifier.padding(start = 24.dp, top = 10.dp))
             val maximos = listOf(2, 5, 10, 20)
             FilaChips(maximos.map { "$it" }, maximos.indexOf(almacen.copiasMax).let { if (it < 0) 1 else it }) { almacen.copiasMax = maximos[it] }
@@ -727,7 +781,10 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onWebdav: () -> Unit, 
             if (!TareaCopia.lanzar(contexto, "Haciendo la copia") {
                     paso(0.2f, "Reuniendo la biblioteca…")
                     val donde = CopiaSeguridad.guardarAutomatica(contexto)
-                    TareaCopia.Informe("Copia de seguridad", listOf("Copia guardada en $donde"))
+                    TareaCopia.Informe(
+                        "Copia de seguridad", listOf("Copia guardada en $donde"),
+                        avisos = if (almacen.copiaError.isBlank()) emptyList() else listOf("No se pudo guardar en la carpeta que elegiste (${almacen.copiaError}): elígela otra vez en «Carpeta de las copias»"),
+                    )
                 }
             ) ocupado()
         }
@@ -737,7 +794,7 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onWebdav: () -> Unit, 
         FilaAjuste(Icons.Rounded.Delete, "Limpiar datos de mangas que no tienes", "Fichas y listas de capítulos guardadas de mangas que no están en la biblioteca ni en el historial") {
             scope.launch {
                 val n = withContext(Dispatchers.IO) { almacen.limpiarHuerfanos() }
-                Avisos.mostrar(if (n == 0) "No había nada que limpiar" else "$n archivos borrados")
+                Avisos.mostrar(if (n == 0) "No había nada que limpiar" else plural(n, "archivo borrado", "archivos borrados"))
             }
         }
         FilaAjuste(Icons.Rounded.Delete, "Vaciar la caché de imágenes", "Portadas guardadas: $tamImagenes") {
@@ -864,8 +921,9 @@ fun AjAvanzadoScreen(almacen: Almacen, onBack: () -> Unit) {
                 dismissButton = { TextButton({ texto = "" }) { Text("Restablecer") } },
                 confirmButton = {
                     TextButton({
-                        ua = texto.trim(); prefsUa.edit().putString("user_agent", ua).apply(); uaAbierto = false
-                        Avisos.mostrar("Se aplica a las peticiones nuevas")
+                        // Un salto de línea o un carácter raro pegado con el texto hacía fallar todas las peticiones.
+                        ua = eu.kanade.tachiyomi.network.NetworkHelper.agenteLimpio(texto); prefsUa.edit().putString("user_agent", ua).apply(); uaAbierto = false
+                        Avisos.mostrar("Se aplicará del todo al volver a abrir la app")
                     }) { Text("Guardar") }
                 },
             )
@@ -879,7 +937,7 @@ fun AjAvanzadoScreen(almacen: Almacen, onBack: () -> Unit) {
             CookieManager.getInstance().removeAllCookies { Avisos.mostrar("Cookies borradas") }
         }
         FilaAjuste(Icons.Rounded.Refresh, "Restablecer el modo de lectura de cada serie", "Todas vuelven al modo general") {
-            Avisos.mostrar("${almacen.restablecerModosDeSerie()} series restablecidas")
+            Avisos.mostrar(plural(almacen.restablecerModosDeSerie(), "serie restablecida", "series restablecidas"))
         }
         FilaAjuste(Icons.Rounded.Delete, "Borrar los datos de WebView", "Caché y almacenamiento del navegador interno (Cloudflare, inicios de sesión)") {
             runCatching {

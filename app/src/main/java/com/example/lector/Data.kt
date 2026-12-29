@@ -455,6 +455,7 @@ class Almacen private constructor(private val contexto: Context) {
     var copiaCarpeta by prefString(prefs, "copia_carpeta", "") // URI de una carpeta elegida (SAF) o vacío
     var copiasMax by prefInt(prefs, "copias_max", 5)
     var ultimaCopia by prefLong(prefs, "ultima_copia", 0L)
+    var copiaError by prefString(prefs, "copia_error", "") // por qué no se pudo guardar la última (vacío = bien)
 
     // ---- Estadísticas ----
     var tiempoLectura by prefLong(prefs, "tiempo_lectura", 0L) // milisegundos leyendo en total

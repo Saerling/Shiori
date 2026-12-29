@@ -2,7 +2,6 @@ package com.example.lector.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,6 +13,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -29,8 +30,9 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.lector.Almacen
@@ -74,10 +76,8 @@ fun DetalleScreen(
     var dModo by remember { mutableStateOf(false) }
     var dBorrar by remember { mutableStateOf(false) }
 
-    // Entrada suave: la cabecera sube y aparece.
-    var entro by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { entro = true }
-    val t by animateFloatAsState(if (entro) 1f else 0f, tween(550), label = "entrada")
+    // Entrada en orden, como la ficha en línea: portada, título, botones y, lo último, los datos.
+    val cas = rememberCascada(comic.id)
 
     val porcentaje = (comic.progresoLectura() * 100).toInt()
     val estado = when {
@@ -94,17 +94,18 @@ fun DetalleScreen(
     val pliegue = { (scroll.value / (altoPx * 0.8f)).coerceIn(0f, 1f) }
     Box(Modifier.fillMaxSize()) { // el fondo lo pone la caja de LectorApp
         FondoFicha({ m -> ComicCover(comic, almacen, m, RoundedCornerShape(0.dp)) }, alto, pliegue, fondo)
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 130.dp).graphicsLayer { alpha = t }) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 130.dp)) {
             CabeceraFichaS(
                 portada = { m -> ComicCover(comic, almacen, m, SuaveShape(12.dp)) },
-                desplazado = { scroll.value.toFloat() },
+                desplazado = { scroll.value.toFloat() }, cascada = cas,
                 title = comic.titulo, creators = listOfNotNull(comic.autor?.takeIf { it.isNotBlank() }),
-                stats = listOf("${comic.paginas} páginas", estado).joinToString(" · "),
+                stats = listOf(plural(comic.paginas, "página", "páginas"), estado).joinToString(" · "),
                 playLabel = if (comic.enCurso()) "Reanudar" else "Leer", playEnabled = true, onPlayClick = onRead, acento = acento,
             ) {
                 AccionRedonda(Icons.Rounded.Menu, "Categorías", { dCategorias = true }, active = propias.isNotEmpty())
-                AccionRedonda(Icons.Rounded.MoreVert, "Más", { dModo = true })
+                AccionRedonda(Icons.Rounded.Settings, "Modo de lectura", { dModo = true })
             }
+            Column(Modifier.entradaSuave { cas(6) }) {
             Column(Modifier.padding(horizontal = MargenFicha, vertical = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     LText(comic.textoPagina(), EstiloDatos, Modifier.weight(1f), color = LectorColors.Muted)
@@ -126,6 +127,7 @@ fun DetalleScreen(
             FilaSilencio(Icons.Rounded.Refresh, "Seguimiento", vinculo?.let { "AniList: ${it.titulo}" } ?: "Sin vincular", { dSeguimiento = true })
             FilaSilencio(Icons.Rounded.Settings, "Modo de lectura", nombreModo(modo), { dModo = true })
             FilaSilencio(Icons.Rounded.Delete, "Eliminar", "Quitar de la biblioteca y borrar la copia", { dBorrar = true })
+            }
         }
         BarraFicha(pliegue, comic.titulo, fondo, onBack, null) {}
     }
@@ -208,20 +210,33 @@ private fun numeroDeTitulo(titulo: String): Int? {
     return Regex("(\\d+)").findAll(titulo).lastOrNull()?.groupValues?.get(1)?.toIntOrNull()
 }
 
-/** Vincular un cómic con una serie de AniList (mismo comportamiento que el diálogo de la biblioteca). */
+/**
+ * Vincular un cómic con una serie de AniList (mismo comportamiento que el diálogo de la biblioteca). En un manga de una
+ * fuente [leidoHasta] es el capítulo por el que vas (en línea, ultimaPagina son los capítulos leídos).
+ */
 @Composable
-fun DialogoSeguimientoComic(comic: Comic, almacen: Almacen, alCerrar: () -> Unit) {
+fun DialogoSeguimientoComic(comic: Comic, almacen: Almacen, leidoHasta: Int = comic.ultimaPagina, alCerrar: () -> Unit) {
     val ambito = rememberCoroutineScope()
     val vinculoInicial = remember(comic.id) { almacen.seguimientoDe(comic.id) }
     var elegido by remember(comic.id) { mutableStateOf(vinculoInicial?.let { it.mediaId to it.titulo }) }
-    var porVolumenes by remember(comic.id) { mutableStateOf(vinculoInicial?.volumenes ?: true) }
+    var porVolumenes by remember(comic.id) { mutableStateOf(vinculoInicial?.volumenes ?: !comic.enLinea) }
     var numero by remember(comic.id) {
-        mutableStateOf((vinculoInicial?.numero ?: numeroDeTitulo(comic.titulo))?.toString() ?: "")
+        mutableStateOf((vinculoInicial?.numero ?: if (comic.enLinea) leidoHasta else numeroDeTitulo(comic.titulo))?.toString() ?: "")
     }
     var busqueda by remember(comic.id) { mutableStateOf(comic.titulo) }
-    var resultados by remember(comic.id) { mutableStateOf(emptyList<ResultadoAnilist>()) }
+    var resultados by remember(comic.id) { mutableStateOf<List<ResultadoAnilist>?>(null) }
     var cargando by remember(comic.id) { mutableStateOf(false) }
     var error by remember(comic.id) { mutableStateOf<String?>(null) }
+    fun buscar() {
+        if (busqueda.isBlank() || cargando) return
+        cargando = true; error = null; resultados = null
+        ambito.launch {
+            withContext(Dispatchers.IO) { runCatching { Anilist.buscar(busqueda.trim()) } }
+                .onSuccess { resultados = it }
+                .onFailure { error = "No se pudo buscar. Revisa tu conexión y prueba otra vez." }
+            cargando = false
+        }
+    }
 
     DialogoAlerta(
         onDismissRequest = alCerrar,
@@ -233,12 +248,13 @@ fun DialogoSeguimientoComic(comic: Comic, almacen: Almacen, alCerrar: () -> Unit
                     Text("Serie en AniList")
                     Text(serie.second)
                     TextButton(onClick = { elegido = null }) { Text("Cambiar serie") }
-                    Text("Este archivo es un…")
-                    FilaOpcion(etiqueta = "Volumen", marcada = porVolumenes) { porVolumenes = true }
-                    FilaOpcion(etiqueta = "Capítulo", marcada = !porVolumenes) { porVolumenes = false }
+                    Text(if (comic.enLinea) "Contar por…" else "Este archivo es un…")
+                    FilaOpcion(etiqueta = if (comic.enLinea) "Volúmenes (no avanza al leer)" else "Volumen", marcada = porVolumenes) { porVolumenes = true }
+                    FilaOpcion(etiqueta = if (comic.enLinea) "Capítulos" else "Capítulo", marcada = !porVolumenes) { porVolumenes = false }
                     CampoTextoShiori(
                         value = numero, onValueChange = { numero = it.filter { c -> c.isDigit() }.take(5) },
-                        singleLine = true, label = { Text("Número") },
+                        singleLine = true, label = { Text(if (!comic.enLinea) "Número" else if (porVolumenes) "Volumen por el que vas" else "Capítulo por el que vas") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
                     if (almacen.anilistToken == null) {
                         Text("Aún no has iniciado sesión: Más → Ajustes → Seguimiento.", color = MaterialTheme.colorScheme.primary)
@@ -248,21 +264,13 @@ fun DialogoSeguimientoComic(comic: Comic, almacen: Almacen, alCerrar: () -> Unit
                         value = busqueda, onValueChange = { busqueda = it },
                         singleLine = true, label = { Text("Buscar en AniList") },
                         modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { buscar() }),
                     )
-                    TextButton(
-                        enabled = busqueda.isNotBlank() && !cargando,
-                        onClick = {
-                            ambito.launch {
-                                cargando = true; error = null
-                                val r = withContext(Dispatchers.IO) { runCatching { Anilist.buscar(busqueda) } }
-                                r.onSuccess { resultados = it }
-                                    .onFailure { error = "No se pudo buscar. Revisa tu conexión." }
-                                cargando = false
-                            }
-                        },
-                    ) { Text(if (cargando) "Buscando…" else "Buscar") }
+                    TextButton(enabled = busqueda.isNotBlank() && !cargando, onClick = { buscar() }) { Text(if (cargando) "Buscando…" else "Buscar") }
+                    if (cargando) IndicadorCarga(Modifier.padding(8.dp), estado = null)
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    resultados.forEach { r ->
+                    if (resultados?.isEmpty() == true) Text("No apareció. Prueba con otro título.", color = LectorColors.Muted)
+                    resultados?.forEach { r ->
                         TextButton(onClick = { elegido = r.id to r.titulo }) {
                             Text(r.titulo + (r.formato?.let { " · $it" } ?: ""))
                         }
@@ -278,7 +286,7 @@ fun DialogoSeguimientoComic(comic: Comic, almacen: Almacen, alCerrar: () -> Unit
                     val n = numero.toIntOrNull()
                     if (serie != null && n != null) {
                         almacen.guardarSeguimiento(comic.id, Seguimiento(serie.first, serie.second, porVolumenes, n))
-                        if (comic.ultimaPagina >= comic.paginas - 1) {
+                        if (comic.enLinea && n > 0 || comic.ultimaPagina >= comic.paginas - 1) {
                             almacen.marcarSincronizacion(comic.id, true)
                             ambito.launch { withContext(Dispatchers.IO) { almacen.sincronizarAnilist(comic.id) } }
                         }

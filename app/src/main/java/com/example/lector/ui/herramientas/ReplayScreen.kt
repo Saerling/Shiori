@@ -72,7 +72,7 @@ fun ReplayTarjeta(almacen: Almacen, onClick: () -> Unit) {
         LText("Replay", LectorType.Hero, color = acento)
         Spacer(Modifier.height(4.dp))
         LText(
-            r?.let { if (it.vacio) "Lee unos capítulos y aquí verás tu resumen" else "${it.capitulos} capítulos este mes · racha de ${it.rachaActual} días" }
+            r?.let { if (it.vacio) "Lee unos capítulos y aquí verás tu resumen" else plural(it.capitulos, "capítulo", "capítulos") + " este mes · racha de " + plural(it.rachaActual, "día", "días") }
                 ?: "Tu lectura en resumen",
             LectorType.Body, color = LectorColors.Muted,
         )
@@ -112,7 +112,7 @@ fun ReplayScreen(almacen: Almacen, onBack: () -> Unit) {
 
         Spacer(Modifier.height(8.dp))
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DatoReplay("${s.rachaActual}", "Racha actual (días)", Modifier.weight(1f).entrada(1))
+            DatoReplay("${s.rachaActual}", if (s.rachaActual == 1) "Día de racha" else "Racha actual (días)", Modifier.weight(1f).entrada(1))
             DatoReplay("${s.rachaMaxima}", "Mejor racha", Modifier.weight(1f).entrada(2))
         }
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -160,7 +160,7 @@ fun ReplayScreen(almacen: Almacen, onBack: () -> Unit) {
                     s.horaPico?.let { h -> LText("Lees sobre todo ${franja(h)} (hacia las ${h}:00)", EstiloTituloFila.copy(fontWeight = FontWeight.Medium)) }
                     s.diaMasActivo?.let { d ->
                         val f = d.format(DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", Locale("es")))
-                        LText("Tu día más lector: $f (${s.diaMasActivoCaps} capítulos)", EstiloTituloFila.copy(fontWeight = FontWeight.Medium))
+                        LText("Tu día más lector: $f (${plural(s.diaMasActivoCaps, "capítulo", "capítulos")})", EstiloTituloFila.copy(fontWeight = FontWeight.Medium))
                     }
                     s.desde?.let { d ->
                         LText("Registro desde el ${d.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale("es")))}", EstiloDetalle, color = LectorColors.Muted)

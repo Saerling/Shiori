@@ -36,6 +36,7 @@ object Notificaciones {
     const val DESTINO_ACTUALIZACIONES = "actualizaciones"
     const val DESTINO_DESCARGAS = "descargas"
     const val DESTINO_EXTENSIONES = "extensiones"
+    const val DESTINO_DATOS = "datos"
     const val DESTINO_ERRORES = "errores_act"
     /** «manga:<id de la biblioteca>»: abre la ficha de ese manga. */
     const val DESTINO_MANGA = "manga:"
@@ -127,6 +128,7 @@ object Notificaciones {
     const val ACCION_CANCELAR_REVISION = "com.example.lector.CANCELAR_REVISION"
     const val ACCION_PAUSAR_DESCARGAS = "com.example.lector.PAUSAR_DESCARGAS"
     const val ACCION_REANUDAR_DESCARGAS = "com.example.lector.REANUDAR_DESCARGAS"
+    const val ACCION_REINTENTAR_DESCARGAS = "com.example.lector.REINTENTAR_DESCARGAS"
     const val ACCION_CANCELAR_DESCARGAS = "com.example.lector.CANCELAR_DESCARGAS"
     const val ACCION_MARCAR_LEIDOS = "com.example.lector.MARCAR_LEIDOS"
 

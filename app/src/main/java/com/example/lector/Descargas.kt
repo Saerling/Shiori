@@ -83,6 +83,11 @@ object Descargas {
         progreso[clave]?.let { EstadoDescarga.Descargando(it) }
             ?: if (!enCola(clave)) null else if (clave in errores) EstadoDescarga.Fallida else EstadoDescarga.EnCola
 
+    /** Las que siguen en curso o esperando, y las que fallaron. Se calculan una vez por cambio de la cola. */
+    val pendientes by derivedStateOf { cola.count { it.clave !in errores } }
+    val fallidas by derivedStateOf { cola.count { it.clave in errores } }
+    val descargando by derivedStateOf { progreso.size }
+
     /** Algo falló y aún no se ha abierto la lista de descargas: la píldora sigue ahí, en rojo. */
     var fallidasSinVer by mutableStateOf(false)
 

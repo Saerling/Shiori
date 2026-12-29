@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
@@ -39,6 +40,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.example.lector.Seguidores
 import kotlinx.coroutines.launch
@@ -85,10 +89,16 @@ fun CuentasSeguimiento() {
                     "MyAnimeList pide que cada app tenga su Client ID. Créalo gratis en myanimelist.net/apiconfig (tipo «Android», redirección «lector://mal») y pégalo aquí.",
                     LectorType.Label, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = LectorColors.Muted,
                 )
-                Box(Modifier.padding(horizontal = 10.dp)) { CampoBusqueda(usuario, { usuario = it }, "Client ID") }
+                CampoTextoShiori(usuario, { usuario = it }, Modifier.fillMaxWidth().padding(horizontal = 10.dp), placeholder = { Text("Client ID") }, singleLine = true)
             } else {
-                Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) { CampoBusqueda(usuario, { usuario = it }, "Usuario o correo") }
-                Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) { CampoBusqueda(clave, { clave = it }, "Contraseña") }
+                CampoTextoShiori(
+                    usuario, { usuario = it }, Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), placeholder = { Text("Usuario o correo") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                )
+                CampoTextoShiori(
+                    clave, { clave = it }, Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), placeholder = { Text("Contraseña") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                )
             }
             if (ocupado) IndicadorCarga(Modifier.padding(10.dp), estado = null)
         }
@@ -162,8 +172,10 @@ private fun TarjetaPista(p: Pista, leidoLocal: Int, alTraer: ((Int) -> Unit)?, a
     var error by remember(p.clave) { mutableStateOf<String?>(null) }
     var ocupado by remember(p.clave) { mutableStateOf(false) }
     var eligiendoFecha by remember(p.clave) { mutableStateOf<Boolean?>(null) } // true = inicio, false = fin
-    LaunchedEffect(p.clave, p.titulo) {
-        runCatching { p.leer() }.onSuccess { e = it; error = null }.onFailure { error = it.message ?: "sin respuesta" }
+    var intento by remember(p.clave) { mutableIntStateOf(0) }
+    LaunchedEffect(p.clave, p.titulo, intento) {
+        error = null
+        try { e = p.leer() } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { error = x.message ?: "sin respuesta" }
     }
     Column(
         Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(SuaveShape(20.dp)).background(LectorColors.Linea.copy(alpha = 0.35f))
@@ -178,7 +190,11 @@ private fun TarjetaPista(p: Pista, leidoLocal: Int, alTraer: ((Int) -> Unit)?, a
         }
         val x = e
         when {
-            error != null && x == null -> LText("No se pudo leer: $error", LectorType.Label, Modifier.padding(top = 6.dp), color = LectorColors.Muted)
+            error != null && x == null -> Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                LText("No se pudo leer: $error", LectorType.Label, Modifier.weight(1f), color = LectorColors.Muted, maxLines = 3)
+                Spacer(Modifier.width(8.dp))
+                PillButton("Reintentar", Icons.Rounded.Refresh, { intento++ })
+            }
             x == null -> IndicadorCarga(Modifier.padding(8.dp), estado = null)
             else -> {
                 Spacer(Modifier.height(8.dp))
@@ -292,22 +308,41 @@ fun DialogoServicios(
     var buscando by remember { mutableStateOf<Seguidores.Servicio?>(null) }
     var q by remember { mutableStateOf(titulo) }
     var resultados by remember { mutableStateOf<List<Seguidores.Resultado>?>(null) }
+    var trabajo by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var cargando by remember { mutableStateOf(false) }
+    var fallo by remember { mutableStateOf<String?>(null) }
+    fun buscarEn(s: Seguidores.Servicio) {
+        if (q.isBlank()) return
+        trabajo?.cancel()
+        resultados = null; fallo = null; cargando = true
+        trabajo = scope.launch {
+            try { resultados = s.buscar(ctx, q.trim()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { fallo = e.message ?: "sin respuesta" }
+            cargando = false
+        }
+    }
     val pistas = remember(version, almacen?.version) { pistasDe(ctx, almacen, comicId) }
     DialogoShiori("Seguimiento", alCerrar) {
         val conectados = Seguidores.todos.filter { it.conectado(ctx) }
         if (conectados.isEmpty() && pistas.isEmpty()) LText("Conecta AniList, MyAnimeList, Kitsu o MangaUpdates en Ajustes → Seguimiento.", LectorType.Body, Modifier.padding(10.dp), color = LectorColors.Muted)
         pistas.forEach { p -> key(p.clave + p.titulo) { TarjetaPista(p, leidoLocal, alTraer) { version++ } } }
         conectados.filter { Seguidores.vinculo(ctx, it, comicId) == null }.forEach { s ->
-            OpcionPildora("${s.nombre}: vincular…", buscando === s) { buscando = s; resultados = null }
+            OpcionPildora("${s.nombre}: vincular…", buscando === s) { buscando = s; buscarEn(s) }
         }
         buscando?.let { s ->
             Spacer(Modifier.height(10.dp))
             Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { CampoBusqueda(q, { q = it }, "Buscar en ${s.nombre}") }
+                val foco = androidx.compose.ui.platform.LocalFocusManager.current
+                val buscarYa: () -> Unit = {
+                    foco.clearFocus()
+                    buscarEn(s)
+                }
+                Box(Modifier.weight(1f)) { CampoBusqueda(q, { q = it }, "Buscar en ${s.nombre}", alBuscar = buscarYa) }
                 Spacer(Modifier.width(8.dp))
-                BotonRedondoTema(Icons.Rounded.Search, "Buscar", {
-                    scope.launch { resultados = runCatching { s.buscar(ctx, q) }.getOrElse { Avisos.mostrar("Error: ${it.message}"); emptyList() } }
-                })
+                BotonRedondoTema(Icons.Rounded.Search, "Buscar", buscarYa)
+            }
+            if (cargando) IndicadorCarga(Modifier.padding(14.dp).size(28.dp), estado = null)
+            else (fallo?.let { "No se pudo buscar: $it" } ?: if (resultados?.isEmpty() == true) "No apareció. Prueba con otro título." else null)?.let {
+                LText(it, LectorType.Label, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), color = LectorColors.Muted, maxLines = 3)
             }
             resultados?.forEach { r ->
                 Row(

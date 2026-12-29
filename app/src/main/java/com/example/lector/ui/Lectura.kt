@@ -135,7 +135,7 @@ fun TarjetasLectura(almacen: Almacen, comics: List<Comic>, modifier: Modifier = 
     Row(modifier.fillMaxWidth().padding(horizontal = MargenLateral, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TarjetaDato("Semana", semana.toString(), Modifier.weight(1f), "caps.")
         TarjetaDato("Racha", racha.toString(), Modifier.weight(1f), if (racha == 1) "día" else "días")
-        TarjetaDato("Activos", activos.toString(), Modifier.weight(1f), "días")
+        TarjetaDato("Activos", activos.toString(), Modifier.weight(1f), if (activos == 1) "día" else "días")
     }
 }
 
@@ -161,7 +161,7 @@ fun MapaLectura(almacen: Almacen, comics: List<Comic>, modifier: Modifier = Modi
     Column(modifier.fillMaxWidth().padding(horizontal = MargenLateral, vertical = 8.dp).clip(SuaveShape(16.dp)).background(LectorColors.Card).borde(16.dp).padding(16.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             LText("Mapa de lectura", LectorType.Section, Modifier.weight(1f))
-            LText("$total caps. · $activos días", EstiloClave, color = LectorColors.Muted)
+            LText(plural(total, "cap.", "caps.") + " · " + plural(activos, "día", "días"), EstiloClave, color = LectorColors.Muted)
         }
         Spacer(Modifier.height(12.dp))
         Canvas(Modifier.fillMaxWidth().aspectRatio(semanas / 7f)) {

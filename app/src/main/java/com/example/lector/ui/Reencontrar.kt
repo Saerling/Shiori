@@ -148,9 +148,11 @@ fun FuenteNoDisponible(
                 Column(Modifier.padding(top = 12.dp)) {
                     TituloSeccion("Buscarlo en otras fuentes")
                     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { CampoBusqueda(consulta, { consulta = it }, "Título") }
+                        val foco = androidx.compose.ui.platform.LocalFocusManager.current
+                        val buscarYa = { foco.clearFocus(); enviada = consulta.trim(); CacheBusquedas.olvidarFallos(); intento++; Unit }
+                        Box(Modifier.weight(1f)) { CampoBusqueda(consulta, { consulta = it }, "Título", alBuscar = buscarYa) }
                         Spacer(Modifier.width(8.dp))
-                        BotonRedondoTema(Icons.Rounded.Search, "Buscar", { enviada = consulta.trim(); CacheBusquedas.olvidarFallos(); intento++ })
+                        BotonRedondoTema(Icons.Rounded.Search, "Buscar", buscarYa)
                     }
                     Row(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ChipSel("Solo con resultados", soloConResultados) { soloConResultados = !soloConResultados }
@@ -165,7 +167,7 @@ fun FuenteNoDisponible(
                             (if (conAlgo > 0) " · aparece en $conAlgo" else "")
                         conAlgo == 0 -> "No apareció en ninguna de tus ${fuentes.size} fuentes. Prueba con otro título " +
                             "(el nombre en inglés, en japonés o sin subtítulo)."
-                        else -> "Aparece en $conAlgo de ${fuentes.size} fuentes." +
+                        else -> "Aparece en $conAlgo de ${plural(fuentes.size, "fuente", "fuentes")}." +
                             (if (enBiblioteca != null) " Toca uno para migrar tu progreso o abrirlo." else "")
                     }
                     Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

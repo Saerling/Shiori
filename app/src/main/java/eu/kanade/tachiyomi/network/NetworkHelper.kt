@@ -53,6 +53,9 @@ open class NetworkHelper(
     companion object {
         @Volatile private var deSistema: String? = null
 
+        /** Solo lo que admite una cabecera: con un salto de línea u otro carácter raro, OkHttp rechaza todas las peticiones. */
+        fun agenteLimpio(texto: String): String = texto.replace(Regex("\\s+"), " ").filter { it.code in 0x20..0x7E }.trim()
+
         /**
          * Agente de usuario de la app: el que puso el usuario o, si no, el del WebView real del teléfono (sin «; wv» ni
          * «Version/4.0»). Así coincide con la versión de Chrome que el WebView anuncia en sus Client Hints: si el agente
@@ -61,7 +64,7 @@ open class NetworkHelper(
          */
         fun agente(context: Context): String {
             context.getSharedPreferences("lector", Context.MODE_PRIVATE).getString("user_agent", null)
-                ?.takeIf { it.isNotBlank() }?.let { return it }
+                ?.let { agenteLimpio(it) }?.takeIf { it.isNotEmpty() }?.let { return it }
             deSistema?.let { return it }
             val ua = runCatching { android.webkit.WebSettings.getDefaultUserAgent(context.applicationContext) }.getOrNull()
                 ?.replace("; wv)", ")")?.replace(Regex("""Version/\d+(\.\d+)* """), "")

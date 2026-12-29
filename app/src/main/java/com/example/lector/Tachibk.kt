@@ -310,6 +310,7 @@ object Tachibk {
         almacen.anadirCategoriasVarios(categoriasDe)
         almacen.anadirHistorialVarios(historialNuevo)
         com.example.lector.herramientas.ReplayRegistro.repasar(ctx, almacen)
+        CopiaSeguridad.guardarYa(ctx)
 
         // Listados de extensiones (se comprueban por internet: se espera un poco a cada uno).
         var listadosOk = 0

@@ -19,10 +19,11 @@ fun DialogoActualizacion() {
     if (!NuevaVersion.verDialogo || v == null) return
     val ctx = LocalContext.current
     val paso = NuevaVersion.paso
-    val cerrar = { if (NuevaVersion.paso != Paso.DESCARGANDO) NuevaVersion.cerrar() }
+    val cerrar = { if (NuevaVersion.paso == Paso.LISTO) NuevaVersion.posponer(ctx) else NuevaVersion.cerrar() }
     val actualizar = { NuevaVersion.descargarEInstalar(ctx) }
     val cuerpo = when (paso) {
         Paso.DESCARGANDO -> "Descargando… ${NuevaVersion.porcentaje} %"
+        Paso.BAJADA -> "Ya está descargada. Al instalarla, la app se cierra y se abre actualizada."
         Paso.INSTALANDO -> "Confirma la instalación en la ventana de Android. La app se cerrará y se abrirá ya actualizada."
         Paso.ERROR -> NuevaVersion.error ?: "No se pudo instalar Shiori ${v.nombre}."
         // Misma versión con otra compilación: se dice la compilación, porque «Tienes la 0.82» frente a «0.82» confundía.
@@ -56,9 +57,13 @@ fun DialogoActualizacion() {
             }
             Spacer(Modifier.height(18.dp))
             when (paso) {
-                Paso.DESCARGANDO -> Unit
+                Paso.DESCARGANDO -> {
+                    BotonExpresivo("Seguir en segundo plano", null, cerrar, Modifier.fillMaxWidth(), EstiloBoton.TONAL)
+                    Spacer(Modifier.height(8.dp))
+                    BotonExpresivo("Cancelar", null, { NuevaVersion.cancelarDescarga() }, Modifier.fillMaxWidth(), EstiloBoton.TEXTO)
+                }
                 else -> {
-                    BotonLeer(if (paso == Paso.LISTO) "Actualizar" else "Reintentar", actualizar, Modifier.fillMaxWidth(), icono = Icons.Rounded.KeyboardArrowDown)
+                    BotonLeer(when (paso) { Paso.LISTO -> "Actualizar"; Paso.BAJADA -> "Instalar"; else -> "Reintentar" }, actualizar, Modifier.fillMaxWidth(), icono = Icons.Rounded.KeyboardArrowDown)
                     Spacer(Modifier.height(8.dp))
                     BotonExpresivo("Más tarde", null, cerrar, Modifier.fillMaxWidth(), EstiloBoton.TEXTO)
                 }

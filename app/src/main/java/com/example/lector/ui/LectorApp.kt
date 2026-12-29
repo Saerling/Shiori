@@ -224,6 +224,7 @@ fun Inicio(
         when (destino) {
             Notificaciones.DESTINO_ACTUALIZACIONES -> { ruta = null; detalleId = null; onTab(LectorTab.Updates) }
             Notificaciones.DESTINO_DESCARGAS -> { detalleId = null; ruta = Ruta.Descargas }
+            Notificaciones.DESTINO_DATOS -> { detalleId = null; ruta = Ruta.Datos }
             com.example.lector.Atajos.DESTINO_BIBLIOTECA -> { ruta = null; detalleId = null; onTab(LectorTab.Library) }
             com.example.lector.Atajos.DESTINO_HISTORIAL -> { ruta = null; detalleId = null; onTab(LectorTab.History) }
             Notificaciones.DESTINO_EXTENSIONES -> { ruta = null; detalleId = null; onTab(LectorTab.Search) }

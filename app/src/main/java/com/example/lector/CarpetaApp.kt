@@ -53,30 +53,83 @@ object CarpetaApp {
     /** Ruta real de una carpeta elegida con el selector del sistema (memoria interna o tarjeta SD). */
     fun rutaDeArbol(uri: Uri): String? = runCatching {
         val id = DocumentsContract.getTreeDocumentId(uri) // «primary:Documents/Shiori» o «1A2B-3C4D:Shiori»
+        // Otras apps (Descargas, Drive…) dan un identificador suyo, no una ruta; solo «raw:/…» lo es.
+        if (uri.authority != "com.android.externalstorage.documents")
+            return@runCatching if (id.startsWith("raw:/")) id.removePrefix("raw:") else null
         val vol = id.substringBefore(':')
         val resto = id.substringAfter(':', "")
-        val base = if (vol.equals("primary", true)) Environment.getExternalStorageDirectory().path else "/storage/$vol"
+        val base = when {
+            vol.equals("primary", true) -> Environment.getExternalStorageDirectory().path
+            vol == "home" -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS).path
+            else -> "/storage/$vol"
+        }
         if (resto.isEmpty()) base else "$base/$resto"
     }.getOrNull()
 
     /**
-     * Cambia la carpeta y mueve allí las descargas que ya había (en segundo plano). Devuelve cuántas movió.
+     * Cambia la carpeta ([nueva] = null: vuelve a la interna) y mueve allí las descargas que ya había. Devuelve cuántas
+     * movió y cuántas no pudo. Lanza un error, sin haber cambiado nada, si en la nueva no se puede escribir.
      * Llamar fuera del hilo principal.
      */
-    fun cambiar(ctx: Context, nueva: String): Int {
-        val antes = descargas(ctx)
-        prefs(ctx).edit().putString(PREF, nueva).commit()
-        val despues = descargas(ctx)
+    fun cambiar(ctx: Context, nueva: String?, alAvanzar: (Int, Int) -> Unit = { _, _ -> }): Pair<Int, Int> {
+        if (nueva != null && !seEscribe(File(nueva, "descargas"))) error("No se puede escribir en esa carpeta: elige otra de la memoria del celular")
+        val antes = ruta(ctx)?.let { File(it, "descargas") } ?: File(ctx.filesDir, "descargas")
+        // La vieja queda apuntada antes de cambiar: si el traslado se corta, se termina al volver a abrir la app.
+        prefs(ctx).edit()
+            .putStringSet(RESTOS, prefs(ctx).getStringSet(RESTOS, null).orEmpty() + antes.path)
+            .apply { if (nueva == null) remove(PREF) else putString(PREF, nueva) }
+            .commit()
         copias(ctx)
-        if (antes.absolutePath == despues.absolutePath) return 0
-        var n = 0
-        antes.listFiles()?.filter { it.isFile }?.forEach { f ->
-            val d = File(despues, f.name)
-            if (f.renameTo(d) || runCatching { f.copyTo(d, overwrite = true); f.delete() }.getOrDefault(false)) n++
-        }
-        return n
+        Almacen.obtener(ctx).recargarCarpeta() // lo que se baje mientras tanto ya va a la nueva
+        return trasladar(ctx, alAvanzar)
     }
 
-    /** Volver a la carpeta interna de la app. */
-    fun quitar(ctx: Context) { prefs(ctx).edit().remove(PREF).apply() }
+    private fun seEscribe(d: File): Boolean = runCatching {
+        d.mkdirs()
+        val prueba = File(d, ".prueba")
+        prueba.writeText("1")
+        prueba.delete()
+    }.getOrDefault(false)
+
+    private const val RESTOS = "carpeta_app_restos"
+    private const val A_MEDIAS = ".mudando"
+
+    /** Lleva a la carpeta de ahora las descargas que quedaron en otras. */
+    @Synchronized
+    private fun trasladar(ctx: Context, alAvanzar: (Int, Int) -> Unit): Pair<Int, Int> {
+        val alm = Almacen.obtener(ctx)
+        val destino = descargas(ctx)
+        val interna = File(ctx.filesDir, "descargas")
+        val dirs = (prefs(ctx).getStringSet(RESTOS, null).orEmpty().map { File(it) } + interna)
+            .distinctBy { it.absolutePath }.filter { it.absolutePath != destino.absolutePath }
+        val archivos = dirs.flatMap { d -> d.listFiles()?.filter { it.isFile && it.name.endsWith(".cbz") }.orEmpty() }
+        if (archivos.isNotEmpty()) destino.listFiles()?.forEach { if (it.name.endsWith(A_MEDIAS)) it.delete() }
+        var bien = 0
+        archivos.forEachIndexed { i, f ->
+            alAvanzar(i, archivos.size)
+            val d = File(destino, f.name)
+            // Entre memorias distintas hay que copiar: con otro nombre hasta el final, para que un corte no deje un capítulo a medias.
+            val movido = f.renameTo(d) || runCatching {
+                val tmp = File(destino, f.name + A_MEDIAS)
+                f.copyTo(tmp, overwrite = true)
+                (tmp.length() == f.length() && tmp.renameTo(d)).also { if (it) f.delete() else tmp.delete() }
+            }.getOrDefault(false)
+            if (movido) bien++
+        }
+        // Sin permiso, o con la tarjeta fuera, no se ve lo que hay: esas carpetas siguen apuntadas hasta poder mirarlas.
+        val quedan = dirs.filter { d -> d != interna && (d.listFiles()?.any { it.name.endsWith(".cbz") } ?: true) }
+        prefs(ctx).edit().putStringSet(RESTOS, quedan.mapTo(HashSet()) { it.path }).commit()
+        if (bien > 0) { alm.recargarCarpeta(); Descargas.version.value++ }
+        return bien to archivos.size - bien
+    }
+
+    private val retomado = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Al abrir la app: termina un traslado que se cortó, si lo hay. */
+    fun retomar(ctx: Context) {
+        val app = ctx.applicationContext
+        if (!retomado.compareAndSet(false, true)) return
+        if (ruta(app) == null && prefs(app).getStringSet(RESTOS, null).isNullOrEmpty()) return
+        Thread { runCatching { trasladar(app) { _, _ -> } } }.apply { priority = Thread.MIN_PRIORITY }.start()
+    }
 }

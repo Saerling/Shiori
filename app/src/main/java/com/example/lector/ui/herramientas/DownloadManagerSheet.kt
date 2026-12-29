@@ -43,6 +43,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.rounded.List
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,8 +62,8 @@ import com.example.lector.ui.HojaLector
 import com.example.lector.ui.LectorColors
 import com.example.lector.ui.LectorType
 
-/** Las que siguen pendientes (en curso o esperando); las fallidas no cuentan para el indicador. */
-private fun pendientes(): List<TareaDescarga> = Descargas.cola.filter { it.clave !in Descargas.errores }
+/** La píldora sale con lo que sigue pendiente, y en rojo si algo falló y aún no se ha mirado. */
+private fun hayQueVer(): Boolean = Descargas.pendientes > 0 || (Descargas.fallidasSinVer && Descargas.fallidas > 0)
 
 /**
  * The download indicator — en Shiori, una píldora pequeña acoplada encima de la barra flotante, a la izquierda.
@@ -80,7 +82,7 @@ fun NavBarDownloadPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
     // Personalización → Estilo → Indicador de descargas: si se ve y a qué lado de la barra.
     val estilo = Aspecto
     AnimatedVisibility(
-        visible = estilo.verDescargas && pendientes().isNotEmpty(),
+        visible = estilo.verDescargas && hayQueVer(),
         modifier = modifier.fillMaxWidth().wrapContentWidth(
             when (estilo.ladoDescargas) {
                 Aspecto.LadoDescargas.IZQUIERDA -> Alignment.Start
@@ -101,7 +103,7 @@ fun NavBarDownloadPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 fun TopBarDownloadButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     AnimatedVisibility(
-        visible = pendientes().isNotEmpty(),
+        visible = hayQueVer(),
         modifier = modifier,
         enter = scaleIn(tween(260), initialScale = 0.6f) + fadeIn(tween(160, delayMillis = 60)),
         exit = fadeOut(tween(120)) + scaleOut(tween(220, delayMillis = 60), targetScale = 0.6f),
@@ -110,13 +112,18 @@ fun TopBarDownloadButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 
 @Composable
 private fun DownloadPillBody(onClick: () -> Unit) {
-    val activas = pendientes()
-    // Fracción del lote: los capítulos en curso aportan lo que llevan; los que esperan, nada.
-    val fraction = if (activas.isEmpty()) 0f else activas.sumOf { (Descargas.progreso[it.clave] ?: 0f).toDouble() }.toFloat() / activas.size
+    val pendientes = Descargas.pendientes
+    val fallidas = Descargas.fallidas
+    val soloFallidas = pendientes == 0 && fallidas > 0
+    // Fracción del lote: los capítulos en curso aportan lo que llevan; los que esperan, nada. De 1 en 1 %: con cada
+    // página que baja no hace falta rehacer la píldora.
+    val fraction by remember {
+        derivedStateOf { Descargas.pendientes.let { n -> if (n == 0) 0f else (Descargas.progreso.values.sum() / n * 100).toInt() / 100f } }
+    }
     // Animated, because the fraction lands in steps — one chapter at a time, plus
     // whatever the running one reports — and a ring that jumps reads as a stutter.
     val progress by animateFloatAsState(fraction, tween(300), label = "downloadRingProgress")
-    val tint = LectorColors.Text
+    val tint = if (soloFallidas) LectorColors.Error else LectorColors.Text
     Row(
         Modifier
             .shadow(10.dp, CircleShape, clip = false)
@@ -131,7 +138,7 @@ private fun DownloadPillBody(onClick: () -> Unit) {
             androidx.compose.material3.CircularProgressIndicator(
                 // Never quite zero: a ring pinned at nothing reads as
                 // stalled where the first sliver reads as starting.
-                progress = { progress.coerceAtLeast(0.02f) },
+                progress = { if (soloFallidas) 1f else progress.coerceAtLeast(0.02f) },
                 modifier = Modifier.size(RING_SIZE),
                 color = tint,
                 trackColor = tint.copy(alpha = 0.22f),
@@ -140,10 +147,10 @@ private fun DownloadPillBody(onClick: () -> Unit) {
                 gapSize = 0.dp,
             )
             // A bare arrow inside the ring: the ring is already saying "downloading".
-            Icon(Icons.Rounded.KeyboardArrowDown, "Descargas: ${(fraction * 100).toInt()} %", tint = tint, modifier = Modifier.size(GLYPH_IN_RING))
+            Icon(if (soloFallidas) Icons.Rounded.Close else Icons.Rounded.KeyboardArrowDown, if (soloFallidas) "Descargas con error" else "Descargas: ${(fraction * 100).toInt()} %", tint = tint, modifier = Modifier.size(GLYPH_IN_RING))
         }
         Spacer(Modifier.width(8.dp))
-        Text("${activas.size}", style = LectorType.Label, color = tint)
+        Text("${if (soloFallidas) fallidas else pendientes}", style = LectorType.Label, color = tint)
     }
 }
 
@@ -156,8 +163,9 @@ private fun DownloadPillBody(onClick: () -> Unit) {
 @Composable
 fun DownloadManagerSheet(onCerrar: () -> Unit, onVerCola: () -> Unit) {
     val ctx = LocalContext.current
-    val activas = pendientes()
-    val fallidas = Descargas.cola.count { it.clave in Descargas.errores }
+    val activas by remember { derivedStateOf { Descargas.cola.filter { it.clave !in Descargas.errores } } }
+    val fallidas = Descargas.fallidas
+    LaunchedEffect(Descargas.fallidasSinVer) { Descargas.fallidasSinVer = false }
     // Con el aspecto de las hojas : cabecera en Inter, sin líneas (el hueco separa) y las acciones en píldoras.
     HojaLector(onCerrar) {
         Row(
@@ -167,26 +175,24 @@ fun DownloadManagerSheet(onCerrar: () -> Unit, onVerCola: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text("Descargas", style = LectorType.Section.copy(fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = LectorColors.Text)
                 Text(
-                    summary(activas, fallidas),
+                    summary(activas.size, fallidas),
                     style = LectorType.Body.copy(fontSize = 13.sp),
                     color = if (fallidas > 0 && activas.isEmpty()) LectorColors.Error else LectorColors.Muted,
                 )
             }
             if (activas.isNotEmpty()) {
+                if (Descargas.pausado) {
+                    PildoraHoja("Reanudar") { Descargas.reanudar(ctx) }
+                    Spacer(Modifier.width(8.dp))
+                }
                 // Only what is still going: a failed row stays for the full queue to retry.
-                val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                Box(
-                    Modifier.rebote(src, 0.94f).clip(CircleShape)
-                        .background(LectorColors.HojaFila)
-                        .clickable(src, null) { activas.forEach { Descargas.cancelar(ctx, it.clave) } }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                ) { Text("Cancelar todo", style = LectorType.Label.copy(fontSize = 13.sp), color = LectorColors.Text) }
-            }
+                PildoraHoja("Cancelar todo") { Descargas.cancelar(ctx, activas.mapTo(HashSet()) { it.clave }) }
+            } else if (fallidas > 0) PildoraHoja("Reintentar") { Descargas.reintentar(ctx) }
         }
         Spacer(Modifier.height(12.dp))
         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp)) {
             items(activas, key = { it.clave }) { t ->
-                DownloadManagerRow(t, Descargas.progreso[t.clave]) { Descargas.cancelar(ctx, t.clave) }
+                DownloadManagerRow(t, Descargas.progreso[t.clave], Modifier.animarItem(this)) { Descargas.cancelar(ctx, t.clave) }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -198,11 +204,22 @@ fun DownloadManagerSheet(onCerrar: () -> Unit, onVerCola: () -> Unit) {
     }
 }
 
+@Composable
+private fun PildoraHoja(texto: String, onClick: () -> Unit) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Box(
+        Modifier.rebote(src, 0.94f).clip(CircleShape)
+            .background(LectorColors.HojaFila)
+            .clickable(src, null, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) { Text(texto, style = LectorType.Label.copy(fontSize = 13.sp), color = LectorColors.Text) }
+}
+
 /** One chapter: what it is, and where it has got to. */
 @Composable
-private fun DownloadManagerRow(item: TareaDescarga, progress: Float?, onCancel: () -> Unit) {
+private fun DownloadManagerRow(item: TareaDescarga, progress: Float?, modifier: Modifier = Modifier, onCancel: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -210,7 +227,7 @@ private fun DownloadManagerRow(item: TareaDescarga, progress: Float?, onCancel: 
             Text(item.capNombre, style = LectorType.Label, color = LectorColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
             when {
-                progress == null -> RowStatus("En cola")
+                progress == null -> RowStatus(if (Descargas.pausado) "En pausa" else "En cola")
                 else -> {
                     com.example.lector.ui.ProgresoLinea(
                         progress = { progress },
@@ -244,10 +261,11 @@ private fun RowAction(icon: ImageVector, label: String, onClick: () -> Unit) {
 }
 
 /** The one line under the heading — counts rather than a percentage. */
-private fun summary(activas: List<TareaDescarga>, fallidas: Int): String {
-    val enCurso = activas.count { it.clave in Descargas.progreso }
-    val esperando = activas.size - enCurso
+private fun summary(activas: Int, fallidas: Int): String {
+    val enCurso = Descargas.descargando.coerceAtMost(activas)
+    val esperando = activas - enCurso
     val parts = listOfNotNull(
+        if (Descargas.pausado && activas > 0) "En pausa" else null,
         enCurso.takeIf { it > 0 }?.let { "$it descargando" },
         esperando.takeIf { it > 0 }?.let { "$it en cola" },
         fallidas.takeIf { it > 0 }?.let { "$it con error" },

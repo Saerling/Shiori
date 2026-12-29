@@ -18,7 +18,7 @@ pasear() { cap "$1"; bajar; cap "$1-2"; }
 
 (BONITAS=1 PYTHONPATH=pruebas python3 pruebas/servidor.py > servidor.txt 2>&1 &)
 adb root >/dev/null; sleep 3; adb wait-for-device
-adb shell settings put global hide_error_dialogs 1
+adb shell settings put global hide_error_dialogs 1; adb shell settings put secure immersive_mode_confirmations confirmed
 [ $E = tablet ] && { adb shell wm size 1600x2560; adb shell wm density 320; }
 [ $E = dia ] && adb shell settings put system font_scale 1.3
 adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural >/dev/null 2>&1
@@ -83,7 +83,7 @@ movimiento() {
   sleep 4; punto "El villano loco|Las conspiraciones" && tira mantener-portada input swipe $P $P 900; sleep 2; adb shell input keyevent 4
   ir probar-pantalla:Library 6; tocar "El villano loco|Las conspiraciones"; sleep 6; toca_tira abrir-lector "Continuar*|Empezar a leer|Reanudar*"; sleep 6
   tira lector-barras input tap $((W/2)) $((H/2)); sleep 3; tira lector-barras-fuera input tap $((W/2)) $((H/2)); sleep 3; tira lector-pagina input tap $((W/2)) $((H*88/100)); sleep 3; tira volver-lector input keyevent 4
-  ir probar-pantalla:More 6; toca_tira abrir-ajustes Ajustes; sleep 4; toca_tira abrir-aspecto Aspecto; sleep 4; toca_tira cambiar-dia Día; sleep 3; toca_tira cambiar-noche Noche; sleep 3; tira volver-ajustes input keyevent 4
+  ir probar-pantalla:More 6; bajar; toca_tira abrir-ajustes Ajustes; sleep 4; toca_tira abrir-aspecto Aspecto; sleep 4; toca_tira cambiar-dia Día; sleep 3; toca_tira cambiar-noche Noche; sleep 3; tira volver-ajustes input keyevent 4
   ir probar-pantalla:Search 6; toca_tira abrir-catalogo "Prueba 1001"; sleep 8; tira catalogo-baja input swipe $((W/2)) $((H*75/100)) $((W/2)) $((H*20/100)) 200; sleep 3; tira volver-catalogo input keyevent 4
   ir probar-pantalla:History 6; tira historial-desliza input swipe $((W*80/100)) $((H*45/100)) $((W*20/100)) $((H*45/100)) 600
   ir probar-pantalla:Updates 6; tira novedades-tirar input swipe $((W/2)) $((H*35/100)) $((W/2)) $((H*80/100)) 700

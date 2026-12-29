@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,6 +76,11 @@ fun MigrarScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var elegido by remember { mutableStateOf<MangaFuente?>(null) }
     var migrando by remember { mutableStateOf(false) }
+    // Lo del paso 1 vive aquí: al volver de un resultado la lista sigue con tu búsqueda, su filtro y por donde ibas.
+    var enviada by remember { mutableStateOf(comic.titulo) }
+    var soloConResultados by remember { mutableStateOf(true) }
+    var intento by remember { mutableIntStateOf(0) }
+    val listaResultados = rememberLazyListState()
 
     fun buscar(f: FuenteUI, q: String) {
         if (motor == null || q.isBlank()) return
@@ -81,7 +88,7 @@ fun MigrarScreen(
             buscando = true; error = null; resultados.clear()
             runCatching { motor.buscar(f, q.trim(), 1) }
                 .onSuccess { resultados.addAll(it.mangas) }
-                .onFailure { error = it.message ?: "No se pudo buscar" }
+                .onFailure { error = mensajeFuente(it) }
             buscando = false
         }
     }
@@ -113,12 +120,9 @@ fun MigrarScreen(
     if (f == null) {
         // Paso 1: se busca el título en las fuentes elegidas (6 a la vez, como Komikku) y se elige el resultado.
         // Lista perezosa: antes se pintaban todas las filas a la vez y con cientos de fuentes la app se cerraba.
-        var enviada by remember { mutableStateOf(comic.titulo) }
-        var soloConResultados by remember { mutableStateOf(true) }
         val fuentes = remember(todas, elegidas) {
             todas.filter { it.id in elegidas }.sortedWith(compareBy({ it.id.toString() !in ext.fijadas }, { it.nombre.lowercase() }))
         }
-        var intento by remember { mutableStateOf(0) }
         val globales = rememberResultadosGlobales(fuentes, enviada, intento)
         val filas by remember(fuentes) { derivedStateOf { conResultados(fuentes, globales, soloConResultados) } }
         val claves = remember(almacen.version) { almacen.clavesEnLinea() }
@@ -129,19 +133,21 @@ fun MigrarScreen(
                 Spacer(Modifier.width(14.dp))
                 LText("Migrar «${comic.titulo}»", LectorType.Section, Modifier.weight(1f), maxLines = 1)
             }
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), listaResultados, contentPadding = PaddingValues(bottom = 40.dp)) {
                 item {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { CampoBusqueda(consulta, { consulta = it }, "Título") }
+                        val foco = androidx.compose.ui.platform.LocalFocusManager.current
+                        val buscarYa = { foco.clearFocus(); enviada = consulta.trim(); CacheBusquedas.olvidarFallos(); intento++; Unit }
+                        Box(Modifier.weight(1f)) { CampoBusqueda(consulta, { consulta = it }, "Título", alBuscar = buscarYa) }
                         Spacer(Modifier.width(10.dp))
-                        PillButton("Buscar", Icons.Rounded.Search, { enviada = consulta.trim(); CacheBusquedas.olvidarFallos(); intento++ })
+                        PillButton("Buscar", Icons.Rounded.Search, buscarYa)
                     }
                     Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
                         ChipSel("Solo con resultados", soloConResultados) { soloConResultados = !soloConResultados }
                         val omit = fuentes.count { it.id in FuentesOmitidas.omitidas }
                         if (omit > 0) {
                             Spacer(Modifier.width(8.dp))
-                            ChipSel("Volver a incluir $omit omitidas", false) { FuentesOmitidas.restablecer(); val q = enviada; enviada = ""; scope.launch { enviada = q } }
+                            ChipSel("Volver a incluir " + plural(omit, "omitida", "omitidas"), false) { FuentesOmitidas.restablecer(); val q = enviada; enviada = ""; scope.launch { enviada = q } }
                         }
                     }
                     val hechas = globales.values.count { it !is EstadoBusqueda.Cargando }
@@ -149,8 +155,8 @@ fun MigrarScreen(
                     LText(
                         when {
                             fuentes.isEmpty() -> "No hay otras fuentes instaladas y de confianza."
-                            hechas < fuentes.size -> "Buscando… $hechas de ${fuentes.size} fuentes · aparece en $conAlgo"
-                            else -> "Aparece en $conAlgo de ${fuentes.size} fuentes. Toca el que quieras."
+                            hechas < fuentes.size -> "Buscando… $hechas de ${plural(fuentes.size, "fuente", "fuentes")} · aparece en $conAlgo"
+                            else -> "Aparece en $conAlgo de ${plural(fuentes.size, "fuente", "fuentes")}. Toca el que quieras."
                         },
                         LectorType.Label, Modifier.padding(horizontal = 24.dp, vertical = 6.dp), color = LectorColors.Muted,
                     )
@@ -173,11 +179,15 @@ fun MigrarScreen(
     }
 
     // Paso 2: buscar el manga en la fuente elegida y confirmar.
-    PaginaAjustes("Migrar a ${f.nombre}", { destino = null; resultados.clear(); error = null }) {
+    val volverAResultados = { destino = null; resultados.clear(); error = null; consulta = enviada }
+    BackHandler(onBack = volverAResultados)
+    PaginaAjustes("Migrar a ${f.nombre}", volverAResultados) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { CampoBusqueda(consulta, { consulta = it }, "Buscar en ${f.nombre}") }
+            val foco = androidx.compose.ui.platform.LocalFocusManager.current
+            val buscarYa = { foco.clearFocus(); buscar(f, consulta) }
+            Box(Modifier.weight(1f)) { CampoBusqueda(consulta, { consulta = it }, "Buscar en ${f.nombre}", alBuscar = buscarYa) }
             Spacer(Modifier.width(10.dp))
-            PillButton("Buscar", Icons.Rounded.Search, { buscar(f, consulta) })
+            PillButton("Buscar", Icons.Rounded.Search, buscarYa)
         }
         error?.let { LText(it, LectorType.Label, Modifier.padding(horizontal = 24.dp), color = LectorColors.Error) }
         if (buscando) {
@@ -328,6 +338,13 @@ internal fun SeleccionFuentes(ext: ExtManager, todas: List<FuenteUI>, inicial: S
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var elegidas by remember { mutableStateOf(inicial) }
     var filtro by remember { mutableStateOf("") }
+    val lista = rememberLazyListState()
+    fun alternar(id: Long) {
+        // La fila cambia de apartado con la misma clave: si es la primera a la vista, la lista no debe irse detrás de ella.
+        if (lista.layoutInfo.visibleItemsInfo.firstOrNull { it.index == lista.firstVisibleItemIndex }?.key == "f$id")
+            lista.requestScrollToItem(lista.firstVisibleItemIndex, lista.firstVisibleItemScrollOffset)
+        elegidas = if (id in elegidas) elegidas - id else elegidas + id
+    }
     Column(Modifier.fillMaxSize().fondoPantalla().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BotonAtras(onBack)
@@ -355,11 +372,11 @@ internal fun SeleccionFuentes(ext: ExtManager, todas: List<FuenteUI>, inicial: S
         val visibles = todas.filter { filtro.isBlank() || it.nombre.contains(filtro.trim(), true) }
         val (si, no) = visibles.partition { it.id in elegidas }
         Box(Modifier.weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp)) {
-                if (si.isNotEmpty()) item { LText("Elegidas (${elegidas.size})", LectorType.Label, Modifier.padding(8.dp), color = LectorColors.Muted) }
-                items(si, key = { "s${it.id}" }) { o -> FilaFuenteSel(o, true) { elegidas = elegidas - o.id } }
-                if (no.isNotEmpty()) item { LText("Disponibles", LectorType.Label, Modifier.padding(start = 8.dp, top = 16.dp, bottom = 8.dp), color = LectorColors.Muted) }
-                items(no, key = { "n${it.id}" }) { o -> FilaFuenteSel(o, false) { elegidas = elegidas + o.id } }
+            LazyColumn(Modifier.fillMaxSize(), lista, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp)) {
+                if (si.isNotEmpty()) item(key = "cabSi") { LText("Elegidas (${elegidas.size})", LectorType.Label, Modifier.padding(8.dp), color = LectorColors.Muted) }
+                itemsAnimados(si, key = { "f${it.id}" }) { o -> FilaFuenteSel(o, true) { alternar(o.id) } }
+                if (no.isNotEmpty()) item(key = "cabNo") { LText("Disponibles", LectorType.Label, Modifier.padding(start = 8.dp, top = 16.dp, bottom = 8.dp), color = LectorColors.Muted) }
+                itemsAnimados(no, key = { "f${it.id}" }) { o -> FilaFuenteSel(o, false) { alternar(o.id) } }
                 if (pendientes.isNotEmpty()) item {
                     LText(
                         "Instaladas pero sin usar (confía en ellas para buscar ahí)", LectorType.Label,

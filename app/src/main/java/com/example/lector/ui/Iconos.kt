@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -98,6 +99,12 @@ sealed interface EstadoDescarga {
     /** Descargando; [fraccion] va de 0f a 1f (0f = preparando). */
     data class Descargando(val fraccion: Float) : EstadoDescarga
 
+    /** Espera su turno (o la cola está en pausa). */
+    object EnCola : EstadoDescarga
+
+    /** No se pudo descargar; sigue en la cola hasta reintentar o quitar. */
+    object Fallida : EstadoDescarga
+
     /** Ya está en la biblioteca como .cbz. */
     object Listo : EstadoDescarga
 }
@@ -106,6 +113,8 @@ sealed interface EstadoDescarga {
  * Botón de descarga estilo Komikku:
  *  - Libre: círculo con flecha hacia abajo.
  *  - Descargando: anillo de progreso con un cuadradito en el centro. Al volver a tocarlo se CANCELA.
+ *  - En cola: el mismo anillo, quieto, con la flecha. Tocarlo también cancela.
+ *  - Fallida: anillo rojo con «reintentar».
  *  - Listo: círculo relleno con ✓.
  */
 @Composable
@@ -156,6 +165,18 @@ fun BotonDescarga(
                     }
                 }
                 Icon(Iconos.Detener, "Cancelar descarga", tint = acento, modifier = Modifier.size(22.dp))
+            }
+            is EstadoDescarga.EnCola -> {
+                Canvas(Modifier.size(30.dp)) {
+                    val trazo = 2.5.dp.toPx()
+                    drawCircle(acento.copy(alpha = 0.25f), style = Stroke(width = trazo))
+                }
+                Icon(Iconos.Descargar, "En la cola: cancelar descarga", tint = acento, modifier = Modifier.size(18.dp))
+            }
+            is EstadoDescarga.Fallida -> {
+                val rojo = LectorColors.Error
+                Canvas(Modifier.size(30.dp)) { drawCircle(rojo, style = Stroke(width = 2.dp.toPx())) }
+                Icon(Icons.Rounded.Refresh, "No se pudo descargar: reintentar", tint = rojo, modifier = Modifier.size(18.dp))
             }
             is EstadoDescarga.Listo -> {
                 Box(Modifier.size(30.dp).clip(CircleShape).background(acento), Alignment.Center) {

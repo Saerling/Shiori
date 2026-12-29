@@ -119,7 +119,9 @@ object WebDavCopias {
     fun programar(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
         val aj = WebDavAjustes(ctx)
-        if (aj.autoSubir && aj.configurado) {
+        // Sin copias automáticas ni ninguna por subir no hay nada que hacer: no se despierta cada 6 h.
+        val alm = Almacen.obtener(ctx)
+        if (aj.autoSubir && aj.configurado && (alm.copiaAutoDias > 0 || alm.ultimaCopia > aj.ultimaSubida)) {
             val req = PeriodicWorkRequestBuilder<TrabajoWebDav>(6, TimeUnit.HOURS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()

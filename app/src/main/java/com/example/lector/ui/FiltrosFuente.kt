@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -71,7 +71,7 @@ fun PanelFiltros(filtros: FilterList, onReset: () -> Unit, onFiltrar: () -> Unit
             }
             Divisor()
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
-                items(filtros.toList()) { filtro -> FilaFiltro(filtro, tick) { tick++ } }
+                itemsIndexed(filtros.toList(), key = { i, _ -> i }) { _, filtro -> FilaFiltro(filtro, tick) { tick++ } }
             }
         }
     }

@@ -23,17 +23,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.lector.Almacen
 import com.example.lector.Descargas
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Cola de descargas (como la de Komikku): progreso, pausar / reanudar, mover al principio, cancelar y reintentar. */
 @Composable
 fun ColaDescargasScreen(almacen: Almacen, onBack: () -> Unit) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { Descargas.cargar(ctx) }
+    LaunchedEffect(Descargas.fallidasSinVer) { Descargas.fallidasSinVer = false }
     var menu by remember { mutableStateOf(false) }
     var confirmar by remember { mutableStateOf(false) }
-    val cola = Descargas.cola.toList()
-    val espacio = remember(Descargas.version.value) {
-        Formatter.formatShortFileSize(ctx, almacen.bytesDescargas()) + " en ${almacen.totalDescargas()} capítulos"
+    val grupos by remember { derivedStateOf { Descargas.cola.groupBy { it.fuenteId to it.mangaUrl } } }
+    val pendientes = Descargas.pendientes
+    val fallidas = Descargas.fallidas
+    // Mide cada archivo de la carpeta: fuera del hilo principal.
+    val espacio by produceState("calculando…", Descargas.version.value) {
+        value = withContext(Dispatchers.IO) {
+            Formatter.formatShortFileSize(ctx, almacen.bytesDescargas()) + " en " + plural(almacen.totalDescargas(), "capítulo", "capítulos")
+        }
     }
 
     Column(Modifier.fillMaxSize().fondoPantalla().statusBarsPadding()) {
@@ -44,14 +52,15 @@ fun ColaDescargasScreen(almacen: Almacen, onBack: () -> Unit) {
                 LText("Descargas", LectorType.Display.copy(fontSize = 28.sp), maxLines = 1)
                 LText(
                     when {
-                        cola.isEmpty() -> "Descargado: $espacio"
-                        Descargas.pausado -> "En pausa · ${cola.size} en cola"
-                        else -> "${cola.size} en cola · ${Descargas.progreso.size} descargando"
+                        grupos.isEmpty() -> "Descargado: $espacio"
+                        pendientes == 0 -> "$fallidas con error"
+                        Descargas.pausado -> "En pausa · $pendientes en cola" + if (fallidas > 0) " · $fallidas con error" else ""
+                        else -> "$pendientes en cola · ${Descargas.descargando} descargando" + if (fallidas > 0) " · $fallidas con error" else ""
                     },
                     LectorType.Label, color = LectorColors.Muted, maxLines = 1,
                 )
             }
-            if (cola.isNotEmpty()) {
+            if (grupos.isNotEmpty()) {
                 BotonRedondoTema(
                     if (Descargas.pausado) Icons.Rounded.PlayArrow else Iconos.Detener,
                     if (Descargas.pausado) "Reanudar" else "Pausar",
@@ -70,22 +79,23 @@ fun ColaDescargasScreen(almacen: Almacen, onBack: () -> Unit) {
             }
         }
 
-        if (cola.isEmpty()) {
+        if (grupos.isEmpty()) {
             MensajeVacio("No hay descargas pendientes. Descarga capítulos desde la ficha de un manga (o en lote desde la biblioteca).")
         } else {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
-                cola.groupBy { it.fuenteId to it.mangaUrl }.forEach { (_, tareas) ->
-                    item(key = "m_${tareas.first().clave}") {
+                grupos.forEach { (manga, tareas) ->
+                    // La clave es la del manga: con la del primer capítulo, el título saltaba al terminar cada uno.
+                    item(key = "m_${manga.first}|${manga.second}") {
                         LText(
                             tareas.first().mangaTitulo.ifBlank { "Manga" } + " (${tareas.size})", LectorType.Section,
-                            Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp), maxLines = 1,
+                            Modifier.animarItem(this).padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp), maxLines = 1,
                         )
                     }
                     items(tareas, key = { it.clave }) { t ->
                         val fraccion = Descargas.progreso[t.clave]
                         val error = Descargas.errores[t.clave]
                         Row(
-                            Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                            Modifier.animarItem(this).fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {

@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -34,7 +35,8 @@ object NuevaVersion {
 
     data class Version(val nombre: String, val codigo: Long, val notas: String, val apkUrl: String, val tamano: Long, val apiUrl: String = "")
 
-    enum class Paso { LISTO, DESCARGANDO, INSTALANDO, ERROR }
+    /** BAJADA: se descargó con la ventana cerrada; se instala cuando se pida (instalar cierra la app, quizá a media lectura). */
+    enum class Paso { LISTO, DESCARGANDO, BAJADA, INSTALANDO, ERROR }
 
     /** La versión nueva encontrada (null = no hay o no se ha mirado). */
     var disponible by mutableStateOf<Version?>(null); private set
@@ -46,6 +48,9 @@ object NuevaVersion {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var trabajo: kotlinx.coroutines.Job? = null
+    private var bajado: File? = null
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("actualizador", Context.MODE_PRIVATE)
 
     fun codigoActual(ctx: Context): Long =
         runCatching { PackageInfoCompat.getLongVersionCode(ctx.packageManager.getPackageInfo(ctx.packageName, 0)) }.getOrDefault(0)
@@ -56,7 +61,23 @@ object NuevaVersion {
     private fun esDepurable(ctx: Context) = (ctx.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     /** Mira en GitHub la última versión publicada. Devuelve la versión si es más nueva que la instalada. */
-    suspend fun comprobar(ctx: Context): Version? = if (ctx.packageName.endsWith(".silencio")) null else ultima(ctx)?.takeIf { it.codigo > codigoActual(ctx) }
+    suspend fun comprobar(ctx: Context): Version? = if (ctx.packageName.endsWith(".silencio")) null else ultima(ctx)
+        .also { recordar(ctx, it) }?.takeIf { it.codigo > codigoActual(ctx) }
+
+    /** Lo último que dijo GitHub, para no preguntarle en cada arranque. */
+    private fun recordar(ctx: Context, v: Version?) {
+        val o = v?.let {
+            JSONObject().put("nombre", it.nombre).put("codigo", it.codigo).put("notas", it.notas)
+                .put("apk", it.apkUrl).put("tamano", it.tamano).put("api", it.apiUrl).toString()
+        }
+        prefs(ctx).edit().putLong("consulta", System.currentTimeMillis()).putString("ultima", o).apply()
+    }
+
+    private fun recordada(ctx: Context): Version? = prefs(ctx).getString("ultima", null)?.let { s ->
+        runCatching {
+            JSONObject(s).let { Version(it.getString("nombre"), it.getLong("codigo"), it.optString("notas"), it.getString("apk"), it.optLong("tamano"), it.optString("api")) }
+        }.getOrNull()
+    }?.takeIf { it.codigo > codigoActual(ctx) }
 
     /** La última versión publicada en GitHub (sea o no más nueva). null si aún no hay ninguna. */
     suspend fun ultima(ctx: Context): Version? = withContext(Dispatchers.IO) {
@@ -98,10 +119,22 @@ object NuevaVersion {
         if (esDepurable(app)) return
         scope.launch {
             delay(2500) // que primero termine la animación de arranque
-            val v = runCatching { comprobar(app) }.getOrNull() ?: return@launch
+            val p = prefs(app)
+            val reciente = System.currentTimeMillis() - p.getLong("consulta", 0) in 0 until 6 * HORA
+            val v = (if (reciente) recordada(app) else runCatching { comprobar(app) }.getOrNull()) ?: return@launch
             disponible = v
-            verDialogo = true
+            // «Más tarde» vale un día para esa versión; mientras, sigue en Ajustes → Acerca de.
+            val pospuesta = p.getLong("pospuesta", 0) == v.codigo && System.currentTimeMillis() - p.getLong("pospuesta_hora", 0) in 0 until 24 * HORA
+            if (!pospuesta) verDialogo = true
         }
+    }
+
+    private const val HORA = 3_600_000L
+
+    /** «Más tarde», o cerrar la ventana sin actualizar. */
+    fun posponer(ctx: Context) {
+        disponible?.let { prefs(ctx).edit().putLong("pospuesta", it.codigo).putLong("pospuesta_hora", System.currentTimeMillis()).apply() }
+        cerrar()
     }
 
     /** Desde Ajustes → Acerca de. */
@@ -125,17 +158,21 @@ object NuevaVersion {
     suspend fun revisarEnSegundoPlano(ctx: Context) {
         if (esDepurable(ctx)) return
         val v = comprobar(ctx) ?: return
-        val prefs = ctx.getSharedPreferences("actualizador", Context.MODE_PRIVATE)
-        if (prefs.getLong("avisada", 0) == v.codigo) return
-        prefs.edit().putLong("avisada", v.codigo).apply()
-        val n = Notificaciones.base(ctx, Notificaciones.CANAL_EXTENSIONES)
-            .setContentTitle("Nueva versión de Shiori: ${v.nombre}")
-            .setContentText("Toca para descargarla e instalarla")
+        val p = prefs(ctx)
+        if (p.getLong("avisada", 0) == v.codigo) return
+        p.edit().putLong("avisada", v.codigo).apply()
+        notificar(ctx, "Nueva versión de Shiori: ${v.nombre}", "Toca para descargarla e instalarla")
+    }
+
+    private fun notificar(ctx: Context, titulo: String, texto: String) = Notificaciones.mostrar(
+        ctx, Notificaciones.ID_APP,
+        Notificaciones.base(ctx, Notificaciones.CANAL_EXTENSIONES)
+            .setContentTitle(titulo)
+            .setContentText(texto)
             .setAutoCancel(true)
             .setContentIntent(Notificaciones.abrirApp(ctx, DESTINO, Notificaciones.ID_APP))
-            .build()
-        Notificaciones.mostrar(ctx, Notificaciones.ID_APP, n)
-    }
+            .build(),
+    )
 
     const val DESTINO = "actualizar-app"
 
@@ -152,20 +189,35 @@ object NuevaVersion {
         trabajo?.cancel()
         val app = ctx.applicationContext
         val ext = ExtManager.obtener(app)
-        paso = Paso.DESCARGANDO; porcentaje = 0; error = null
+        val ya = bajado?.takeIf { paso == Paso.BAJADA && it.name == "shiori-${v.codigo}.apk" && it.exists() }
+        paso = if (ya != null) Paso.INSTALANDO else Paso.DESCARGANDO
+        porcentaje = 0; error = null
         ext.limpiarError(app.packageName)
         trabajo = scope.launch {
             try {
-                val carpeta = File(app.cacheDir, "actualizacion").apply { deleteRecursively(); mkdirs() }
-                val apk = File(carpeta, "shiori-${v.codigo}.apk")
-                // Si el enlace normal falla (p. ej. HTTP 504 del CDN), se baja por la API de GitHub (otro servidor).
-                runCatching { ExtRepos.descargarA(v.apkUrl, apk) { porcentaje = it } }.recoverCatching { e ->
-                    if (v.apiUrl.isBlank()) throw e
-                    ExtRepos.descargarA(v.apiUrl, apk, "application/octet-stream") { porcentaje = it }
-                }.getOrThrow()
-                if (v.tamano > 0 && apk.length() != v.tamano) error("La descarga quedó incompleta; inténtalo otra vez")
+                val apk = ya ?: run {
+                    val carpeta = File(app.cacheDir, "actualizacion").apply { deleteRecursively(); mkdirs() }
+                    val f = File(carpeta, "shiori-${v.codigo}.apk")
+                    val avance = { n: Int -> ensureActive(); porcentaje = n } // «Cancelar» corta aquí la descarga
+                    // Si el enlace normal falla (p. ej. HTTP 504 del CDN), se baja por la API de GitHub (otro servidor).
+                    runCatching { ExtRepos.descargarA(v.apkUrl, f, alProgreso = avance) }.recoverCatching { e ->
+                        ensureActive()
+                        if (v.apiUrl.isBlank()) throw e
+                        ExtRepos.descargarA(v.apiUrl, f, "application/octet-stream", avance)
+                    }.getOrThrow()
+                    ensureActive()
+                    if (v.tamano > 0 && f.length() != v.tamano) error("La descarga quedó incompleta; inténtalo otra vez")
+                    f
+                }
+                if (ya == null && !verDialogo) {
+                    bajado = apk
+                    paso = Paso.BAJADA
+                    notificar(app, "Shiori ${v.nombre} ya está descargada", "Toca para instalarla")
+                    withContext(Dispatchers.Main) { com.example.lector.ui.Avisos.mostrar("Shiori ${v.nombre} ya está descargada: instálala desde Acerca de") }
+                    return@launch
+                }
                 paso = Paso.INSTALANDO
-                withContext(Dispatchers.Main) { ext.abrirSesion(app.packageName, apk) }
+                ext.abrirSesion(app.packageName, apk) // copia el APK entero: aquí, fuera del hilo principal
                 // Si Android rechaza la instalación, el motivo llega al progreso del instalador.
                 repeat(600) {
                     val p = ext.progreso[app.packageName]
@@ -178,16 +230,23 @@ object NuevaVersion {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                ensureActive() // cancelada a mitad: el corte de la red no es un error que enseñar
                 error = e.message ?: "No se pudo actualizar"
                 paso = Paso.ERROR
             }
         }
     }
 
-    /** Cancelar desde el diálogo (o cerrarlo tras confirmar en Android). */
+    /** Cierra la ventana; una descarga en marcha sigue por detrás. */
     fun cerrar() {
         verDialogo = false
-        if (paso != Paso.DESCARGANDO) { paso = Paso.LISTO; error = null }
+        if (paso != Paso.DESCARGANDO && paso != Paso.BAJADA) { paso = Paso.LISTO; error = null }
+    }
+
+    fun cancelarDescarga() {
+        if (paso != Paso.DESCARGANDO) return
+        trabajo?.cancel()
+        paso = Paso.LISTO; porcentaje = 0
     }
 
     private fun explicar(mensaje: String?): String {

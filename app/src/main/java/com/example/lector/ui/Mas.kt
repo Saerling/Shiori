@@ -100,13 +100,17 @@ fun MasScreen(almacen: Almacen, onRuta: (Ruta) -> Unit, onAdd: () -> Unit, onAdd
         BurbujaMas(Icons.Rounded.AddCircle, "Añadir carpeta", "Una carpeta de imágenes (o con capítulos)", Modifier.entrada(i++), onClick = onAddFolder)
 
         GrupoMas("Biblioteca", Modifier.entrada(i++))
-        val pendientes = Descargas.cola.size
+        val pendientes = Descargas.pendientes
+        val fallidas = Descargas.fallidas
         BurbujaMas(
             Iconos.Descargar, "Cola de descargas",
             when {
-                pendientes == 0 -> "Sin descargas pendientes"
-                Descargas.pausado -> "En pausa · $pendientes pendientes"
-                else -> "$pendientes pendientes"
+                pendientes == 0 && fallidas == 0 -> "Sin descargas pendientes"
+                else -> listOfNotNull(
+                    if (Descargas.pausado && pendientes > 0) "En pausa" else null,
+                    if (fallidas > 0) "$fallidas con error" else null,
+                    if (pendientes > 0) plural(pendientes, "pendiente", "pendientes") else null,
+                ).joinToString(" · ")
             },
             Modifier.entrada(i++), destacado = pendientes > 0 && !Descargas.pausado,
             onClick = { onRuta(Ruta.Descargas) },
@@ -162,7 +166,10 @@ fun EstadisticasScreen(comics: List<Comic>, almacen: Almacen, ext: ExtManager, o
     val sinLeer = comics.filter { it.enLinea }.sumOf { it.sinLeer }
     val paginasLocales = comics.filter { it.leido > 0 && !it.enLinea }.sumOf { it.ultimaPagina + 1 }
     val seguidos = remember(almacen.version) { almacen.idsConSeguimiento().count { id -> comics.any { it.id == id } } }
-    val descargas = remember(almacen.version) { almacen.totalDescargas() to almacen.bytesDescargas() }
+    // Mide cada archivo de la carpeta: fuera del hilo principal.
+    val descargas by produceState<Pair<Int, Long>?>(null, almacen.version) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { almacen.totalDescargas() to almacen.bytesDescargas() }
+    }
     val porFuente = remember(comics, ext.fuentes) {
         comics.filter { it.enLinea }.groupingBy { it.fuenteId }.eachCount().entries.sortedByDescending { it.value }.take(6)
             .map { (id, n) -> (ext.fuente(id)?.nombre ?: "Fuente $id") to n }
@@ -189,9 +196,9 @@ fun EstadisticasScreen(comics: List<Comic>, almacen: Almacen, ext: ExtManager, o
 
         TituloSeccion("Capítulos")
         Fila2(StatCardMod("${ext.totalLeidos}", "Leídos"), StatCardMod("$sinLeer", "Sin leer"))
-        Fila2(StatCardMod("$capsTotales", "En total"), StatCardMod("${descargas.first}", "Descargados"))
+        Fila2(StatCardMod("$capsTotales", "En total"), StatCardMod("${descargas?.first ?: "…"}", "Descargados"))
         LText(
-            "Las descargas ocupan ${Formatter.formatShortFileSize(ctx, descargas.second)}",
+            descargas?.let { "Las descargas ocupan ${Formatter.formatShortFileSize(ctx, it.second)}" } ?: "Calculando lo que ocupan las descargas…",
             LectorType.Label, Modifier.padding(horizontal = 24.dp, vertical = 4.dp), color = LectorColors.Muted,
         )
 

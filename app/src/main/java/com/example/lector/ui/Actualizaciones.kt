@@ -490,10 +490,10 @@ private fun FilaActualizacion(
     val leido = leidos.let { ext.esLeido(a.fuenteId, a.urlManga, a.capUrl) }
     val nombre = a.capNombre.trim().trimEnd(':').trim().ifBlank { "Capítulo" }
     val k = clave(a)
-    val fraccion = Descargas.progreso[k] ?: if (Descargas.enCola(k)) 0f else null
+    val enDescarga = Descargas.estadoDe(k)
     val version = Descargas.version.value
     val estado: EstadoDescarga = when {
-        fraccion != null -> EstadoDescarga.Descargando(fraccion)
+        enDescarga != null -> enDescarga
         version >= 0 && almacen.estaDescargado(a.fuenteId, a.urlManga, a.capUrl) -> EstadoDescarga.Listo
         else -> EstadoDescarga.Libre
     }
@@ -502,7 +502,8 @@ private fun FilaActualizacion(
     val descargar = {
         val f = ext.fuente(a.fuenteId)
         when {
-            estado is EstadoDescarga.Descargando -> Descargas.cancelar(ctx, k)
+            estado is EstadoDescarga.Descargando || estado is EstadoDescarga.EnCola -> Descargas.cancelar(ctx, k)
+            estado is EstadoDescarga.Fallida -> Descargas.reintentar(ctx, k)
             estado is EstadoDescarga.Listo -> { almacen.borrarDescarga(a.fuenteId, a.urlManga, a.capUrl); Descargas.version.value++ }
             f == null -> Avisos.mostrar("Esa fuente no está disponible ahora")
             else -> AccionesCapitulos.descargarNovedades(ctx, listOf(a))
@@ -511,7 +512,7 @@ private fun FilaActualizacion(
     DeslizarCapitulo(
         estado = EstadoGesto(
             leido = leido, marcado = ext.esMarcado(a.fuenteId, a.urlManga, a.capUrl),
-            descargado = estado is EstadoDescarga.Listo, descargando = estado is EstadoDescarga.Descargando,
+            descargado = estado is EstadoDescarga.Listo, descargando = estado is EstadoDescarga.Descargando || estado is EstadoDescarga.EnCola,
         ),
         enabled = !enSeleccion,
         onAction = { acc ->

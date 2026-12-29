@@ -18,6 +18,7 @@ class ReceptorNotificaciones : BroadcastReceiver() {
             Notificaciones.ACCION_CANCELAR_REVISION -> Actualizador.cancelar(app)
             Notificaciones.ACCION_PAUSAR_DESCARGAS -> Descargas.pausar(app)
             Notificaciones.ACCION_REANUDAR_DESCARGAS -> Descargas.reanudar(app)
+            Notificaciones.ACCION_REINTENTAR_DESCARGAS -> Descargas.reintentar(app)
             Notificaciones.ACCION_CANCELAR_DESCARGAS -> Descargas.cancelarTodo(app)
             Notificaciones.ACCION_MARCAR_LEIDOS -> {
                 val f = i.getLongExtra("fuente", 0L)

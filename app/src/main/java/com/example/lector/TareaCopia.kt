@@ -114,7 +114,13 @@ object TareaCopia {
             // En la propia app también se dice cómo acabó: con errores o avisos se abre el informe.
             if (aLaVista()) {
                 if (r.conErrores || r.avisos.isNotEmpty()) { informeVisto = true; verInforme = true }
-                else com.example.lector.ui.Avisos.mostrar(if (titulo.startsWith("Restaurando")) "Copia restaurada" else "Copia guardada")
+                else com.example.lector.ui.Avisos.mostrar(
+                    when {
+                        titulo.startsWith("Moviendo") -> r.bien.firstOrNull() ?: "Carpeta lista"
+                        titulo.startsWith("Restaurando") -> "Copia restaurada"
+                        else -> "Copia guardada"
+                    },
+                )
             }
         }
         return true

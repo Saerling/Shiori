@@ -377,9 +377,31 @@ class TrabajoExtensiones(ctx: Context, params: WorkerParameters) : CoroutineWork
 /** Copia de seguridad automática (Ajustes → Datos). */
 class TrabajoCopia(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        runCatching { CopiaSeguridad.guardarAutomatica(applicationContext) }
-            .fold({ Result.success() }, { if (runAttemptCount < 2) Result.retry() else Result.failure() })
+        val alm = Almacen.obtener(applicationContext)
+        val yaAvisado = alm.copiaError.isNotBlank()
+        runCatching { CopiaSeguridad.guardarAutomatica(applicationContext) }.fold(
+            {
+                if (alm.copiaError.isNotBlank() && !yaAvisado) avisar("No se pudo guardar la copia en tu carpeta", "Quedó dentro de la app. Toca para elegir la carpeta otra vez.")
+                Result.success()
+            },
+            { e ->
+                if (runAttemptCount < 2) Result.retry() else {
+                    alm.copiaError = e.message ?: e.javaClass.simpleName
+                    if (!yaAvisado) avisar("No se pudo hacer la copia automática", alm.copiaError)
+                    Result.failure()
+                }
+            },
+        )
     }
+
+    /** Una sola vez por fallo: mientras siga fallando no se repite cada día. */
+    private fun avisar(titulo: String, texto: String) = Notificaciones.mostrar(
+        applicationContext, Notificaciones.ID_COPIA,
+        Notificaciones.base(applicationContext, Notificaciones.CANAL_COPIAS)
+            .setContentTitle(titulo).setContentText(texto).setAutoCancel(true)
+            .setContentIntent(Notificaciones.abrirApp(applicationContext, Notificaciones.DESTINO_DATOS, Notificaciones.ID_COPIA))
+            .build(),
+    )
 }
 
 /** Programa (o quita) los trabajos periódicos según los ajustes. Se llama al abrir la app y al cambiar un ajuste. */
@@ -430,6 +452,9 @@ object Programador {
             wm.cancelUniqueWork(COPIA)
         }
 
+        com.example.lector.herramientas.WebDavCopias.programar(ctx)
+
+        CarpetaApp.retomar(ctx)
         // Descargas que quedaron pendientes (app cerrada a mitad).
         Descargas.arrancar(ctx)
         Descargas.limpiarSobras(ctx)

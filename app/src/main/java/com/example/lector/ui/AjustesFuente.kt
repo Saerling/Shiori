@@ -9,6 +9,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import android.content.Context
+import android.text.InputType
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
@@ -34,6 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.preference.EditTextPreference
@@ -43,6 +49,7 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceManager
 import androidx.preference.TwoStatePreference
+import androidx.preference.tipoEntrada
 import com.example.lector.ext.ExtManager
 import com.example.lector.FilaOpcion
 import eu.kanade.tachiyomi.source.ConfigurableSource
@@ -56,7 +63,7 @@ import eu.kanade.tachiyomi.source.preferenceKey
  * y cada preferencia se dibuja con Compose. Los cambios pasan por callChangeListener, igual que en el original.
  */
 @Composable
-fun AjustesFuenteScreen(ext: ExtManager, pkg: String, fuente: ConfigurableSource, titulo: String, onBack: () -> Unit) {
+fun AjustesFuenteScreen(ext: ExtManager, pkg: String, fuente: ConfigurableSource, titulo: String, onBack: (cambio: Boolean) -> Unit) {
     val ctx = LocalContext.current
     var cambios by remember { mutableIntStateOf(0) }
     val resultado = remember(fuente) {
@@ -72,7 +79,7 @@ fun AjustesFuenteScreen(ext: ExtManager, pkg: String, fuente: ConfigurableSource
     // Al salir tras cambiar algo, la fuente se vuelve a crear para que lea los valores nuevos (dominio, etc.).
     val volver = {
         if (cambios > 0) ext.recargarExtension(pkg)
-        onBack()
+        onBack(cambios > 0)
     }
     BackHandler(onBack = volver)
     PaginaAjustes(titulo, volver) {
@@ -154,8 +161,10 @@ private fun FilaInterruptorPref(p: TwoStatePreference, alCambiar: () -> Unit) {
 private fun FilaTextoPref(p: EditTextPreference, alCambiar: () -> Unit) {
     var abierto by remember { mutableStateOf(false) }
     val titulo = p.title?.toString().orEmpty()
+    val ctx = LocalContext.current
     FilaPref(p, p.summary?.toString()) { abierto = true }
     if (abierto) {
+        val tipo = remember(p) { p.tipoEntrada(ctx) }
         var texto by remember { mutableStateOf(p.text.orEmpty()) }
         DialogoShiori(
             p.dialogTitle?.toString()?.takeIf { it.isNotBlank() } ?: titulo, { abierto = false },
@@ -166,9 +175,33 @@ private fun FilaTextoPref(p: EditTextPreference, alCambiar: () -> Unit) {
             },
         ) {
             p.dialogMessage?.toString()?.takeIf { it.isNotBlank() }?.let { LText(it, LectorType.Label, Modifier.padding(start = 10.dp, bottom = 8.dp), color = LectorColors.Muted) }
-            Box(Modifier.padding(horizontal = 10.dp)) { CampoBusqueda(texto, { texto = it }, titulo) }
+            CampoTextoShiori(
+                texto, { texto = it }, Modifier.fillMaxWidth().padding(horizontal = 10.dp), singleLine = true,
+                visualTransformation = if (esClave(tipo)) PasswordVisualTransformation() else VisualTransformation.None,
+                keyboardOptions = KeyboardOptions(keyboardType = teclado(tipo)),
+            )
         }
     }
+}
+
+private fun variacion(tipo: Int) = tipo and (InputType.TYPE_MASK_CLASS or InputType.TYPE_MASK_VARIATION)
+
+/** ¿Hay que ocultar lo que se escribe? */
+private fun esClave(tipo: Int): Boolean = when (variacion(tipo)) {
+    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+    InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD -> true
+    else -> false
+}
+
+private fun teclado(tipo: Int): KeyboardType = when {
+    esClave(tipo) -> if (tipo and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_NUMBER) KeyboardType.NumberPassword else KeyboardType.Password
+    // Una clave a la vista: se enseña, pero el teclado tampoco debe aprenderla.
+    variacion(tipo) == (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD) -> KeyboardType.Password
+    variacion(tipo) == (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI) -> KeyboardType.Uri
+    tipo and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_NUMBER ->
+        if (tipo and (InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED) != 0) KeyboardType.Text else KeyboardType.Number
+    else -> KeyboardType.Text
 }
 
 @Composable
@@ -240,7 +273,7 @@ fun DialogoShiori(
                 androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)),
         ) {
             Column(
-                Modifier.padding(20.dp).fillMaxWidth().clip(SuaveShape(30.dp)).background(LectorColors.Hoja)
+                Modifier.padding(20.dp).widthIn(max = 480.dp).fillMaxWidth().clip(SuaveShape(30.dp)).background(LectorColors.Hoja)
                     .border(1.dp, LectorColors.Linea, SuaveShape(30.dp)).padding(vertical = 22.dp),
             ) {
                 LText(titulo, LectorType.Section, Modifier.padding(horizontal = 24.dp))

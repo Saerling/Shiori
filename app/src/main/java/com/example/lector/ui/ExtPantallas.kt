@@ -633,7 +633,7 @@ private fun NavegarFuente(
     val vuelta = remember { intArrayOf(0) }
     LaunchedEffect(modo, enviada, recarga) {
         if (saltar) { saltar = false; return@LaunchedEffect }
-        vuelta[0]++
+        val v = ++vuelta[0]
         lista.clear(); pagina = 1; hay = true; error = null; cargando = true
         try {
             val r = pedir(1)
@@ -651,7 +651,7 @@ private fun NavegarFuente(
         } catch (e: Throwable) {
             error = mensajeFuente(e)
         } finally {
-            cargando = false
+            if (v == vuelta[0]) cargando = false // la que se cancela al cambiar de lista no apaga la carga de la nueva
         }
     }
     var hojaVista by remember { mutableStateOf(false) }
