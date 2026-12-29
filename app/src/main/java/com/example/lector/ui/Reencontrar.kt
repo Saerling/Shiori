@@ -27,6 +27,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,6 +96,7 @@ fun FuenteNoDisponible(
     }
     androidx.activity.compose.BackHandler { eligiendo = true }
     val resultados = rememberResultadosGlobales(fuentes, enviada)
+    val filas by remember(fuentes) { derivedStateOf { conResultados(fuentes, resultados, soloConResultados) } }
     val claves = remember(almacen.version) { almacen.clavesEnLinea() }
     val (instalada, disponible) = ext.extensionDeFuente(fuenteId)
 
@@ -175,9 +177,8 @@ fun FuenteNoDisponible(
                 }
             }
             if (enviada.isNotBlank()) {
-                items(fuentes, key = { it.id }) { f ->
+                items(filas, key = { it.id }) { f ->
                     val e = resultados[f.id] ?: EstadoBusqueda.Cargando
-                    if (soloConResultados && (e !is EstadoBusqueda.Hecho || e.mangas.isEmpty())) return@items
                     FilaResultados(
                         f, e, claves, destacar = titulo,
                         onManga = { m -> if (enBiblioteca != null) elegido = f to m else onAbrir(f, m) },

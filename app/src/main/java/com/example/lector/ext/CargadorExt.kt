@@ -155,6 +155,9 @@ object CargadorExt {
 
     private fun clave(e: ExtInstalada) = "${e.pkg}:${e.versionCode}:${e.firma}"
 
+    /** Se avisa cada vez que se carga el código de una extensión. */
+    @Volatile var alCargar: ((ExtInstalada, List<Source>) -> Unit)? = null
+
     /** Solo responde si la extensión ya está cargada (cargar un APK tarda cientos de ms). */
     fun yaCargada(e: ExtInstalada): List<Source>? = cache[clave(e)]
 
@@ -166,6 +169,7 @@ object CargadorExt {
             cache.keys.filter { it.startsWith("${e.pkg}:") }.forEach { cache.remove(it) } // versiones viejas
             val lista = cargar(ctx, e.pkg)
             cache[clave(e)] = lista
+            runCatching { alCargar?.invoke(e, lista) }
             return lista
         }
     }

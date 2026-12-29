@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
         when {
             // Primera vez: ExtManager ya las lee al crearse (antes se escaneaban y cargaban dos veces a la vez al abrir).
             ultimoEscaneo == 0L -> ultimoEscaneo = ahora
-            ahora - ultimoEscaneo > 180_000L -> { ultimoEscaneo = ahora; ext.refrescarInstaladas() }
+            ahora - ultimoEscaneo > 180_000L -> { ultimoEscaneo = ahora; ext.refrescarInstaladas(soloSiCambio = true) }
         }
     }
 

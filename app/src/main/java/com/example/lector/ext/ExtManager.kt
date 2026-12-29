@@ -23,9 +23,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.launch
@@ -146,6 +144,20 @@ class ExtManager private constructor(private val app: Context) {
             (if (propias.isNotEmpty() && mismas.isNotEmpty()) mismas else g).maxByOrNull { it.versionCode }!!
         }
     }
+    // Lo que ofrecen los listados, por paquete. Con cientos de extensiones instaladas y miles en los listados, buscar cada una
+    // recorriendo la lista entera eran millones de comparaciones, y se repetían cada vez que cargaba una extensión.
+    private class Indice(val de: List<ExtDisponible>) { val porPkg: Map<String, List<ExtDisponible>> = de.groupBy { it.pkg } }
+    @Volatile private var indiceTodas = Indice(emptyList())
+    @Volatile private var indiceUna = Indice(emptyList())
+    private fun copiasDe(): Map<String, List<ExtDisponible>> {
+        val d = disponiblesTodas
+        return indiceTodas.let { if (it.de === d) it else Indice(d).also { n -> indiceTodas = n } }.porPkg
+    }
+    private fun disponiblePorPkg(): Map<String, List<ExtDisponible>> {
+        val d = disponibles
+        return indiceUna.let { if (it.de === d) it else Indice(d).also { n -> indiceUna = n } }.porPkg
+    }
+
     private var instaladasRaw by mutableStateOf<List<ExtInstalada>>(emptyList())
     var cargando by mutableStateOf(false); private set
     var errores by mutableStateOf<List<String>>(emptyList()); private set
@@ -353,10 +365,12 @@ class ExtManager private constructor(private val app: Context) {
         {
             @Suppress("UNUSED_VARIABLE") val v = confiadasVersion
             val clavesListados = repos.map { it.claveFirma }.filter { it.isNotBlank() }
+            val una = disponiblePorPkg()
+            val copias = copiasDe()
             return instaladasRaw.map { e ->
-                val disp = disponibles.firstOrNull { it.pkg == e.pkg }
-                val candidato = disponiblesTodas
-                    .filter { d -> d.pkg == e.pkg && (d.firma.isBlank() || e.firmas.any { it.equals(d.firma, true) }) }
+                val disp = una[e.pkg]?.firstOrNull()
+                val candidato = copias[e.pkg].orEmpty()
+                    .filter { d -> d.firma.isBlank() || e.firmas.any { it.equals(d.firma, true) } }
                     .maxByOrNull { it.versionCode }
                 val deListado = e.firmas.any { f -> clavesListados.any { it.equals(f, true) } }
                 val reales = fuentesCargadas[e.pkg]?.map { it.lang }?.toSet()
@@ -383,10 +397,11 @@ class ExtManager private constructor(private val app: Context) {
     /** La fuente con ese id (de las instaladas y de confianza), o null. */
     fun fuente(id: Long): FuenteUI? = if (enHiloPrincipal()) fuentesPorId.value[id] else fuentesFondo().second[id]
 
-    private fun calcularFuentes(inst: List<ExtInstalada>): List<FuenteUI> =
-        inst.filter { it.confiable && it.errorCarga == null }.flatMap { e ->
+    private fun calcularFuentes(inst: List<ExtInstalada>): List<FuenteUI> {
+        val una = disponiblePorPkg()
+        return inst.filter { it.confiable && it.errorCarga == null }.flatMap { e ->
             val lista = fuentesCargadas[e.pkg]?.takeIf { it.isNotEmpty() }
-                ?: disponibles.firstOrNull { it.pkg == e.pkg }?.fuentes.orEmpty()
+                ?: una[e.pkg]?.firstOrNull()?.fuentes.orEmpty()
             val base = lista.ifEmpty {
                 listOf(FuenteInfo(e.pkg.hashCode().toLong(), e.nombre, e.lang, "", e.pkg))
             }
@@ -400,6 +415,7 @@ class ExtManager private constructor(private val app: Context) {
             // Hay extensiones que traen las mismas fuentes que otra (p. ej. «Nyora-Sources» y «Nyora-Sources 18+»): con
             // las dos instaladas cada fuente salía dos veces y las listas con el id como clave se cerraban. Una por id.
             .distinctBy { it.id }
+    }
 
     /**
      * Qué extensión trae la fuente [id]: la instalada (aunque no sea de confianza o no cargue) y la que ofrecen tus
@@ -418,8 +434,19 @@ class ExtManager private constructor(private val app: Context) {
     fun configurables(pkg: String): List<ConfigurableSource> {
         if (fuentesCargadas[pkg] == null) return emptyList()
         val e = instaladas.firstOrNull { it.pkg == pkg } ?: return emptyList()
-        return CargadorExt.yaCargada(e)?.filterIsInstance<ConfigurableSource>().orEmpty()
+        @Suppress("UNUSED_VARIABLE") val v = cargadasVersion
+        CargadorExt.yaCargada(e)?.let { return it.filterIsInstance<ConfigurableSource>() }
+        // Al abrir la app ya no se carga el código de todas: se carga ahora, y al terminar la pantalla se repinta.
+        if (e.confiable && e.errorCarga == null && pidiendo.add(pkg)) scope.launch {
+            try { cargarFuentesReales(pkg) } finally {
+                pidiendo.remove(pkg)
+                if (CargadorExt.yaCargada(e) != null) withContext(Dispatchers.Main) { cargadasVersion++ }
+            }
+        }
+        return emptyList()
     }
+    private var cargadasVersion by mutableStateOf(0)
+    private val pidiendo: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /** Vuelve a crear las fuentes de una extensión para que lean sus ajustes nuevos. */
     fun recargarExtension(pkg: String) {
@@ -428,27 +455,80 @@ class ExtManager private constructor(private val app: Context) {
         scope.launch { cargarFuentesReales(pkg) }
     }
 
-    /** Carga en segundo plano el código de las extensiones de confianza para conocer sus fuentes reales. */
-    private suspend fun cargarFuentesReales(solo: String? = null) {
+    /**
+     * Averigua las fuentes reales de las extensiones de confianza. Las que ya se cargaron alguna vez con esta versión y esta
+     * firma salen de lo guardado ([FuentesGuardadas]), sin cargar su código: con 400 extensiones, cargarlas todas en cada
+     * apertura era lo que más trabajo daba al abrir la app. El código se carga cuando la fuente se usa. Las demás, de una en
+     * una (el cargador no hace dos a la vez) y avisando a las pantallas por tandas, no por cada una.
+     */
+    private suspend fun cargarFuentesReales(solo: String? = null) = withContext(if (solo == null) hiloCarga else Dispatchers.IO) {
         val objetivos = instaladas.filter { it.confiable && it.errorCarga == null && (solo == null || it.pkg == solo) }
-        coroutineScope {
-            objetivos.map { e ->
-                async(Dispatchers.Default) {
-                    runCatching { CargadorExt.fuentes(app, e) }
-                        .onSuccess { src ->
-                            val info = src.map {
-                                FuenteInfo(it.id, it.name, it.lang, (it as? HttpSource)?.baseUrl.orEmpty(), e.pkg)
-                            }
-                            cambiarFuentesCargadas { it + (e.pkg to info) }
-                            erroresCarga.remove(e.pkg)
-                        }
-                        .onFailure {
-                            erroresCarga[e.pkg] = it.message ?: it.javaClass.simpleName
-                            android.util.Log.e("Lector", "No se pudo cargar la extensión ${e.pkg}", it)
-                        }
-                }
-            }.awaitAll()
+        val listas = HashMap<String, List<FuenteInfo>>()
+        fun publicar() {
+            if (listas.isEmpty()) return
+            val tanda = HashMap(listas); listas.clear()
+            cambiarFuentesCargadas { it + tanda }
         }
+        val faltan = if (solo != null) objetivos else objetivos.filter { e ->
+            val l = guardadas.leer(e) ?: return@filter true
+            listas[e.pkg] = l
+            false
+        }
+        publicar()
+        var ultima = android.os.SystemClock.elapsedRealtime()
+        for (e in faltan) {
+            coroutineContext.ensureActive()
+            enTanda.set(true)
+            val r = try { runCatching { CargadorExt.fuentes(app, e) } } finally { enTanda.remove() }
+            r
+                .onSuccess { src ->
+                    listas[e.pkg] = infoDe(e.pkg, src).also { guardadas.poner(e, it) }
+                    erroresCarga.remove(e.pkg)
+                }
+                .onFailure {
+                    erroresCarga[e.pkg] = it.message ?: it.javaClass.simpleName
+                    android.util.Log.e("Lector", "No se pudo cargar la extensión ${e.pkg}", it)
+                }
+            val ahora = android.os.SystemClock.elapsedRealtime()
+            if (ahora - ultima > 700) { publicar(); ultima = ahora }
+        }
+        publicar()
+        if (solo == null) guardadas.limpiar(instaladas)
+        guardadas.escribir()
+    }
+
+    /** El hilo que está en [cargarFuentesReales]: él ya anota y publica lo que carga. */
+    private val enTanda = ThreadLocal<Boolean?>()
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val hiloCarga by lazy { Dispatchers.IO.limitedParallelism(1) }
+    private val guardadas by lazy { FuentesGuardadas(File(app.filesDir, "ext_fuentes.json")) }
+    private fun infoDe(pkg: String, src: List<eu.kanade.tachiyomi.source.Source>) = src.map {
+        FuenteInfo(it.id, it.name, it.lang, runCatching { (it as? HttpSource)?.baseUrl }.getOrNull().orEmpty(), pkg)
+    }
+
+    /** Se acaba de cargar el código de [e]: si sus fuentes no son las guardadas (p. ej. cambió su dominio en los ajustes), se corrigen. */
+    private fun alCargar(e: ExtInstalada, src: List<eu.kanade.tachiyomi.source.Source>) {
+        if (enTanda.get() == true) return
+        val info = runCatching { infoDe(e.pkg, src) }.getOrNull() ?: return
+        if (guardadas.poner(e, info)) scope.launch {
+            cambiarFuentesCargadas { if (it[e.pkg] == info) it else it + (e.pkg to info) }
+            kotlinx.coroutines.delay(2_000)
+            guardadas.escribir()
+        }
+    }
+
+    // Android dice qué paquetes cambiaron desde la última vez sin tener que recorrerlos todos.
+    private var secuencia = -1
+    private var huellaPrivadas = 0
+    /** ¿Se instaló, actualizó o quitó algo desde la última lectura? */
+    @Synchronized private fun huboCambios(): Boolean {
+        val cambios = runCatching { app.packageManager.getChangedPackages(secuencia.coerceAtLeast(0)) }.getOrNull()
+        val nueva = secuencia < 0
+        if (cambios != null) secuencia = cambios.sequenceNumber else if (nueva) secuencia = 0
+        val huella = CargadorExt.carpetaPrivadas(app).listFiles().orEmpty().map { Triple(it.name, it.length(), it.lastModified()) }.toSet().hashCode()
+        val cambio = nueva || cambios != null || huella != huellaPrivadas
+        huellaPrivadas = huella
+        return cambio
     }
 
     // ---- Receptores ----
@@ -510,6 +590,8 @@ class ExtManager private constructor(private val app: Context) {
         // EN EL HILO PRINCIPAL al abrir la app. Ahora va en segundo plano; las pantallas se rellenan solas.
         scope.launch {
             try {
+                CargadorExt.alCargar = ::alCargar
+                huboCambios() // desde aquí se cuentan los cambios
                 cargarCache()
                 leerInstaladas()
                 // El listado (≈1500 extensiones) se vuelve a bajar como mucho cada 12 h. Antes se bajaba, se leía y se
@@ -760,8 +842,9 @@ class ExtManager private constructor(private val app: Context) {
 
     // ---- Extensiones instaladas ----
     /** Vuelve a leer las extensiones instaladas (en segundo plano) y carga sus fuentes. */
-    fun refrescarInstaladas() {
+    fun refrescarInstaladas(soloSiCambio: Boolean = false) {
         scope.launch {
+            if (soloSiCambio && !huboCambios()) return@launch
             leerInstaladas()
             cargarFuentesReales()
         }
@@ -825,6 +908,15 @@ class ExtManager private constructor(private val app: Context) {
         prefs.edit().putStringSet("confiadas", confiadas.toSet()).apply()
         confiadasVersion++
         scope.launch { cargarFuentesReales(e.pkg) }
+    }
+
+    /** «Confiar en todas»: un solo guardado y una sola carga, no una por extensión. */
+    fun confiarTodas(es: List<ExtInstalada>) {
+        if (es.isEmpty()) return
+        confiadas = confiadas + es.map { "${it.pkg}:${it.firma}" }
+        prefs.edit().putStringSet("confiadas", confiadas.toSet()).apply()
+        confiadasVersion++
+        scope.launch { cargarFuentesReales() }
     }
 
     /** Como «Revoke trusted unknown extensions» de Mihon. */
@@ -917,7 +1009,7 @@ class ExtManager private constructor(private val app: Context) {
 
     /** Todas las copias de una extensión (una por listado), de la versión más nueva a la más vieja. */
     fun alternativas(pkg: String): List<ExtDisponible> =
-        disponiblesTodas.filter { it.pkg == pkg }.distinctBy { it.repoUrl }.sortedByDescending { it.versionCode }
+        copiasDe()[pkg].orEmpty().distinctBy { it.repoUrl }.sortedByDescending { it.versionCode }
 
     /** Otras extensiones (con otro paquete) que leen la misma web que [d]. */
     fun mismaWeb(d: ExtDisponible): List<ExtDisponible> {

@@ -18,9 +18,7 @@ import okhttp3.Request
 import okhttp3.Response
 import org.jsoup.Jsoup
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
 class CloudflareInterceptor(
@@ -54,24 +52,27 @@ class CloudflareInterceptor(
     ): Response {
         try {
             response.close()
+            // Shiori: cada intento abre un navegador invisible con la página entera, lo más caro de una búsqueda global. Buscando en
+            // muchas fuentes, estas webs se dejan para después y van de dos en dos (ver EnMasa), y la que no pasó hace poco no se
+            // reintenta en unas horas. Al abrir esa fuente sola se intenta siempre.
+            val masa = EscuchaRed.tareaDe(chain.call())?.enMasa
+            val host = request.url.host
+            if (masa != null) {
+                if (Fallidas.hasta(context, host) > System.currentTimeMillis()) throw CloudflareBypassException()
+                if (!masa.verificar) { masa.pendiente = true; throw IOException("La web pide una verificación") }
+            }
             cookieManager.remove(request.url, COOKIE_NAMES, 0)
             val oldCookie = cookieManager.get(request.url)
                 .firstOrNull { it.name == "cf_clearance" }
-            // Shiori: cada intento abre un navegador invisible con la página entera, lo más caro de una búsqueda global. Buscando en
-            // muchas fuentes van de dos en dos, y la que acaba de no pasar no se reintenta en 10 min (al abrirla sola, sí).
-            val masa = EscuchaRed.tareaDe(chain.call())?.enMasa == true
-            val host = request.url.host
             val sobra = { cancelada(chain) }
-            if (masa && (fallidas[host] ?: 0L) > System.currentTimeMillis()) throw CloudflareBypassException()
-            if (masa) while (!turnos.tryAcquire(250, TimeUnit.MILLISECONDS)) if (sobra()) throw IOException("Canceled")
             val desde = System.currentTimeMillis()
             try {
                 resolveWithWebView(request, oldCookie, sobra)
-                fallidas.remove(host)
+                Fallidas.anotar(context, host, 0L)
             } catch (e: CloudflareBypassException) {
-                if (!sobra() || System.currentTimeMillis() - desde > 8_000) fallidas[host] = System.currentTimeMillis() + 10 * 60_000
+                if (!sobra() || System.currentTimeMillis() - desde > 8_000) Fallidas.anotar(context, host, System.currentTimeMillis() + SIN_REINTENTAR_MS)
                 throw e
-            } finally { if (masa) turnos.release() }
+            }
 
             return chain.proceed(request)
         }
@@ -173,7 +174,16 @@ class CloudflareInterceptor(
 private val ERROR_CODES = listOf(403, 503)
 private val SERVER_CHECK = arrayOf("cloudflare-nginx", "cloudflare")
 private val COOKIE_NAMES = listOf("cf_clearance")
-private val turnos = Semaphore(2)
-private val fallidas = ConcurrentHashMap<String, Long>()
+private const val SIN_REINTENTAR_MS = 6 * 3_600_000L
+
+/** Webs que no pasaron la verificación y hasta cuándo no se reintentan en una búsqueda global. Se guarda en el móvil. */
+private object Fallidas {
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("cloudflare_fallidas", Context.MODE_PRIVATE)
+    fun hasta(c: Context, host: String): Long = prefs(c).getLong(host, 0L)
+    fun anotar(c: Context, host: String, hasta: Long) {
+        val p = prefs(c)
+        if (hasta > 0L) p.edit().putLong(host, hasta).apply() else if (p.contains(host)) p.edit().remove(host).apply()
+    }
+}
 
 private class CloudflareBypassException : Exception()

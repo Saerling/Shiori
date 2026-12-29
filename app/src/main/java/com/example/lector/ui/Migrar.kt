@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -118,6 +119,7 @@ fun MigrarScreen(
             todas.filter { it.id in elegidas }.sortedWith(compareBy({ it.id.toString() !in ext.fijadas }, { it.nombre.lowercase() }))
         }
         val globales = rememberResultadosGlobales(fuentes, enviada)
+        val filas by remember(fuentes) { derivedStateOf { conResultados(fuentes, globales, soloConResultados) } }
         val claves = remember(almacen.version) { almacen.clavesEnLinea() }
         BackHandler { eligiendo = true }
         Column(Modifier.fillMaxSize().fondoPantalla().statusBarsPadding()) {
@@ -152,9 +154,8 @@ fun MigrarScreen(
                         LectorType.Label, Modifier.padding(horizontal = 24.dp, vertical = 6.dp), color = LectorColors.Muted,
                     )
                 }
-                items(fuentes, key = { it.id }) { o ->
+                items(filas, key = { it.id }) { o ->
                     val e = globales[o.id] ?: EstadoBusqueda.Cargando
-                    if (soloConResultados && (e !is EstadoBusqueda.Hecho || e.mangas.isEmpty())) return@items
                     FilaResultados(
                         o, e, claves, destacar = comic.titulo,
                         onManga = { m ->

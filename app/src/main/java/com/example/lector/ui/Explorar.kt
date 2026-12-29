@@ -832,7 +832,7 @@ private fun ExtensionesTab(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    sinConfianza.forEach { ext.confiar(it) }
+                    ext.confiarTodas(sinConfianza)
                     confirmarTodas = false
                     Avisos.mostrar("${sinConfianza.size} extensiones de confianza")
                 }) { Text("Confiar en todas") }

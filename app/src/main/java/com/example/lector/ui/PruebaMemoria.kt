@@ -61,11 +61,12 @@ object PruebaMemoria {
         fun es(p: String) = if (pkg.endsWith("*")) p.startsWith(pkg.dropLast(1)) else p == pkg
         ext.refrescarInstaladas()
         repeat(60) {
-            ext.instaladas.filter { es(it.pkg) && !it.confiable }.forEach { ext.confiar(it) }
-            if (ext.fuentes.any { es(it.pkg) }) return@repeat
-            delay(500)
+            ext.confiarTodas(ext.instaladas.filter { es(it.pkg) && !it.confiable })
+            if (ext.fuentes.none { es(it.pkg) }) delay(500)
         }
-        delay(8000) // los identificadores son provisionales hasta que la extensión termina de cargar
+        // Los identificadores son provisionales hasta que la extensión termina de cargar: se espera a que dejen de cambiar.
+        var antes = emptyList<Long>()
+        for (i in 1..40) { delay(6000); val ids = ext.fuentes.map { it.id }; if (ids == antes) break; antes = ids }
         ext.activarTodosIdiomas()
         val (si, no) = ext.fuentes.partition { es(it.pkg) && (idiomas.isEmpty() || it.lang in idiomas) }
         ext.activarTodas(si.map { it.id }, true); ext.activarTodas(no.map { it.id }, false)

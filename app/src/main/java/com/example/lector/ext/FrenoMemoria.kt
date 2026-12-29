@@ -36,10 +36,14 @@ object FuentesEnUso {
     const val SIN_MEMORIA = "Pedía más memoria de la que hay. Prueba con una búsqueda más concreta."
     private const val CORTADA = "Cancelado"
 
-    /** Marca las corrutinas de una búsqueda en muchas fuentes a la vez (la global). */
-    internal val enMasa = ThreadLocal<Boolean?>()
+    /** Una fuente dentro de una búsqueda en muchas a la vez. [verificar]: puede abrir el navegador invisible para pasar Cloudflare. */
+    class EnMasa(val verificar: Boolean) {
+        /** Su web pidió la verificación y no tenía permiso: queda para después. */
+        @Volatile var pendiente = false
+    }
+    internal val enMasa = ThreadLocal<EnMasa?>()
 
-    class Tarea(val id: Long, val nombre: String, val enMasa: Boolean = false) {
+    class Tarea(val id: Long, val nombre: String, val enMasa: EnMasa? = null) {
         @Volatile var motivo: String? = null; private set
         @Volatile internal var trabajo: Job? = null
         @Volatile internal var frenadaEn = 0L
@@ -85,7 +89,7 @@ object FuentesEnUso {
     }
 
     private suspend fun <T> unaVez(f: FuenteUI, bloque: suspend () -> T): T {
-        val t = Tarea(f.id, f.nombre, enMasa.get() == true)
+        val t = Tarea(f.id, f.nombre, enMasa.get())
         tareas.add(t)
         vigilar()
         try {
