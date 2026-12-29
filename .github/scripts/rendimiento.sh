@@ -8,6 +8,8 @@ OUT=rendimiento.txt
 : > $OUT
 adb install -r "$APK" >/dev/null
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null
+# Un aviso del sistema («… no responde») encima de la app se tragaba los toques y las medidas salían en cero.
+adb shell settings put global hide_error_dialogs 1
 TAM=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); W=${TAM%x*}; H=${TAM#*x}
 ACT=$PKG/com.example.lector.MainActivity
 
@@ -31,7 +33,9 @@ desplazar() { # $1 = nombre. 12 deslizamientos rápidos y la estadística de fot
   for i in 1 2 3 4 5 6; do adb shell input swipe $((W/2)) $((H*25/100)) $((W/2)) $((H*80/100)) 120; sleep 0.4; done
   sleep 1; b=$(cpu_ms)
   local g; g=$(adb shell dumpsys gfxinfo $PKG | grep -E "Total frames rendered|Janky frames:|90th percentile|99th percentile" | head -4 | sed 's/  */ /g' | tr '\n' ';')
-  echo "desplazar $1: cpu=$((b-a))ms $g" >> $OUT; }
+  echo "desplazar $1: cpu=$((b-a))ms $g" >> $OUT
+  case "$g" in "Total frames rendered: 0;"*) echo "  nada se movió; delante está: $(adb shell dumpsys window | grep -m1 mCurrentFocus)" >> $OUT
+    adb logcat -d | grep -E "ANR in" | tail -3 >> $OUT;; esac; }
 pantalla() { adb shell am start -n $ACT --es destino "probar-pantalla:$1" >/dev/null; sleep 4; }
 pestana() { # toca la pestaña con ese texto (en el APK no depurable no hay atajos de prueba)
   adb shell am start -n $ACT >/dev/null; sleep 3
