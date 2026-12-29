@@ -16,9 +16,9 @@ if orden == "modos":
     poner = "".join(f'    <string name="visor_{fid}|/m/{x}">WEBTOON</string>\n' for x in ("larga", "normal"))
     open(archivo, "w", encoding="utf-8").write(s.replace("</map>", poner + "</map>"))
 elif orden == "punto":
-    t = re.escape(sys.argv[3]).replace(r"\*", '[^"]*'); n = int(sys.argv[4]) if len(sys.argv) > 4 else 0
+    t = re.escape(sys.argv[3]).replace(r"\*", '[^"]*').replace(r"\|", "|"); n = int(sys.argv[4]) if len(sys.argv) > 4 else 0
     x = open(archivo, encoding="utf-8").read()
-    r = re.findall(rf'(?:text|content-desc)="{t}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+    r = re.findall(rf'(?:text|content-desc)="(?:{t})"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
     if r:
         a, b, c, d = map(int, r[n]); print((a + c) // 2, (b + d) // 2)
 elif orden == "buscadas":

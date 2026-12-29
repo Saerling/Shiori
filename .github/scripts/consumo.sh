@@ -20,13 +20,14 @@ hasta() { # $1 = nombre de la medida
   local c t m g; c=$(cpu); t=$(todo); m=$(date +%s%N)
   g=$(adb shell dumpsys gfxinfo $PKG | grep -E "Total frames rendered|50th percentile|90th percentile|99th percentile|Number Slow bitmap uploads|Number Missed Vsync" | head -6 | sed -E 's/^ *//; s/Total frames rendered/fotogramas/; s/th percentile/%/; s/Number Slow bitmap uploads/subidas lentas/; s/Number Missed Vsync/vsync perdidos/' | tr '\n' ';')
   echo "$NOMBRE | $1 | cpu=$((c-C0))ms todo=$((t-T0))ms en $(( (m-M0)/1000000 ))ms | $g" >> $OUT; }
-memoria() { echo "$NOMBRE | memoria | $(adb shell dumpsys meminfo $PKG | grep -E 'Java Heap:|Native Heap:|Graphics:|TOTAL PSS:' | sed 's/  */ /g' | tr '\n' ';' | cut -c1-150)" >> $OUT; }
+memoria() { echo "$NOMBRE | memoria | $(adb shell dumpsys meminfo $PKG | grep -E 'Java Heap:|Native Heap:|Graphics:|TOTAL PSS:' | sed 's/  */ /g' | tr '\n' ';' | cut -c1-150)" >> $OUT
+  echo "$NOMBRE | reparto (KB) | $(adb shell dumpsys meminfo $PKG | awk '/^ *(Dalvik Other|Unknown|Native Heap|Dalvik Heap|\.[a-z]+ mmap|Other mmap|Other dev|Ashmem|Stack) /{n=$1" "$2; for(i=2;i<=NF;i++) if($i ~ /^[0-9]+$/){ if($i>4000) printf "%s=%s; ", n, $i; break}}')" >> $OUT; }
 
 abrir() { adb shell am force-stop $PKG; adb shell "rm -rf /data/data/$PKG/cache/paginas /data/data/$PKG/cache/imagenes"; : > peticiones.txt
   desde; C0=0; adb shell am start -W -n $ACT >/dev/null; sleep 40; hasta "abrir la app (40 s)"; }
-buscar() { abrir; tocar Explorar; sleep 3; tocar "Búsqueda global"; sleep 3
-  tocar "Buscar en todas las fuentes"; sleep 1; adb shell input text "prueba"; sleep 2
-  desde; adb shell input keyevent KEYCODE_ENTER; sleep 100; hasta "100 s buscando en 560 fuentes"
+buscar() { abrir; memoria
+  # «abrir-url» con un texto cualquiera abre la búsqueda global con él ya escrito.
+  desde; adb shell "am start -n $ACT --es destino 'abrir-url:prueba'" >/dev/null; sleep 100; hasta "100 s buscando en 560 fuentes"
   echo "$NOMBRE | van | $($AY buscadas peticiones.txt _)" >> $OUT
   desde; for i in 1 2 3 4 5 6; do adb shell input swipe $((W/2)) $((H*80/100)) $((W/2)) $((H*30/100)) 150; sleep 0.6; done; hasta "bajar por los resultados"
   tocar "Resultado *" && { sleep 12; : > peticiones.txt; desde; adb shell input keyevent KEYCODE_BACK; sleep 40; hasta "volver de un manga a la búsqueda (40 s)"
@@ -34,7 +35,7 @@ buscar() { abrir; tocar Explorar; sleep 3; tocar "Búsqueda global"; sleep 3
   memoria; adb exec-out screencap -p > "pantalla-$E-$V.png"; }
 leer() { # $1 = serie, $2 = título
   abrir; tocar Explorar; sleep 3; tocar "Prueba 1001"; sleep 5; tocar "$2"; sleep 6
-  desde; tocar "Empezar a leer" || tocar "Leer"; sleep 10; hasta "abrir el capítulo (10 s)"
+  desde; tocar "Empezar a leer|Continuar cap*"; sleep 10; hasta "abrir el capítulo (10 s)"
   desde
   for i in $(seq 1 22); do
     if [ "$1" = manga ]; then adb shell input tap $((W/2)) $((H*88/100)); sleep 0.9
@@ -48,6 +49,7 @@ biblioteca() { abrir; tocar Biblioteca; sleep 5; tocar Buscar; sleep 2; tocar "T
 
 (python3 pruebas/servidor.py > servidor.txt 2>&1 &)
 adb root >/dev/null; sleep 3; adb wait-for-device
+adb shell settings put global hide_error_dialogs 1 # el aviso de que el lanzador no responde tapaba la app
 adb push apk/ext /data/local/tmp/ >/dev/null
 adb shell 'cd /data/local/tmp/ext && ls | xargs -n 1 -P 4 pm install -r >/dev/null 2>&1; rm -rf /data/local/tmp/ext'
 echo "extensiones instaladas: $(adb shell pm list packages | grep -c extension.es.prueba)" >> $OUT
