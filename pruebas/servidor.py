@@ -4,7 +4,7 @@ Rutas: /fN/lista, /fN/buscar, /fN/m/<serie>, /fN/c/<serie>/<cap> y /img/... Anot
 peticiones.txt para ver si la app pide dos veces la misma página. Al buscar imitan lo que pasa con cientos de webs: el 10 % pide la
 verificación de Cloudflare (la mitad la deja pasar a los 4 s), el 5 % no contesta, el 5 % da error y el 25 % no tiene nada.
 """
-import http.server, io, random, socketserver, sys, threading, time
+import http.server, io, os, random, socketserver, sys, threading, time
 from PIL import Image, ImageDraw, ImageFilter
 
 SERIES = {  # título, páginas, ancho, alto
@@ -35,6 +35,20 @@ for s, (_, n, w, h) in SERIES.items():
     # 6 dibujos distintos por serie, repetidos: basta para que cada dirección se abra aparte.
     IMGS[s] = [dibujo(w, h, f"{s}{i}") for i in range(6)]
 PORTADAS = [dibujo(700, 1000, f"p{i}", 88) for i in range(12)]
+if os.environ.get("BONITAS"):  # portadas que se entienden, para mirar las pantallas (auditoria.sh)
+    def bonita(i):
+        import colorsys
+        c = lambda t, s, b: tuple(int(x * 255) for x in colorsys.hsv_to_rgb(t % 1, s, b))
+        t = i / 12; im = Image.new("RGB", (480, 720)); d = ImageDraw.Draw(im); a, b = c(t, .5, .2 if i == 3 else .95), c(t + .1, .7, .1 if i == 3 else .45)
+        for y in range(720): d.line([0, y, 480, y], fill=tuple(int(a[k] + (b[k] - a[k]) * y / 720) for k in range(3)))
+        x = 110 + i * 67 % 250; d.ellipse([x - 80, 150, x + 80, 310], fill=c(t + .12, .25, 1))
+        for n in range(3):
+            q = 420 + n * 90; d.polygon([(0, 720), (0, q)] + [(k * 60, q - (90 if (k + n + i) % 2 else 10)) for k in range(1, 9)] + [(480, 720)], fill=c(t + .15 + n * .04, .6, .5 - n * .16))
+        d.polygon([(190, 640), (224, 470), (276, 470), (322, 640)], fill=(12, 12, 20)); d.ellipse([216, 405, 284, 475], fill=(12, 12, 20))
+        s = io.BytesIO(); im.save(s, "JPEG", quality=88); return s.getvalue()
+    PORTADAS = [bonita(i) for i in range(12)]
+from biblioteca import TITULOS
+def titulo(serie): i = int(serie[3:]); return TITULOS[i % 14] + (f" {i // 14 + 1}" if i > 13 else "")
 RELLENO = "<div class='pie'><span>texto de relleno</span><ul>" + "".join(f"<li class='x{i}'><b>{i}</b> enlace</li>" for i in range(3500)) + "</ul></div>"
 
 
@@ -57,7 +71,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if ruta[0] == "img":
             with anotar, open("peticiones.txt", "a") as f: f.write(self.path + "\n")
             if ruta[1] == "portada":
-                time.sleep(0.25); return self.manda(PORTADAS[hash(self.path) % 12], "image/jpeg")
+                time.sleep(0.25); return self.manda(PORTADAS[sum(map(ord, self.path)) % 12], "image/jpeg")
             time.sleep(0.2); return self.manda(IMGS[ruta[1]][int(ruta[3]) % 6], "image/jpeg")
         n = int(ruta[0][1:]); que = ruta[1]
         g = n // 10
@@ -79,8 +93,8 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.manda(("<html><body>" + "".join(f"<div class='m'><a href='{u}'><img src='{p}'><h3>{t}</h3></a></div>" for u, t, p in filas) + RELLENO + "</body></html>").encode())
         serie = ruta[2]
         if que == "m":
-            t = SERIES.get(serie, (serie, 3, 0, 0))[0]
-            return self.manda((f"<h1>{t}</h1><img src='/img/portada/{n}/{serie}'><p>Descripción de prueba.</p><ul>" + "".join(f"<li><a href='/c/{serie}/{c}'>Capítulo {c}</a></li>" for c in (3, 2, 1)) + "</ul>").encode())
+            t = titulo(serie) if serie.startswith("lib") else SERIES.get(serie, (serie, 3, 0, 0))[0]
+            return self.manda((f"<h1>{t}</h1><img src='/img/portada/{n}/{serie}'><p>Descripción de prueba.</p><ul>" + "".join(f"<li><a href='/c/{serie}/{c}'>Capítulo {c}</a></li>" for c in (range(40, 0, -1) if serie.startswith("lib") else (3, 2, 1))) + "</ul>").encode())
         s = serie if serie in SERIES else "normal"
         return self.manda(("".join(f"<img src='/img/{s}/{ruta[3]}/{i}'>" for i in range(SERIES[s][1]))).encode())
 
