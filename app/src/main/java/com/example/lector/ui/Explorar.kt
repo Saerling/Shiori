@@ -1361,9 +1361,13 @@ fun IconoExt(pkg: String, url: String?, modifier: Modifier = Modifier) {
 }
 
 /** Iconos de las extensiones ya leídos (también los que no tienen). */
-private object IconosExt {
+internal object IconosExt {
     class Icono(val imagen: ImageBitmap?)
-    private val leidos = LruCache<String, Icono>(400)
+    // En KB, 16 MB como mucho; las que no tienen icono casi no ocupan.
+    private val leidos = object : LruCache<String, Icono>(16 * 1024) {
+        override fun sizeOf(key: String, value: Icono) = 1 + (value.imagen?.let { it.width * it.height * 4 / 1024 } ?: 0)
+    }
+    fun vaciar() = leidos.evictAll()
     fun guardado(pkg: String, version: Long): Icono? = leidos.get("$pkg:$version")
 
     suspend fun leer(ctx: Context, pkg: String, version: Long): Icono = kotlinx.coroutines.withContext(Dispatchers.IO) {

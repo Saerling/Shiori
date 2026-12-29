@@ -246,7 +246,9 @@ internal fun rememberResultadosGlobales(
     val desde by rememberUpdatedState(primera)
     remember { FuentesOmitidas.iniciar(ctx.applicationContext) }
     val resultados = remember { mutableStateMapOf<Long, EstadoBusqueda>() }
-    LaunchedEffect(consulta, fuentes, FuentesOmitidas.omitidas, intento) {
+    // Solo cuentan las fuentes que hay, no sus datos: que una corrija su dirección no vuelve a empezar la búsqueda.
+    val ids = remember(fuentes) { fuentes.map { it.id } }
+    LaunchedEffect(consulta, ids, FuentesOmitidas.omitidas, intento) {
         resultados.clear()
         if (consulta.isBlank() || motor == null) return@LaunchedEffect
         val q = consulta.trim()
@@ -296,7 +298,11 @@ internal fun rememberResultadosGlobales(
             launch {
                 for (f in porVerificar) {
                     vida.withStarted { }
-                    resultados[f.id] = buscarEnUna(motor, f, q, verificar = true) ?: EstadoBusqueda.Fallo("La web pide una verificación")
+                    while ((porExtension[f.pkg] ?: 0) >= 2) kotlinx.coroutines.delay(200)
+                    porExtension[f.pkg] = (porExtension[f.pkg] ?: 0) + 1
+                    try {
+                        resultados[f.id] = buscarEnUna(motor, f, q, verificar = true) ?: EstadoBusqueda.Fallo("La web pide una verificación")
+                    } finally { porExtension[f.pkg] = (porExtension[f.pkg] ?: 1) - 1 }
                 }
             }
         }
@@ -306,7 +312,7 @@ internal fun rememberResultadosGlobales(
     return resultados
 }
 
-/** Busca en una fuente, 12 s como mucho. Devuelve null si su web pide la verificación de Cloudflare y no se permitió hacerla ([verificar]). */
+/** Busca en una fuente, 12 s como mucho (25 si puede pasar la verificación). Devuelve null si su web pide la verificación de Cloudflare y no se permitió hacerla ([verificar]). */
 private suspend fun buscarEnUna(motor: com.example.lector.ext.MotorFuentes, f: FuenteUI, q: String, verificar: Boolean): EstadoBusqueda? {
     val masa = com.example.lector.ext.FuentesEnUso.EnMasa(verificar)
     val r = try {
@@ -318,7 +324,7 @@ private suspend fun buscarEnUna(motor: com.example.lector.ext.MotorFuentes, f: F
         }
         // Al salir, cambiar el texto o pasar el tiempo se cancela: antes la búsqueda vieja seguía a escondidas y se sumaba
         // a la nueva.
-        EstadoBusqueda.Hecho(try { kotlinx.coroutines.withTimeout(12_000) { tarea.await() } } finally { tarea.cancel() })
+        EstadoBusqueda.Hecho(try { kotlinx.coroutines.withTimeout(if (verificar) 25_000 else 12_000) { tarea.await() } } finally { tarea.cancel() })
     } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
         EstadoBusqueda.Fallo("Tardó demasiado")
     } catch (e: CancellationException) {
@@ -476,7 +482,8 @@ internal object CacheBusquedas {
     }
 
     fun leer(fuente: Long, q: String): EstadoBusqueda? = synchronized(datos) {
-        datos["$fuente|${q.lowercase()}"]?.takeIf { System.currentTimeMillis() - it.cuando < 10 * 60_000 }?.estado
+        // Lo que falló, 2 minutos: lo justo para no repetirlo al volver de una ficha.
+        datos["$fuente|${q.lowercase()}"]?.takeIf { System.currentTimeMillis() - it.cuando < (if (it.estado is EstadoBusqueda.Fallo) 2 else 10) * 60_000 }?.estado
     }
 
     fun guardar(fuente: Long, q: String, e: EstadoBusqueda) = synchronized(datos) {
@@ -484,5 +491,6 @@ internal object CacheBusquedas {
     }
 
     /** Al pulsar buscar, las que fallaron se vuelven a intentar. */
-    fun olvidarFallos() = synchronized(datos) { datos.values.removeAll { it.estado is EstadoBusqueda.Fallo } }
+    fun olvidarFallos() = synchronized(datos) { datos.values.removeAll { it.estado is EstadoBusqueda.Fallo || System.currentTimeMillis() - it.cuando > 10 * 60_000 } }
+    fun vaciar() = synchronized(datos) { datos.clear() }
 }

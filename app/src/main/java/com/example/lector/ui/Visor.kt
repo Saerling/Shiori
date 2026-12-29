@@ -103,7 +103,9 @@ import com.example.lector.colorFondo
 import com.example.lector.colorTinte
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -425,15 +427,25 @@ fun Visor(
     val paginaAhora = rememberUpdatedState(paginaReal)
     LaunchedEffect(cap.clave, total, anchoDecodificar, recortar) {
         val n = total ?: return@LaunchedEffect
+        val delante = almacen.precargaPaginas.coerceIn(1, 10)
         suspend fun abrir(o: OrigenPaginas, p: Int): PaginaLista? = try {
-            CacheVisor.obtener(o, p, 0, anchoDecodificar, recortar)
+            if (o !== cap.origen) CacheVisor.obtener(o, p, 0, anchoDecodificar, recortar)
+            else kotlinx.coroutines.coroutineScope {
+                val tarea = this
+                // Si saltas lejos se deja: esperar a la red de una página que ya no toca retrasaba las de ahora.
+                val lejos = launch {
+                    snapshotFlow { paginaAhora.value }.collect { if (it > p || it < p - delante) tarea.cancel() }
+                }
+                CacheVisor.obtener(o, p, 0, anchoDecodificar, recortar).also { lejos.cancel() }
+            }
         } catch (e: CancellationException) {
-            throw e
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            null
         } catch (_: Exception) { null }
         snapshotFlow { paginaAhora.value }.conflate().collect { pagina ->
             // Las que quepan: con páginas muy grandes, cuatro por delante no cabían en la memoria y se abrían sin parar.
             var ocupado = CacheVisor.enMemoria(CacheVisor.clave(cap.origen, pagina, 0, anchoDecodificar, recortar))?.bytesMemoria ?: 0
-            for (k in 1..almacen.precargaPaginas.coerceIn(1, 10)) {
+            for (k in 1..delante) {
                 if (pagina + k >= n || paginaAhora.value != pagina) break // ya vas por otra: se sigue desde ahí
                 if (k > 1 && ocupado >= CacheVisor.cupoAdelanto) break
                 ocupado += abrir(cap.origen, pagina + k)?.bytesMemoria ?: 0

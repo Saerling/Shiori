@@ -261,17 +261,25 @@ suspend fun decodificar(
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = muestra })
         } catch (_: OutOfMemoryError) { null } // sin sitio para la imagen entera: por trozos, como antes
         if (entera != null) {
-            val trozos = ArrayList<ImageBitmap>()
-            var y = 0
-            while (y < entera.height) {
-                ensureActive() // si ya nadie la espera, se deja aquí
-                val alto = minOf(ALTO_TIRA, entera.height - y)
-                val b = Bitmap.createBitmap(entera, 0, y, entera.width, alto)
-                trozos += (if (permitirHardware && b !== entera) aLaGpu(b) else b).asImageBitmap()
-                y += alto
+            val trozos = ArrayList<Bitmap>()
+            var listo = false
+            try {
+                var y = 0
+                while (y < entera.height) {
+                    ensureActive() // si ya nadie la espera, se deja aquí
+                    val alto = minOf(ALTO_TIRA, entera.height - y)
+                    val b = Bitmap.createBitmap(entera, 0, y, entera.width, alto)
+                    trozos += if (permitirHardware && b !== entera) aLaGpu(b) else b
+                    y += alto
+                }
+                listo = true
+            } catch (_: OutOfMemoryError) { // sin sitio para los trozos: se sigue abajo, por regiones
+            } finally {
+                // Se suelta ya, sin esperar al recolector: son decenas de megas.
+                if (!listo) trozos.forEach { it.recycle() }
+                if (!listo || trozos.size > 1) entera.recycle()
             }
-            if (trozos.size > 1) entera.recycle()
-            return@withContext PaginaLista(trozos, w, h)
+            if (listo) return@withContext PaginaLista(trozos.map { it.asImageBitmap() }, w, h)
         }
     }
 

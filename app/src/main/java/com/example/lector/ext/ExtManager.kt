@@ -501,7 +501,7 @@ class ExtManager private constructor(private val app: Context) {
     private val enTanda = ThreadLocal<Boolean?>()
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val hiloCarga by lazy { Dispatchers.IO.limitedParallelism(1) }
-    private val guardadas by lazy { FuentesGuardadas(File(app.filesDir, "ext_fuentes.json")) }
+    private val guardadas by lazy { FuentesGuardadas(File(app.filesDir, "ext_fuentes.json"), com.example.lector.NuevaVersion.codigoActual(app).toString()) }
     private fun infoDe(pkg: String, src: List<eu.kanade.tachiyomi.source.Source>) = src.map {
         FuenteInfo(it.id, it.name, it.lang, runCatching { (it as? HttpSource)?.baseUrl }.getOrNull().orEmpty(), pkg)
     }
@@ -591,6 +591,7 @@ class ExtManager private constructor(private val app: Context) {
         scope.launch {
             try {
                 CargadorExt.alCargar = ::alCargar
+                CargadorExt.alFallar = { e, t -> erroresCarga[e.pkg] = t.message ?: t.javaClass.simpleName }
                 huboCambios() // desde aquí se cuentan los cambios
                 cargarCache()
                 leerInstaladas()

@@ -118,7 +118,8 @@ fun MigrarScreen(
         val fuentes = remember(todas, elegidas) {
             todas.filter { it.id in elegidas }.sortedWith(compareBy({ it.id.toString() !in ext.fijadas }, { it.nombre.lowercase() }))
         }
-        val globales = rememberResultadosGlobales(fuentes, enviada)
+        var intento by remember { mutableStateOf(0) }
+        val globales = rememberResultadosGlobales(fuentes, enviada, intento)
         val filas by remember(fuentes) { derivedStateOf { conResultados(fuentes, globales, soloConResultados) } }
         val claves = remember(almacen.version) { almacen.clavesEnLinea() }
         BackHandler { eligiendo = true }
@@ -133,7 +134,7 @@ fun MigrarScreen(
                     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { CampoBusqueda(consulta, { consulta = it }, "Título") }
                         Spacer(Modifier.width(10.dp))
-                        PillButton("Buscar", Icons.Rounded.Search, { enviada = consulta.trim() })
+                        PillButton("Buscar", Icons.Rounded.Search, { enviada = consulta.trim(); CacheBusquedas.olvidarFallos(); intento++ })
                     }
                     Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
                         ChipSel("Solo con resultados", soloConResultados) { soloConResultados = !soloConResultados }

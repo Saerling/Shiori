@@ -157,6 +157,7 @@ object CargadorExt {
 
     /** Se avisa cada vez que se carga el código de una extensión. */
     @Volatile var alCargar: ((ExtInstalada, List<Source>) -> Unit)? = null
+    @Volatile var alFallar: ((ExtInstalada, Throwable) -> Unit)? = null
 
     /** Solo responde si la extensión ya está cargada (cargar un APK tarda cientos de ms). */
     fun yaCargada(e: ExtInstalada): List<Source>? = cache[clave(e)]
@@ -164,14 +165,15 @@ object CargadorExt {
     /** Fuentes de una extensión; la carga la primera vez y la guarda hasta que cambie su versión o firma. */
     fun fuentes(ctx: Context, e: ExtInstalada): List<Source> {
         cache[clave(e)]?.let { return it }
-        synchronized(this) {
+        val lista = synchronized(this) {
             cache[clave(e)]?.let { return it }
             cache.keys.filter { it.startsWith("${e.pkg}:") }.forEach { cache.remove(it) } // versiones viejas
-            val lista = cargar(ctx, e.pkg)
-            cache[clave(e)] = lista
-            runCatching { alCargar?.invoke(e, lista) }
-            return lista
+            val nueva = try { cargar(ctx, e.pkg) } catch (t: Throwable) { alFallar?.invoke(e, t); throw t }
+            nueva.also { cache[clave(e)] = it }
         }
+        // Fuera del candado: hay extensiones que averiguan su dirección al preguntársela.
+        runCatching { alCargar?.invoke(e, lista) }
+        return lista
     }
 
     /** Descarta lo cargado de una extensión (p. ej. tras cambiar sus ajustes) para que se vuelva a crear. */

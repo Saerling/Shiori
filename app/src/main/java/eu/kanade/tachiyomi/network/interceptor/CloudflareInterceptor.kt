@@ -65,12 +65,12 @@ class CloudflareInterceptor(
             val oldCookie = cookieManager.get(request.url)
                 .firstOrNull { it.name == "cf_clearance" }
             val sobra = { cancelada(chain) }
-            val desde = System.currentTimeMillis()
             try {
-                resolveWithWebView(request, oldCookie, sobra)
+                resolveWithWebView(request, oldCookie, if (masa != null) 20 else 30, sobra)
                 Fallidas.anotar(context, host, 0L)
             } catch (e: CloudflareBypassException) {
-                if (!sobra() || System.currentTimeMillis() - desde > 8_000) Fallidas.anotar(context, host, System.currentTimeMillis() + SIN_REINTENTAR_MS)
+                // Solo si la web enseñó su reto y no lo pasó: sin red o si se dejó de buscar, no cuenta.
+                if (e.conReto && !sobra()) Fallidas.anotar(context, host, System.currentTimeMillis() + SIN_REINTENTAR_MS)
                 throw e
             }
 
@@ -89,7 +89,7 @@ class CloudflareInterceptor(
     private fun cancelada(chain: Interceptor.Chain): Boolean =
         chain.call().isCanceled() || EscuchaRed.tareaDe(chain.call())?.motivo != null
 
-    private fun resolveWithWebView(originalRequest: Request, oldCookie: Cookie?, sobra: () -> Boolean) {
+    private fun resolveWithWebView(originalRequest: Request, oldCookie: Cookie?, segundos: Int, sobra: () -> Boolean) {
         // We need to lock this thread until the WebView finds the challenge solution url, because
         // OkHttp doesn't support asynchronous interceptors.
         val latch = CountDownLatch(1)
@@ -146,7 +146,7 @@ class CloudflareInterceptor(
         }
 
         // Shiori: si la petición se cancela, el navegador invisible se cierra ya; antes seguía hasta 30 s trabajando para nadie.
-        for (i in 0 until 120) { if (latch.await(250, TimeUnit.MILLISECONDS) || sobra()) break }
+        for (i in 0 until segundos * 4) { if (latch.await(250, TimeUnit.MILLISECONDS) || sobra()) break }
 
         executor.execute {
             if (!cloudflareBypassed) {
@@ -166,7 +166,7 @@ class CloudflareInterceptor(
                 context.toast("Tu WebView está desactualizado; actualízalo desde Play Store", Toast.LENGTH_LONG)
             }
 
-            throw CloudflareBypassException()
+            throw CloudflareBypassException(challengeFound)
         }
     }
 }
@@ -174,7 +174,7 @@ class CloudflareInterceptor(
 private val ERROR_CODES = listOf(403, 503)
 private val SERVER_CHECK = arrayOf("cloudflare-nginx", "cloudflare")
 private val COOKIE_NAMES = listOf("cf_clearance")
-private const val SIN_REINTENTAR_MS = 6 * 3_600_000L
+private const val SIN_REINTENTAR_MS = 2 * 3_600_000L
 
 /** Webs que no pasaron la verificación y hasta cuándo no se reintentan en una búsqueda global. Se guarda en el móvil. */
 private object Fallidas {
@@ -186,4 +186,4 @@ private object Fallidas {
     }
 }
 
-private class CloudflareBypassException : Exception()
+private class CloudflareBypassException(val conReto: Boolean = false) : Exception()

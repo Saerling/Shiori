@@ -7,9 +7,9 @@ import java.io.File
 /**
  * Las fuentes que dio cada extensión la última vez que se cargó su código (paquete + versión + firma), guardadas en el
  * móvil. Así, al abrir la app se sabe qué fuentes hay sin cargar cientos de extensiones; si una cambia de versión, se
- * vuelve a cargar.
+ * vuelve a cargar. Al actualizar Shiori ([app] = su versión) también: así se nota si alguna dejó de servir.
  */
-internal class FuentesGuardadas(private val archivo: File) {
+internal class FuentesGuardadas(private val archivo: File, private val app: String) {
     private var datos: HashMap<String, List<FuenteInfo>>? = null
     private var cambio = false
 
@@ -18,7 +18,8 @@ internal class FuentesGuardadas(private val archivo: File) {
     private fun abiertas(): HashMap<String, List<FuenteInfo>> = datos ?: HashMap<String, List<FuenteInfo>>().also { m ->
         runCatching {
             if (archivo.exists()) {
-                val o = JSONObject(archivo.readText())
+                val todo = JSONObject(archivo.readText())
+                val o = todo.optJSONObject("fuentes")?.takeIf { todo.optString("app") == app } ?: JSONObject()
                 for (k in o.keys()) {
                     val a = o.getJSONArray(k)
                     val pkg = k.substringBefore(':')
@@ -61,7 +62,7 @@ internal class FuentesGuardadas(private val archivo: File) {
                 o.put(k, JSONArray().also { a -> l.forEach { f -> a.put(JSONArray().put(f.id.toString()).put(f.nombre).put(f.lang).put(f.baseUrl)) } })
             }
             val tmp = File(archivo.path + ".tmp")
-            tmp.writeText(o.toString())
+            tmp.writeText(JSONObject().put("app", app).put("fuentes", o).toString())
             if (!tmp.renameTo(archivo)) { archivo.delete(); tmp.renameTo(archivo) }
             cambio = false
         }

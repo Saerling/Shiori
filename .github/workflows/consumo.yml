@@ -39,6 +39,7 @@ jobs:
           gradle assembleSilencio -Pprueba && cp $apk apk/ahora-prueba.apk
       - name: Compilar las extensiones de prueba
         run: |
+          jar cf pruebas/extension/shiori.jar -C app/build/tmp/kotlin-classes/silencio .
           gradle -p pruebas/extension assembleDebug
           base=$(find pruebas/extension -name '*.apk' | head -1)
           [ -f ~/llave.jks ] || keytool -genkeypair -keystore ~/llave.jks -storepass android -keypass android -alias p -keyalg RSA -keysize 2048 -validity 9999 -dname CN=prueba

@@ -33,9 +33,10 @@ internal suspend fun pulso(): Long {
 @Composable
 internal fun rememberFase(ms: Int): State<Float> {
     val fase = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(ms) {
-        while (true) {
+    LaunchedEffect(ms, MovimientoReducido.activo) {
+        while (!MovimientoReducido.activo) {
             val escala = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
+            if (escala == 0f) { delay(1_000); continue }
             val t = pulso()
             val dura = (ms * escala * 1_000_000f).toLong()
             fase.floatValue = if (dura <= 0L) 0f else (t % dura).toFloat() / dura
