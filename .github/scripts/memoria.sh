@@ -42,7 +42,7 @@ escena() { # $1 consulta, $2 idiomas, $3 segundos como mucho, $4 modo, $5 cuánt
     [ -n "$(adb shell pidof $PKG)" ] && echo "RESULTADO: la app sigue abierta" || echo "RESULTADO: LA APP SE CERRÓ"
   } >> $R; }
 LARGO="ore_no_imouto_ga_konna_ni_kawaii_wake_ga_nai_to_omou_no_wa_boku_dake_kamo_shirenai"
-escena "one_piece" "es,en,all" 50 "" 3 # calentamiento
+escena "one_piece" "es,en,all" 80 "" 3 # calentamiento
 escena "the_love_of_my_life" "" 75 "" 26
 escena "$LARGO" "es,en,ja" 60 "" 3
 escena "$LARGO" "" 190 "" 26

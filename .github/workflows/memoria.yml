@@ -18,13 +18,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      # «antes» es la 0.87 (con las mismas medidas añadidas), para comparar en el mismo emulador.
-      - name: Volver al motor de la 0.87
+      # «antes» es la 0.88, que ya trae estas mismas medidas.
+      - name: Volver a la 0.88
         if: matrix.version == 'antes'
-        run: |
-          git checkout d0e4d0f -- app
-          rm -f app/src/main/java/com/example/lector/ext/FrenoMemoria.kt app/src/test/java/com/example/lector/ext/FrenoMemoriaTest.kt
-          git checkout HEAD -- app/src/main/java/com/example/lector/ui/PruebaMemoria.kt app/src/main/java/com/example/lector/ui/LectorApp.kt
+        run: rm -rf app && git checkout 76031f2 -- app
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
