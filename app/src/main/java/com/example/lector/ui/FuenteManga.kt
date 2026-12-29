@@ -1496,7 +1496,7 @@ fun LeerOnlineScreen(
             val adelante = alm.descargarAdelante
             if (adelante > 0 && comic != null) {
                 val siguientes = enOrden.drop(i + 1).take(adelante).filter { !alm.estaDescargado(f.id, urlM, it.url) }
-                if (siguientes.isNotEmpty()) Descargas.encolar(ctx, f, manga?.url ?: comic.urlManga.orEmpty(), comic.titulo, siguientes, avisar = false)
+                if (siguientes.isNotEmpty()) Descargas.encolar(ctx, f, manga?.url ?: comic.urlManga.orEmpty(), comic.titulo, siguientes, avisar = false, reintentar = false)
             }
         },
         alTerminarCapitulo = { i ->

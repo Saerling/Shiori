@@ -65,6 +65,10 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
     val paso = with(LocalDensity.current) { (AltoFila + SeparacionFila).toPx() }
     val borde = with(LocalDensity.current) { 80.dp.toPx() }
 
+    // Cuánto ha tirado el dedo desde que la levantó: sin tirar hacia un borde, la lista no avanza sola.
+    val tirado = remember { FloatArray(1) }
+    val minimo = with(LocalDensity.current) { 12.dp.toPx() }
+
     /** La levantada ocupa el hueco que tiene debajo; las demás se corren. */
     fun recolocar() {
         val i = lista.indexOfFirst { it.id == arrastrandoId }
@@ -75,13 +79,15 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
 
     // Con la tarjeta cerca del borde, la lista avanza sola para llegar a lo que no se ve.
     LaunchedEffect(arrastrandoId) {
+        var antes = withFrameNanos { it }
         while (arrastrandoId != null) {
-            withFrameNanos { }
+            val ahora = withFrameNanos { it }
+            val ms = ((ahora - antes) / 1_000_000f).coerceAtMost(48f); antes = ahora
             val arriba = arrastreY - desliza.value
             val abajo = desliza.viewportSize - (arriba + paso)
-            val v = if (arriba < borde) -(1f - arriba / borde).coerceAtMost(1f) else if (abajo < borde) (1f - abajo / borde).coerceAtMost(1f) else 0f
+            val v = if (arriba < borde && tirado[0] < -minimo) -(1f - arriba / borde).coerceAtMost(1f) else if (abajo < borde && tirado[0] > minimo) (1f - abajo / borde).coerceAtMost(1f) else 0f
             val tope = lista.lastIndex.coerceAtLeast(0) * paso
-            if (v < 0f || v > 0f && arrastreY < tope) { arrastreY = (arrastreY + desliza.scrollBy(v * borde / 6f)).coerceIn(0f, tope); recolocar() }
+            if (v < 0f || v > 0f && arrastreY < tope) { arrastreY = (arrastreY + desliza.scrollBy(v * borde * ms / 100f)).coerceIn(0f, tope); recolocar() }
         }
     }
 
@@ -131,11 +137,11 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
                             Box(
                                 Modifier.size(width = 52.dp, height = AltoFila).pointerInput(c.id) {
                                     detectDragGestures(
-                                        onDragStart = { arrastreY = sitio.value; arrastrandoId = c.id },
+                                        onDragStart = { tirado[0] = 0f; arrastreY = sitio.value; arrastrandoId = c.id },
                                         onDragEnd = { soltar() },
                                         onDragCancel = { soltar() },
                                         onDrag = { cambio, delta ->
-                                            cambio.consume()
+                                            cambio.consume(); tirado[0] += delta.y
                                             arrastreY = (arrastreY + delta.y).coerceIn(0f, lista.lastIndex.coerceAtLeast(0) * paso)
                                             recolocar()
                                         },

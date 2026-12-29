@@ -145,7 +145,8 @@ fun Inicio(
     fun atrasDe(r: Ruta?) {
         val v = if (r == Ruta.BusquedaGlobal || r == Ruta.FuenteDetalle) vueltas.removeLastOrNull() else null
         if (v == null) { ruta = volverDe(r); return }
-        if (v.claveGlobal != claveGlobal) { estadosPantallas.removeState(claveGlobal); claveGlobal = v.claveGlobal }
+        // Solo si debajo queda otra búsqueda: cambiar la clave rehace la que aún se está cerrando.
+        if (v.claveGlobal != claveGlobal && v.vueltaFicha == Ruta.BusquedaGlobal) { estadosPantallas.removeState(claveGlobal); claveGlobal = v.claveGlobal }
         fuenteId = v.fuenteId; mangaSel = v.manga; desdeNovedades = v.desdeNovedades; vueltaFicha = v.vueltaFicha; reanudar = null
         fichasAnteriores.clear(); fichasAnteriores.addAll(v.anteriores)
         ruta = v.ruta
@@ -483,7 +484,7 @@ fun Inicio(
     val abiertaEncima = detalleId != null || pila.isNotEmpty()
     val retroceso = remember { androidx.compose.animation.core.Animatable(0f) }
     // Si la de encima no crece desde una portada, la de debajo se apaga antes de que se lea la nueva (no se cruzan los textos).
-    val conOrigen = remember { booleanArrayOf(false) }
+    val creceDePortada = remember { booleanArrayOf(false) }
     LaunchedEffect(abiertaEncima) {
         // HomeRecedeSpring / HomeReturnEase  (NavigationBuilder): escala 0,92 y alfa 0,45 (ver graphicsLayer).
         if (abiertaEncima) retroceso.animateTo(1f, spring(dampingRatio = 0.88f, stiffness = 150f, visibilityThreshold = 0.001f))
@@ -529,7 +530,7 @@ fun Inicio(
                 if (r > 0f) {
                     val e = 1f - 0.08f * r
                     scaleX = e; scaleY = e
-                    alpha = if (abiertaEncima && detalleId == null && !conOrigen[0] && GestoAtras.progreso == 0f) (1f - r / 0.3f).coerceAtLeast(0f) else 1f - 0.55f * r
+                    alpha = if (abiertaEncima && detalleId == null && !creceDePortada[0] && GestoAtras.progreso == 0f) (1f - r / 0.3f).coerceAtLeast(0f) else 1f - 0.55f * r
                 }
             },
             // Como el NavHost  (MainActivity): un octavo de pantalla hacia el lado de la pestaña nueva con el
@@ -750,7 +751,7 @@ fun Inicio(
                 val rectFicha = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
                 if (visibleR && !antes[0]) {
                     rectFicha[0] = if (r == Ruta.Ficha && !Mov.reducido) OrigenToque.rect.also { OrigenToque.rect = null } else null
-                    conOrigen[0] = rectFicha[0] != null
+                    creceDePortada[0] = rectFicha[0] != null
                 }
                 antes[0] = visibleR
                 val conContenedor = r == Ruta.Ficha && rectFicha[0] != null

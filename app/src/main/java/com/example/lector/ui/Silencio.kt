@@ -49,7 +49,6 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.collectLatest
 
 /*
  * «Silencio»: la identidad propia de Shiori 3.
@@ -321,9 +320,9 @@ fun PaginaSilencio(
     val alfa: () -> Float = { (scroll.value / umbral).coerceIn(0f, 1f) } // se lee al dibujar
     // No se queda a medio plegar: al parar en ese tramo se asienta en el extremo más cercano (abierto si no hay recorrido).
     androidx.compose.runtime.LaunchedEffect(scroll, umbral) {
-        androidx.compose.runtime.snapshotFlow { scroll.isScrollInProgress }.collectLatest { moviendo ->
+        androidx.compose.runtime.snapshotFlow { scroll.isScrollInProgress }.collect { moviendo -> // (con collectLatest se cancelaría a sí mismo sin fin)
             val y = scroll.value
-            if (moviendo || y <= 0 || y >= umbral) return@collectLatest
+            if (moviendo || y <= 0 || y >= umbral) return@collect
             val destino = if (scroll.maxValue < umbral || y < umbral / 2) 0 else kotlin.math.ceil(umbral).toInt()
             // Si lo tomas con el dedo a mitad, manda el dedo.
             try { scroll.animateScrollTo(destino, Muelles.efectosLento()) }

@@ -19,7 +19,7 @@ pasear() { cap "$1"; bajar; cap "$1-2"; }
 (BONITAS=1 PYTHONPATH=pruebas python3 pruebas/servidor.py > servidor.txt 2>&1 &)
 adb root >/dev/null; sleep 3; adb wait-for-device
 adb shell settings put global hide_error_dialogs 1; adb shell settings put secure immersive_mode_confirmations confirmed
-[ $E = tablet ] && { adb shell wm size 1600x2560; adb shell wm density 320; }
+[ $E = tablet ] && { adb shell wm size 1200x1920; adb shell wm density 240; }
 [ $E = dia ] && adb shell settings put system font_scale 1.3
 adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural >/dev/null 2>&1
 TAM=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); W=${TAM%x*}; H=${TAM#*x}

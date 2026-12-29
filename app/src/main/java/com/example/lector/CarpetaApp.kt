@@ -93,6 +93,10 @@ object CarpetaApp {
 
     private const val RESTOS = "carpeta_app_restos"
     private const val A_MEDIAS = ".mudando"
+    private const val MARGEN = 200L * 1024 * 1024
+
+    /** Solo se mueven los capítulos de Shiori: la carpeta puede tener también archivos tuyos. */
+    private fun suya(f: File) = f.name.endsWith(".cbz") && Almacen.NOMBRE_DESCARGA.matches(f.name)
 
     /** Lleva a la carpeta de ahora las descargas que quedaron en otras. */
     @Synchronized
@@ -102,24 +106,26 @@ object CarpetaApp {
         val interna = File(ctx.filesDir, "descargas")
         val dirs = (prefs(ctx).getStringSet(RESTOS, null).orEmpty().map { File(it) } + interna)
             .distinctBy { it.absolutePath }.filter { it.absolutePath != destino.absolutePath }
-        val archivos = dirs.flatMap { d -> d.listFiles()?.filter { it.isFile && it.name.endsWith(".cbz") }.orEmpty() }
+        val archivos = dirs.flatMap { d -> d.listFiles()?.filter { it.isFile && suya(it) }.orEmpty() }
         if (archivos.isNotEmpty()) destino.listFiles()?.forEach { if (it.name.endsWith(A_MEDIAS)) it.delete() }
         var bien = 0
+        if (archivos.isNotEmpty()) alm.mudandoDesde(dirs)
         archivos.forEachIndexed { i, f ->
             alAvanzar(i, archivos.size)
             val d = File(destino, f.name)
             // Entre memorias distintas hay que copiar: con otro nombre hasta el final, para que un corte no deje un capítulo a medias.
-            val movido = f.renameTo(d) || runCatching {
-                val tmp = File(destino, f.name + A_MEDIAS)
+            // Si no cabe (con un margen para que el celular siga trabajando), se queda donde estaba.
+            val tmp = File(destino, f.name + A_MEDIAS)
+            val movido = f.renameTo(d) || (destino.usableSpace > f.length() + MARGEN && runCatching {
                 f.copyTo(tmp, overwrite = true)
-                (tmp.length() == f.length() && tmp.renameTo(d)).also { if (it) f.delete() else tmp.delete() }
-            }.getOrDefault(false)
+                f.isFile && tmp.length() == f.length() && tmp.renameTo(d) // (isFile: que no la hayan borrado mientras se copiaba)
+            }.getOrDefault(false).also { if (it) f.delete() else tmp.delete() })
             if (movido) bien++
         }
         // Sin permiso, o con la tarjeta fuera, no se ve lo que hay: esas carpetas siguen apuntadas hasta poder mirarlas.
-        val quedan = dirs.filter { d -> d != interna && (d.listFiles()?.any { it.name.endsWith(".cbz") } ?: true) }
+        val quedan = dirs.filter { d -> d != interna && (d.listFiles()?.any { suya(it) } ?: true) }
         prefs(ctx).edit().putStringSet(RESTOS, quedan.mapTo(HashSet()) { it.path }).commit()
-        if (bien > 0) { alm.recargarCarpeta(); Descargas.version.value++ }
+        if (archivos.isNotEmpty()) { alm.mudandoDesde(if (bien < archivos.size) quedan else emptyList()); Descargas.version.value++ }
         return bien to archivos.size - bien
     }
 

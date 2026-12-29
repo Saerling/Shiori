@@ -28,8 +28,11 @@ object Tachibk {
     fun nombreArchivo(): String =
         "lector_" + SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date()) + ".tachibk"
 
-    /** Los demás servicios de seguimiento, con el id que usan Mihon y Komikku en sus copias. */
-    private val otros get() = listOf(1 to Seguidores.mal, 3 to Seguidores.kitsu, 7 to Seguidores.mangaUpdates)
+    /**
+     * Los demás servicios de seguimiento, con el id que usan Mihon y Komikku en sus copias. Kitsu no: allí guardan el id de la
+     * entrada de tu lista y no el del manga, así que el vínculo apuntaría a otra serie.
+     */
+    private val otros get() = listOf(1 to Seguidores.mal, 7 to Seguidores.mangaUpdates)
 
     fun esTachibk(bytes: ByteArray): Boolean = TachibkFormato.esTachibk(bytes)
 

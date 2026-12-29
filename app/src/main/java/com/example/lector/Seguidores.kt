@@ -365,6 +365,16 @@ object Seguidores {
         for (s in todos) subirUno(ctx, s, comicId, capitulo)
     }
 
+    /** Deja apuntado (sin red) hasta dónde ibas, por si la subida no llega a terminar. */
+    fun apuntar(ctx: Context, comicId: String, capitulo: Int) {
+        val e = prefs(ctx).edit()
+        for (s in todos) if ((vinculo(ctx, s, comicId) ?: continue).capitulo < capitulo) {
+            val clave = "$PEND${s.clave}_$comicId"
+            e.putInt(clave, maxOf(capitulo, prefs(ctx).getInt(clave, 0)))
+        }
+        e.apply()
+    }
+
     /** Nunca baja el progreso: antes de subir mira por dónde vas en el servicio, que puede ir por delante de la app. */
     private suspend fun subirUno(ctx: Context, s: Servicio, comicId: String, capitulo: Int) {
         val clave = "$PEND${s.clave}_$comicId"

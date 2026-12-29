@@ -372,6 +372,8 @@ fun Visor(
     // Al cargar un capítulo: salta a la página que toca.
     var posicionado by remember(cap.clave) { mutableStateOf(false) }
     val destinoDescarga = remember(cap.clave) { intArrayOf(0) }
+    // Ancho de la tira, y qué página y qué punto de ella había arriba con ese ancho.
+    val puntoTira = remember { IntArray(3) }
     LaunchedEffect(cap.clave, total) {
         val n = total ?: return@LaunchedEffect
         val pagina = if (porScroll) (itemTira as? ItemVisor.Pagina)?.takeIf { it.c == ci }?.ref?.indice ?: 0 else destinoDe(n)
@@ -384,6 +386,7 @@ fun Visor(
         if (paginado) {
             if (idx >= 0 && idx != pager.currentPage) runCatching { pager.scrollToPage(idx) }
         } else {
+            puntoTira[0] = 0 // si giraste mientras cargaba, lo apuntado era del capítulo anterior
             if (idx >= 0) runCatching { lista.scrollToItem(idx) }
             androidx.compose.runtime.withFrameNanos { } // que la tira ya esté medida en su sitio antes de mirar qué capítulo hay en el centro
         }
@@ -398,9 +401,7 @@ fun Visor(
         if (terminados.add(c)) alTerminarCapitulo(c)
     }
 
-    // Ancho de la tira, y qué página y qué punto de ella había arriba con ese ancho.
-    val puntoTira = remember { IntArray(3) }
-    LaunchedEffect(modo, cap.clave) {
+    LaunchedEffect(modo, cap.clave, encadenar) {
         if (paginado) return@LaunchedEffect
         // En la tira, la página "actual" es la que ocupa el centro de la pantalla.
         snapshotFlow {
@@ -718,7 +719,16 @@ fun Visor(
         }
     }
     // Vuelve a pedir el capítulo entero: imágenes y enlaces.
-    fun recargarTodo() { scope.launch { cap.origen.olvidar(null); cap.origen.renovar(); CacheVisor.vaciar(); recarga++ } }
+    fun recargarTodo() {
+        scope.launch {
+            // Primero se pregunta a la web: sin conexión no se borran las páginas que ya tenías.
+            cap.origen.renovar()
+            try { cap.origen.total() } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                Avisos.mostrar("No se pudo recargar: siguen las páginas que ya tenías"); return@launch
+            }
+            cap.origen.olvidar(null); CacheVisor.vaciar(); recarga++
+        }
+    }
 
     Box(
         Modifier.fillMaxSize().background(fondo)
@@ -1752,8 +1762,13 @@ private fun PaginaTira(
             val info = lista.layoutInfo
             info.visibleItemsInfo.firstOrNull { it.key == claveLista }?.let { e ->
                 val crece = (e.size * (nueva.proporcionDibujada / hueco - 1f)).roundToInt()
-                if (abs(crece) > 1 && e.index == lista.firstVisibleItemIndex && e.offset < 0 && e.offset + e.size < info.viewportEndOffset)
-                    lista.requestScrollToItem(e.index, (crece - e.offset).coerceAtLeast(0))
+                if (abs(crece) > 1 && e.index == lista.firstVisibleItemIndex && e.offset < 0 && e.offset + e.size < info.viewportEndOffset) {
+                    if (lista.isScrollInProgress) { // colocarla cortaría el impulso: se compensa cuando ya mide lo suyo
+                        pag = nueva
+                        androidx.compose.runtime.withFrameNanos { }
+                        lista.dispatchRawDelta(crece.toFloat())
+                    } else lista.requestScrollToItem(e.index, (crece - e.offset).coerceAtLeast(0))
+                }
             }
             pag = nueva
         } catch (e: CancellationException) {

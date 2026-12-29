@@ -68,10 +68,12 @@ object AccionesCapitulos {
     /** Sube el progreso a AniList y a los demás servicios vinculados (nunca lo baja). */
     suspend fun subirProgreso(ctx: Context, avances: List<Pair<String, Int>>) = withContext(Dispatchers.IO) {
         val alm = Almacen.obtener(ctx)
+        // Primero se apunta todo aquí: si la red tarda o Android corta, queda pendiente y se sube después.
+        avances.forEach { (id, n) -> Seguidores.apuntar(ctx, id, n); alm.apuntarSeguimiento(id, n) }
         avances.forEach { (id, n) ->
             try {
                 Seguidores.avanzar(ctx, id, n)
-                if (alm.seguimientoDe(id) != null) alm.avanzarSeguimiento(id, n)
+                if (id in alm.sincronizacionesPendientes()) alm.sincronizarAnilist(id)
             } catch (e: CancellationException) { throw e } catch (e: Exception) { android.util.Log.w("Lector", "progreso sin subir", e) }
         }
     }
@@ -143,7 +145,7 @@ object AccionesCapitulos {
                 val url = c.urlManga.orEmpty()
                 val f = ext.fuente(c.fuenteId)
                 if (f == null) { fallos++; return@forEach }
-                val ficha = try { motor.ficha(f, MangaFuente(url, c.titulo, c.portadaUrl)) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                val ficha = try { motor.ficha(f, MangaFuente(url, c.titulo, c.portadaUrl)) } catch (e: CancellationException) { throw e } catch (e: Throwable) { null } // también los Error de una extensión rota
                 if (ficha == null) { fallos++; return@forEach }
                 var caps = ficha.capitulos.asReversed().filter { !soloNoLeidos || !ext.esLeido(f.id, url, it.url) }
                 if (maximo != null) caps = caps.take(maximo)

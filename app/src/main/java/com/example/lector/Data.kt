@@ -136,7 +136,7 @@ class Almacen private constructor(private val contexto: Context) {
 
     companion object {
         /** El nombre que esta app da a una descarga: 32 cifras hexadecimales (y «.parcial» mientras se copia). */
-        private val NOMBRE_DESCARGA = Regex("[0-9a-f]{32}\\.cbz(\\.parcial)?")
+        internal val NOMBRE_DESCARGA = Regex("[0-9a-f]{32}\\.cbz(\\.parcial)?")
         @Volatile private var instancia: Almacen? = null
         fun obtener(c: Context): Almacen = instancia ?: synchronized(this) {
             instancia ?: Almacen(c.applicationContext).also { instancia = it }
@@ -148,6 +148,17 @@ class Almacen private constructor(private val contexto: Context) {
     private val carpetaPortadas = File(contexto.filesDir, "portadas").apply { mkdirs() }
     // Interna o la carpeta que elijas (CarpetaApp); se relee al cambiarla.
     @Volatile private var carpetaDescargas = CarpetaApp.descargas(contexto)
+
+    // Mientras se mudan las descargas, las que aún no han llegado se siguen leyendo y borrando donde están.
+    @Volatile private var carpetasDeAntes: List<File> = emptyList()
+
+    fun mudandoDesde(carpetas: List<File>) { carpetasDeAntes = carpetas; recargarCarpeta() }
+
+    private fun enCarpeta(nombre: String): File {
+        val aqui = File(carpetaDescargas, nombre)
+        val antes = carpetasDeAntes
+        return if (antes.isEmpty() || aqui.isFile) aqui else antes.map { File(it, nombre) }.firstOrNull { it.isFile } ?: aqui
+    }
 
     fun recargarCarpeta() {
         carpetaDescargas = CarpetaApp.descargas(contexto)
@@ -532,16 +543,12 @@ class Almacen private constructor(private val contexto: Context) {
         version++
     }
 
-    /**
-     * Manga en línea con seguimiento: sube el número de capítulos leídos (nunca lo baja). Bloquea: llamar desde un
-     * hilo de fondo. Devuelve true si no hacía falta o se subió.
-     */
-    fun avanzarSeguimiento(id: String, capitulo: Int): Boolean {
-        val s = seguimientoDe(id) ?: return true
-        if (s.volumenes || capitulo <= s.numero) return true
+    /** Guarda en el celular el avance de AniList y lo deja pendiente de subir (sin red). */
+    fun apuntarSeguimiento(id: String, capitulo: Int) {
+        val s = seguimientoDe(id) ?: return
+        if (s.volumenes || capitulo <= s.numero) return
         guardarSeguimiento(id, s.copy(numero = capitulo))
         marcarSincronizacion(id, true)
-        return sincronizarAnilist(id)
     }
 
     // Cómics terminados cuyo progreso aún no se ha podido subir (por ejemplo, sin conexión).
@@ -2050,17 +2057,17 @@ class Almacen private constructor(private val contexto: Context) {
     /** Archivo de la descarga; si existe uno viejo (clave sin manga) que el índice asigna a este manga, se usa ese. */
     fun archivoDescarga(fuenteId: Long, urlManga: String, capUrl: String): File {
         val nuevo = File(carpetaDescargas, nombreHash("$fuenteId|$urlManga|$capUrl"))
-        if (nuevo.name in nombresDescargados()) return nuevo
+        if (nuevo.name in nombresDescargados()) return enCarpeta(nuevo.name)
         val viejo = nombreHash("$fuenteId|$capUrl")
         val suyo = viejo in nombresDescargados() && synchronized(this) { indice()[viejo] } == "$fuenteId|$urlManga"
-        return if (suyo) File(carpetaDescargas, viejo) else nuevo
+        return if (suyo) enCarpeta(viejo) else nuevo
     }
 
     // Nombres de los archivos descargados, en memoria (la ficha pregunta por CADA capítulo en cada recomposición).
     private var descargados: MutableSet<String>? = null
 
     private fun nombresDescargados(): MutableSet<String> = synchronized(this) {
-        descargados ?: (carpetaDescargas.list()?.filter { it.endsWith(".cbz") }?.toHashSet() ?: HashSet()).also { descargados = it }
+        descargados ?: (listOf(carpetaDescargas) + carpetasDeAntes).flatMapTo(HashSet()) { d -> d.list()?.filter { it.endsWith(".cbz") }.orEmpty() }.also { descargados = it }
     }
 
     // A qué manga pertenece cada descarga: nombre del archivo -> "fuente|urlManga" (para contar por serie).
@@ -2151,7 +2158,7 @@ class Almacen private constructor(private val contexto: Context) {
      * carpeta puede ser una elegida por el usuario, con otras cosas dentro. Llamar fuera del hilo principal.
      */
     fun borrarTodasLasDescargas() {
-        carpetaDescargas.listFiles()?.forEach { f -> if (NOMBRE_DESCARGA.matches(f.name)) f.delete() }
+        (listOf(carpetaDescargas) + carpetasDeAntes).forEach { d -> d.listFiles()?.forEach { f -> if (NOMBRE_DESCARGA.matches(f.name)) f.delete() } }
         synchronized(this) { descargados = null; indice().clear() }
         guardarIndice()
         version++
@@ -2162,7 +2169,7 @@ class Almacen private constructor(private val contexto: Context) {
         val k = "$fuenteId|$urlManga"
         val nombres = synchronized(this) { indice().filterValues { it == k }.keys.toList() }
         nombres.forEach { n ->
-            File(carpetaDescargas, n).delete()
+            enCarpeta(n).delete()
             synchronized(this) { nombresDescargados().remove(n); indice().remove(n) }
         }
         guardarIndice()

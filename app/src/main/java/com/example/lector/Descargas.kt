@@ -139,15 +139,16 @@ object Descargas {
     /** Pone capítulos en la cola (salta los ya descargados o en cola) y arranca el trabajo. Devuelve cuántos. */
     fun encolar(
         ctx: Context, f: FuenteUI, mangaUrl: String, mangaTitulo: String, caps: List<CapituloFuente>, avisar: Boolean = true,
+        reintentar: Boolean = true, // false: lo pide la app sola, y lo que ya falló no se repite
     ): Int {
         cargar(ctx)
         val alm = Almacen.obtener(ctx)
         val yaEn = cola.mapTo(HashSet()) { it.clave }
         val nuevas = caps.filter { c -> "${f.id}|$mangaUrl|${c.url}" !in yaEn && !alm.estaDescargado(f.id, mangaUrl, c.url) }
-            .map { TareaDescarga(f.id, mangaUrl, mangaTitulo, it.url, it.nombre, it.numero, it.fecha, it.scanlator) }
+            .map { TareaDescarga(f.id, mangaUrl, mangaTitulo, it.url, it.nombre, it.numero, it.fecha, it.scanlator) }.distinctBy { it.clave }
         if (nuevas.isEmpty()) {
             // Las que fallaron siguen en la cola: volver a pedirlas es reintentarlas.
-            val fallidas = caps.map { "${f.id}|$mangaUrl|${it.url}" }.filter { it in errores }
+            val fallidas = if (!reintentar) emptyList() else caps.map { "${f.id}|$mangaUrl|${it.url}" }.filter { it in errores }
             fallidas.forEach { errores.remove(it) }
             if (avisar) Avisos.mostrar(if (fallidas.isNotEmpty()) "Se vuelve a intentar" else if (caps.any { "${f.id}|$mangaUrl|${it.url}" in yaEn }) "Ya están en la cola de descargas" else "Ya están descargados")
             if (fallidas.isNotEmpty()) { guardar(ctx); arrancar(ctx) }
