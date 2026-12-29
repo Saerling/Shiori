@@ -83,6 +83,8 @@ class MainActivity : ComponentActivity() {
                 runCatching { com.example.lector.ui.Imagenes.recortarMemoria(todo = false) }
                 runCatching { Portadas.recortarMemoria(todo = false) }
                 Persistencia.enFondo { runCatching { com.example.lector.ext.CargadorExt.soltarViejas() } }
+                // Las de una búsqueda recién hecha, un rato después: por si vuelves enseguida a buscar otra cosa.
+                Persistencia.hilo.schedule({ runCatching { com.example.lector.ext.CargadorExt.soltarViejas() } }, 125, java.util.concurrent.TimeUnit.SECONDS)
             }
             level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
                 liberarMemoria()

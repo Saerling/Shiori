@@ -93,7 +93,7 @@ class MotorExt(app: Application, private val ext: ExtManager) : MotorFuentes {
         buscar(fuente, consulta, pagina, null)
 
     override suspend fun filtros(fuente: FuenteUI): FilterList? =
-        withContext(Dispatchers.IO) { fuenteReal(fuente).getFilterList().takeIf { it.isNotEmpty() } }
+        withContext(Dispatchers.IO) { fuenteReal(fuente).also { CargadorExt.conservar(fuente.pkg) }.getFilterList().takeIf { it.isNotEmpty() } }
 
     override suspend fun buscar(fuente: FuenteUI, consulta: String, pagina: Int, filtros: FilterList?): PaginaMangas =
         withContext(Dispatchers.IO) {

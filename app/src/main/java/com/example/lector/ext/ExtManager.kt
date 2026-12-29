@@ -476,7 +476,8 @@ class ExtManager private constructor(private val app: Context) {
         }
         publicar()
         var ultima = android.os.SystemClock.elapsedRealtime()
-        for (e in faltan) {
+        for ((i, e) in faltan.withIndex()) {
+            if (i > 0 && i % 60 == 0) CargadorExt.soltarViejas(sinUsar = 0)
             coroutineContext.ensureActive()
             enTanda.set(true)
             val r = try { runCatching { CargadorExt.fuentes(app, e) } } finally { enTanda.remove() }

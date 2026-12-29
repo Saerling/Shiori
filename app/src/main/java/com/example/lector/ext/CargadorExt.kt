@@ -180,6 +180,10 @@ object CargadorExt {
     // Cuándo se usó por última vez cada extensión.
     private val usos = ConcurrentHashMap<String, Long>()
 
+    // Las que tienen filtros en pantalla: son objetos de esa copia de la extensión y con otra no servirían.
+    private val conservadas: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    fun conservar(pkg: String) { conservadas.add(pkg) }
+
     /**
      * Suelta el código de las extensiones que llevan [sinUsar] ms sin usarse, menos las [dejar] últimas; si hacen falta, se cargan
      * otra vez (por eso no enseguida: otra búsqueda las volvería a pedir).
@@ -187,7 +191,7 @@ object CargadorExt {
      */
     fun soltarViejas(sinUsar: Long = 120_000, dejar: Int = 30) {
         val ahora = android.os.SystemClock.elapsedRealtime()
-        val viejas = cache.keys.map { it.substringBefore(':') }.distinct().map { it to (usos[it] ?: 0L) }
+        val viejas = cache.keys.map { it.substringBefore(':') }.distinct().filter { it !in conservadas }.map { it to (usos[it] ?: 0L) }
             .sortedByDescending { it.second }.drop(dejar).filter { ahora - it.second >= sinUsar }
         if (viejas.isEmpty()) return
         viejas.forEach { olvidar(it.first) }
