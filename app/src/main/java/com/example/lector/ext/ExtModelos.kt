@@ -75,7 +75,11 @@ enum class Fase { DESCARGANDO, INSTALANDO, ERROR }
 data class Progreso(val fase: Fase, val porcentaje: Int = 0, val error: String? = null)
 
 // ---- Idiomas ----
-fun nombreIdioma(lang: String): String = when (lang) {
+// Pedirle a Android el nombre de un idioma es caro, y al ordenar las listas se pide miles de veces.
+private val nombresIdioma = java.util.concurrent.ConcurrentHashMap<String, String>()
+fun nombreIdioma(lang: String): String = nombresIdioma.getOrPut(lang) { calcularNombreIdioma(lang) }
+
+private fun calcularNombreIdioma(lang: String): String = when (lang) {
     "all" -> "Varios idiomas"
     "other", "" -> "Otros"
     else -> {

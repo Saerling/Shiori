@@ -19,17 +19,19 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.example.lector.ext.ExtManager
+import com.example.lector.ext.FuentesEnUso
 import com.example.lector.ext.MangaFuente
 import com.example.lector.ext.Motor
 import com.example.lector.ui.Avisos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -87,9 +89,17 @@ object Actualizador {
     const val ETIQUETA = "revision_biblioteca"
 }
 
-data class ResultadoRevision(
-    val nuevos: Map<String, Int>, val fallos: Int, val revisados: Int, val porManga: List<NuevosDeManga> = emptyList(),
-)
+/** Lo que va dejando una revisión. Vive fuera de ella: si Android la corta a la mitad, se avisa y se guarda lo que ya encontró. */
+class AvanceRevision {
+    val porManga: MutableList<NuevosDeManga> = java.util.Collections.synchronizedList(ArrayList())
+    val errores: MutableList<ErrorActualizacion> = java.util.Collections.synchronizedList(ArrayList())
+    /** Títulos ya mirados (con suerte o sin ella). */
+    val vistos: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /** Cuántos había que revisar, y cuántos se saltaron por los ajustes. */
+    @Volatile var total = 0
+    @Volatile var saltados = 0
+    @Volatile var empezada = false
+}
 
 /**
  * Revisa los mangas en línea de la biblioteca buscando capítulos nuevos (como LibraryUpdateJob de Komikku):
@@ -97,10 +107,11 @@ data class ResultadoRevision(
  * y, si está activado, pone en la cola de descargas los capítulos nuevos.
  */
 object RevisorBiblioteca {
+    /** [automatica]: sin nadie esperando. [vistosDesde]: no repite los mangas revisados después de ese momento. */
     suspend fun revisar(
-        ctx: Context, categoria: String?,
+        ctx: Context, categoria: String?, avance: AvanceRevision, automatica: Boolean, vistosDesde: Long,
         alProgreso: suspend (hechas: Int, total: Int, titulo: String?) -> Unit,
-    ): ResultadoRevision = withContext(Dispatchers.IO) {
+    ): Unit = withContext(Dispatchers.IO) {
         Actualizador.cancelado = false
         Actualizador.trabajo = coroutineContext[kotlinx.coroutines.Job]
         val alm = Almacen.obtener(ctx)
@@ -124,9 +135,9 @@ object RevisorBiblioteca {
         }
         val unaCategoria = categoria != null && !categoria.startsWith(Actualizador.DE_FUENTE) && !categoria.startsWith(Actualizador.DE_ESTADO)
         val finDeHoy = java.time.LocalDate.now(zona).plusDays(1).atStartOfDay(zona).toInstant().toEpochMilli()
-        val lista = alm.cargar().filter { c ->
-            c.enLinea &&
-                entra(c) &&
+        val candidatos = alm.cargar().filter { it.enLinea && entra(it) && it.ultimaRevision < vistosDesde }
+        val conError = alm.erroresActualizacion.mapTo(HashSet()) { it.titulo }
+        val lista = candidatos.filter { c ->
                 // Categorías excluidas de la revisión global (al revisar una categoría a mano no se aplica).
                 (unaCategoria || actExcl.isEmpty() || asign[c.id].orEmpty().none { it in actExcl }) &&
                 // Saltar los terminados (estado «Completado» y nada por leer), como la opción de Komikku.
@@ -137,75 +148,93 @@ object RevisorBiblioteca {
                 // se saltan los que no esperan capítulo hasta después de hoy.
                 !(c.soloUnaVez && c.paginas > 0) &&
                 !(alm.actInteligente && c.proximaRevision > finDeHoy)
-        }
+        // Primero los que llevan más tiempo sin mirarse: si se corta a la mitad, la siguiente empieza por los que faltaron.
+        }.sortedWith(compareBy({ it.titulo in conError }, { it.ultimaRevision }))
+        avance.total = lista.size
+        avance.saltados = candidatos.size - lista.size
+        avance.empezada = true
         Actualizador.total = lista.size
         Actualizador.hechas = 0
         val hechas = AtomicInteger(0)
-        val nuevos = java.util.concurrent.ConcurrentHashMap<String, Int>()
-        val porManga = java.util.Collections.synchronizedList(ArrayList<NuevosDeManga>())
-        val errores = java.util.Collections.synchronizedList(ArrayList<ErrorActualizacion>())
+        val fuentes = ext.fuentes.associateBy { it.id }
+
+        /** Revisa un manga. Devuelve false si su web no responde (o pide una verificación que no pasó). */
+        suspend fun uno(c: Comic): Boolean {
+            if (Actualizador.cancelado) throw CancellationException("Cancelada")
+            val url = c.urlManga.orEmpty()
+            val f = fuentes[c.fuenteId]
+            var responde = true
+            try {
+                if (f == null) error("La fuente no está disponible (¿extensión desinstalada o sin confianza?)")
+                Actualizador.actual = c.titulo
+                val ficha = motor.ficha(f, MangaFuente(url, c.titulo, c.portadaUrl), soloCapitulos = true)
+                // Si se canceló mientras la fuente respondía (las extensiones no siempre se pueden
+                // interrumpir), lo que llegó se descarta.
+                if (Actualizador.cancelado) throw CancellationException("Cancelada")
+                val portada = ficha.detalle.portadaUrl ?: c.portadaUrl
+                val n = alm.registrarCapitulos(c.fuenteId, url, c.titulo, portada, ficha.capitulos)
+                // Lo primero, para que esté en el aviso aunque se corte justo aquí: ya cuentan como conocidos.
+                if (n.isNotEmpty()) avance.porManga += NuevosDeManga(c.id, c.titulo, c.fuenteId, url, n)
+                val detectados = alm.actualizaciones.filter { it.fuenteId == c.fuenteId && it.urlManga == url }.map { it.detectado }
+                val proxima = com.example.lector.ui.actualizaciones.proximaRevision(ficha.capitulos.map { it.fecha }, detectados, zona)
+                val d = ficha.detalle
+                alm.aplicarRevision(
+                    c.id, ficha.capitulos.count { ext.esLeido(c.fuenteId, url, it.url) }, ficha.capitulos.size,
+                    d.autor, d.estado, d.generos, d.descripcion, d.portadaUrl,
+                    ficha.capitulos.maxOfOrNull { it.fecha } ?: 0L, d.soloUnaVez, proxima,
+                )
+                if (n.isNotEmpty() && alm.descargarNuevos && asign[c.id].orEmpty().none { it in descExcl }) {
+                    withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) { Descargas.encolar(ctx, f, url, c.titulo, n.asReversed(), avisar = false) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val m = e.message ?: e.javaClass.simpleName
+                avance.errores += ErrorActualizacion(c.titulo, f?.nombre ?: "Fuente ${c.fuenteId}", m)
+                responde = !(com.example.lector.ext.sinConexion(e) || "429" in m || "503" in m || "Cloudflare" in m)
+            }
+            avance.vistos += c.titulo
+            val h = hechas.incrementAndGet()
+            Actualizador.hechas = h
+            alProgreso(h, lista.size, c.titulo)
+            return responde
+        }
+
         // Como LibraryUpdateJob de Komikku: varias fuentes a la vez (5), pero cada fuente de una en una, para no
         // cargar una sola web con peticiones seguidas (menos «429» y bloqueos).
         val limite = Semaphore(5)
-        val porFuente = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.sync.Mutex>()
-        val fuentes = ext.fuentes.associateBy { it.id }
-        coroutineScope {
-            lista.map { c ->
+        // Como en la búsqueda global: la web que pide verificación y no la pasa se deja quieta un par de horas, en vez de abrir
+        // un navegador invisible por cada manga suyo.
+        withContext(FuentesEnUso.enMasa.asContextElement(FuentesEnUso.EnMasa(verificar = true))) {
+            lista.groupBy { it.fuenteId }.values.map { suyos ->
                 async {
-                    porFuente.getOrPut(c.fuenteId) { kotlinx.coroutines.sync.Mutex() }.lock()
-                    try { limite.withPermit {
-                        if (Actualizador.cancelado) throw CancellationException("Cancelada")
-                        val url = c.urlManga.orEmpty()
-                        val f = fuentes[c.fuenteId]
-                        try {
-                            if (f == null) error("La fuente no está disponible (¿extensión desinstalada o sin confianza?)")
-                            Actualizador.actual = c.titulo
-                            val ficha = motor.ficha(f, MangaFuente(url, c.titulo, c.portadaUrl))
-                            // Si se canceló mientras la fuente respondía (las extensiones no siempre se pueden
-                            // interrumpir), lo que llegó se descarta.
-                            if (Actualizador.cancelado) throw CancellationException("Cancelada")
-                            val portada = ficha.detalle.portadaUrl ?: c.portadaUrl
-                            val n = alm.registrarCapitulos(c.fuenteId, url, c.titulo, portada, ficha.capitulos)
-                            val detectados = alm.actualizaciones.filter { it.fuenteId == c.fuenteId && it.urlManga == url }.map { it.detectado }
-                            val proxima = com.example.lector.ui.actualizaciones.proximaRevision(ficha.capitulos.map { it.fecha }, detectados, zona)
-                            val d = ficha.detalle
-                            alm.aplicarRevision(
-                                c.id, ficha.capitulos.count { ext.esLeido(c.fuenteId, url, it.url) }, ficha.capitulos.size,
-                                d.autor, d.estado, d.generos, d.descripcion, d.portadaUrl,
-                                ficha.capitulos.maxOfOrNull { it.fecha } ?: 0L, d.soloUnaVez, proxima,
-                            )
-                            if (n.isNotEmpty()) {
-                                nuevos[c.titulo] = n.size
-                                porManga += NuevosDeManga(c.id, c.titulo, c.fuenteId, url, n)
-                                if (alm.descargarNuevos && asign[c.id].orEmpty().none { it in descExcl }) withContext(Dispatchers.Main) {
-                                    Descargas.encolar(ctx, f, url, c.titulo, n.asReversed(), avisar = false)
-                                }
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            errores += ErrorActualizacion(c.titulo, f?.nombre ?: "Fuente ${c.fuenteId}", e.message ?: e.javaClass.simpleName)
-                        } finally {
-                            if (Actualizador.cancelado) return@withPermit
-                            val h = hechas.incrementAndGet()
-                            Actualizador.hechas = h
-                            alProgreso(h, lista.size, c.titulo)
-                        }
-                    } } finally { porFuente[c.fuenteId]?.unlock() }
+                    var seguidos = 0
+                    for (c in suyos) {
+                        // Cuatro seguidos sin respuesta: esa web está caída. Sin nadie esperando, se deja para la próxima.
+                        if (automatica && seguidos >= 4) break
+                        limite.withPermit { if (uno(c)) seguidos = 0 else seguidos++ }
+                    }
                 }
             }.awaitAll()
         }
-        runCatching { com.example.lector.ext.CargadorExt.soltarViejas(sinUsar = 60_000) }
-        alm.guardarErrores(errores.toList())
-        alm.marcarActualizado()
-        alm.guardarPendiente() // biblioteca, historial y novedades
-        ResultadoRevision(nuevos.toMap(), errores.size, lista.size, porManga.toList())
+        Unit
     }
 
-    /** Notificaciones de «capítulos nuevos» y de errores (como LibraryUpdateNotifier de Komikku). */
-    fun notificarNuevos(ctx: Context, r: ResultadoRevision) {
-        Notificaciones.capitulosNuevos(ctx, r.porManga.sortedByDescending { it.capitulos.size })
-        Notificaciones.erroresRevision(ctx, r.fallos)
+    /**
+     * Guarda y avisa de lo que dejó una revisión, entera o cortada. [sigue]: es la continuación de otra que se cortó, así que
+     * los errores de aquella siguen valiendo salvo para los mangas que ya se volvieron a mirar.
+     */
+    fun cerrar(ctx: Context, r: AvanceRevision, sigue: Boolean) {
+        if (!r.empezada) return
+        runCatching { com.example.lector.ext.CargadorExt.soltarViejas(sinUsar = 60_000) }
+        val alm = Almacen.obtener(ctx)
+        val errores = (if (sigue) alm.erroresActualizacion.filter { it.titulo !in r.vistos } else emptyList()) + r.errores.toList()
+        alm.guardarErrores(errores)
+        alm.marcarActualizado()
+        alm.guardarPendiente() // biblioteca, historial y novedades
+        // Notificaciones de «capítulos nuevos» y de errores (como LibraryUpdateNotifier de Komikku).
+        Notificaciones.capitulosNuevos(ctx, r.porManga.toList().sortedByDescending { it.capitulos.size })
+        Notificaciones.erroresRevision(ctx, errores.size)
     }
 }
 
@@ -241,29 +270,43 @@ class TrabajoActualizar(ctx: Context, params: WorkerParameters) : CoroutineWorke
         val avisar = inputData.getBoolean("avisar", true)
         val categoria = inputData.getString("categoria")
         Actualizador.corriendo = true
-        runCatching { setForeground(getForegroundInfo()) }
+        // Con la app cerrada, Android 12 o más nuevo no deja ponerlo en primer plano y corta el trabajo a los 10 minutos: se
+        // para antes por su cuenta y sigue en otra tanda por donde iba.
+        val enPrimerPlano = runCatching { setForeground(getForegroundInfo()) }.isSuccess
+        val r = AvanceRevision()
+        val sigue = runAttemptCount > 0
+        val inicio = System.currentTimeMillis()
+        val vistosDesde = when {
+            !manual -> inicio - Almacen.obtener(ctx).intervaloActualizacion.coerceAtLeast(1) * 1_800_000L // medio intervalo
+            sigue -> inicio - 2 * 3_600_000L
+            else -> Long.MAX_VALUE
+        }
         return try {
             var ultimo = 0L
-            val r = RevisorBiblioteca.revisar(ctx, categoria) { h, t, titulo ->
-                val ahora = System.currentTimeMillis()
-                if (ahora - ultimo > 700 || h == t) {
-                    ultimo = ahora
-                    runCatching { setForeground(info(h, t, titulo)) }
+            val entera = withTimeoutOrNull(if (enPrimerPlano) 24 * 3_600_000L else 9 * 60_000L) {
+                RevisorBiblioteca.revisar(ctx, categoria, r, automatica = !manual, vistosDesde = vistosDesde) { h, t, titulo ->
+                    val ahora = System.currentTimeMillis()
+                    if (enPrimerPlano && (ahora - ultimo > 700 || h == t)) {
+                        ultimo = ahora
+                        runCatching { setForeground(info(h, t, titulo)) }
+                    }
                 }
-            }
-            RevisorBiblioteca.notificarNuevos(ctx, r)
-            if (manual && avisar) {
-                val total = r.nuevos.values.sum()
+                true
+            } == true
+            if (!entera && runAttemptCount < 6) return Result.retry()
+            if (manual && avisar && !(sigue && r.total == 0)) {
+                val total = r.porManga.sumOf { it.capitulos.size }
                 Avisos.mostrar(
                     buildString {
                         append(
                             when {
-                                r.revisados == 0 -> if (categoria == null) "Tu biblioteca no tiene mangas de fuentes en línea" else "Aquí no hay mangas que revisar"
+                                r.total == 0 && r.saltados > 0 -> "Nada que revisar ahora: tus ajustes saltan " + com.example.lector.ui.plural(r.saltados, "manga", "mangas")
+                                r.total == 0 -> if (categoria == null) "Tu biblioteca no tiene mangas de fuentes en línea" else "Aquí no hay mangas que revisar"
                                 total == 0 -> "Sin capítulos nuevos"
                                 else -> com.example.lector.ui.plural(total, "capítulo nuevo", "capítulos nuevos")
                             },
                         )
-                        if (r.fallos > 0) append(" · " + com.example.lector.ui.plural(r.fallos, "no se pudo revisar", "no se pudieron revisar"))
+                        if (r.errores.size > 0) append(" · " + com.example.lector.ui.plural(r.errores.size, "no se pudo revisar", "no se pudieron revisar"))
                     },
                 )
             }
@@ -276,6 +319,8 @@ class TrabajoActualizar(ctx: Context, params: WorkerParameters) : CoroutineWorke
             if (manual && avisar) Avisos.mostrar("No se pudo revisar: ${e.message ?: "error"}")
             Result.failure()
         } finally {
+            // También si se cortó a medias: los capítulos que encontró ya cuentan como conocidos y no volverían a avisarse.
+            if (!Actualizador.cancelado) runCatching { RevisorBiblioteca.cerrar(ctx, r, sigue) }
             Actualizador.corriendo = false
             Actualizador.actual = null
             Almacen.obtener(ctx).guardarBibliotecaYa()
@@ -297,7 +342,10 @@ object RevisorExtensiones {
         val alm = Almacen.obtener(ctx)
         val ext = ExtManager.obtener(ctx)
         ext.esperarListo()
-        runCatching { ext.actualizarListaAhora() }
+        val pudo = runCatching { ext.actualizarListaAhora() }.isSuccess
+        // Si no se pudo leer ningún listado (sin red), se vuelve a probar en la próxima ocasión y no dentro de 12 horas.
+        val activos = ext.repos.count { it.activo }
+        if (!pudo || (activos > 0 && ext.errores.size >= activos)) return
         alm.ultimaRevisionExt = System.currentTimeMillis()
         val con = ext.conActualizacion()
         if (con.isEmpty()) {

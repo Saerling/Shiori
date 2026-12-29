@@ -21,6 +21,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -48,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.lector.ext.*
+import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
 import kotlinx.coroutines.launch
@@ -55,6 +59,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+
+/** Un fallo de una fuente, dicho en cristiano: lo de [mensajeLectura] más lo propio de pedirle una lista a una web. */
+internal fun mensajeFuente(e: Throwable): String {
+    val causas = generateSequence(e) { it.cause }.take(6).toList()
+    val texto = causas.joinToString(" ") { it.message.orEmpty() }
+    return when {
+        Regex("HTTP (?:error )?(404|410)").containsMatchIn(texto) -> "La web ya no tiene esta página. Puede que haya cambiado de dirección."
+        causas.any { it is javax.net.ssl.SSLException } -> "No se pudo abrir una conexión segura con la web."
+        causas.any { it is java.net.SocketException && it !is java.net.ConnectException && it !is java.net.NoRouteToHostException } ||
+            "unexpected end of stream" in texto -> "Se cortó la conexión con la web. Inténtalo de nuevo."
+        causas.any { it is LinkageError } -> "La extensión no funciona con esta versión de Shiori. Mira si tiene una actualización."
+        causas.any { it is kotlinx.serialization.SerializationException || it is org.json.JSONException } ->
+            "La web contestó algo que la extensión no entiende. Puede que haya cambiado."
+        else -> mensajeLectura(e)
+    }
+}
 
 private fun abrirUrl(ctx: Context, url: String) {
     runCatching {
@@ -204,13 +224,9 @@ private fun DialogoAnadirRepo(ext: ExtManager, cerrar: () -> Unit) {
 fun ExtDetalleScreen(ext: ExtManager, pkg: String, onWeb: (String, String) -> Unit = { _, _ -> }, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val e = ext.instaladas.firstOrNull { it.pkg == pkg }
-    var ajustesDe by remember { mutableStateOf<Long?>(null) }
+    // Los ajustes abiertos van encima de la página, que sigue donde estaba.
+    var ajustesDe by remember { mutableStateOf<ConfigurableSource?>(null) }
     val configurables = ext.configurables(pkg)
-    val abierta = ajustesDe?.let { id -> configurables.firstOrNull { it.id == id } }
-    if (abierta != null) {
-        AjustesFuenteScreen(ext, pkg, abierta, abierta.name) { ajustesDe = null }
-        return
-    }
     if (e == null) {
         PaginaAjustes("Extensión", onBack) {
             LText("Esta extensión ya no está instalada.", LectorType.Body, Modifier.padding(24.dp), color = LectorColors.Muted)
@@ -236,11 +252,17 @@ fun ExtDetalleScreen(ext: ExtManager, pkg: String, onWeb: (String, String) -> Un
             else (listaEstado.firstVisibleItemScrollOffset / alturaBannerPx).coerceIn(0f, 1f)
         }
     }
-    val fuentes = ext.disponibles.firstOrNull { it.pkg == e.pkg }?.fuentes.orEmpty()
-    val problema = e.errorCarga ?: ext.erroresCarga[e.pkg]
+    // Las suyas de verdad (también las desactivadas); las del listado solo mientras no se sepan.
+    val fuentes = remember(ext.fuentes, ext.disponibles, pkg) {
+        ext.fuentes.filter { it.pkg == pkg }.map { FuenteInfo(it.id, it.nombre, it.lang, it.baseUrl, pkg) }
+            .ifEmpty { ext.disponibles.firstOrNull { it.pkg == pkg }?.fuentes.orEmpty() }
+    }
+    val pr = ext.progreso[e.pkg]
+    val problema = pr?.error ?: e.errorCarga ?: ext.erroresCarga[e.pkg]
+    Box(Modifier.fillMaxSize()) {
     PaginaPerfil(
         title = e.nombre, bannerHeight = alturaBanner, scrollProgress = progreso, onBack = onBack,
-        banner = { FondoIcono { IconoExt(e.pkg, null, Modifier.fillMaxSize()) } },
+        banner = { FondoIcono(e.pkg) },
     ) {
         LazyColumn(
             state = listaEstado,
@@ -267,6 +289,9 @@ fun ExtDetalleScreen(ext: ExtManager, pkg: String, onWeb: (String, String) -> Un
                     AccionesPerfil {
                         val a = e.actualizacion
                         when {
+                            pr?.fase == Fase.DESCARGANDO -> BotonLeer("Descargando ${pr.porcentaje} %", {}, habilitado = false, icono = Icons.Rounded.Refresh)
+                            pr?.fase == Fase.INSTALANDO -> BotonLeer("Instalando…", {}, habilitado = false, icono = Icons.Rounded.Refresh)
+                            pr != null && a != null -> BotonLeer("Reintentar", icono = Icons.Rounded.Refresh, onClick = { ext.limpiarError(e.pkg); ext.instalar(a) })
                             a != null -> BotonLeer("Actualizar a ${a.versionName}", icono = Icons.Rounded.Refresh, onClick = { ext.instalar(a) })
                             !e.confiable -> BotonLeer("Confiar", icono = Icons.Rounded.Check, onClick = { ext.confiar(e) })
                             else -> BotonLeer("Información", abrirInfo, icono = Icons.Rounded.Info)
@@ -283,7 +308,7 @@ fun ExtDetalleScreen(ext: ExtManager, pkg: String, onWeb: (String, String) -> Un
                                     cs.size
                                 }.also { cm.flush() }
                             }.getOrDefault(0)
-                            Avisos.mostrar("$n cookies borradas")
+                            Avisos.mostrar(if (n == 0) "No había cookies" else plural(n, "cookie borrada", "cookies borradas"))
                         })
                         AccionRedonda(Icons.Rounded.Delete, "Desinstalar", { ext.desinstalar(e.pkg) })
                     }
@@ -366,7 +391,7 @@ fun ExtDetalleScreen(ext: ExtManager, pkg: String, onWeb: (String, String) -> Un
                     // Ajustes de esa fuente (si los tiene) y su interruptor, como en Komikku.
                     if (configurables.any { it.id == f.id }) {
                         Box(
-                            Modifier.size(40.dp).pressable { ajustesDe = f.id }.clip(CircleShape).background(LectorColors.PillFill),
+                            Modifier.size(40.dp).pressable { ajustesDe = configurables.firstOrNull { it.id == f.id } }.clip(CircleShape).background(LectorColors.PillFill),
                             Alignment.Center,
                         ) { Icon(Icons.Rounded.Settings, "Ajustes de ${f.nombre}", tint = LectorColors.Text, modifier = Modifier.size(20.dp)) }
                         Spacer(Modifier.width(6.dp))
@@ -402,7 +427,7 @@ fun ExtDetalleScreen(ext: ExtManager, pkg: String, onWeb: (String, String) -> Un
                 }
                 items(configurables.size, contentType = { "ajuste" }) { i ->
                     val c = configurables[i]
-                    FilaAjuste(Icons.Rounded.Settings, c.name, "Dominio, inicio de sesión, calidad…") { ajustesDe = c.id }
+                    FilaAjuste(Icons.Rounded.Settings, c.name, "Dominio, inicio de sesión, calidad…") { ajustesDe = c }
                 }
             } else item(key = "sin_ajustes") {
                 LText(
@@ -413,6 +438,10 @@ fun ExtDetalleScreen(ext: ExtManager, pkg: String, onWeb: (String, String) -> Un
             }
             item(key = "bottom_spacer") { Spacer(Modifier.height(50.dp)) }
         }
+    }
+    CapaEncima(ajustesDe) { c ->
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) { AjustesFuenteScreen(ext, pkg, c, c.name) { ajustesDe = null } }
+    }
     }
 }
 
@@ -465,14 +494,19 @@ fun FuenteDetalleScreen(
         }
         else -> {
             val configurable = ext.configurables(f.pkg).firstOrNull { it.id == f.id }
-            var ajustes by remember { mutableStateOf(false) }
-            if (ajustes && configurable != null) {
-                AjustesFuenteScreen(ext, f.pkg, configurable, f.nombre) { ajustes = false }
-            } else {
+            // Encima del catálogo, que sigue con su búsqueda y en su sitio; si se cambió algo, se vuelve a pedir.
+            var ajustes by remember { mutableStateOf<ConfigurableSource?>(null) }
+            var recargarPor by remember { mutableIntStateOf(0) }
+            Box(Modifier.fillMaxSize()) {
                 NavegarFuente(
-                    f, motor, onManga, onBack, if (configurable != null) ({ ajustes = true }) else null,
-                    generoInicial = generoBuscar, alConsumirGenero = alConsumirGenero, onBuscarGlobal = onBuscarGlobal,
+                    f, motor, onManga, onBack, if (configurable != null) ({ ajustes = configurable }) else null,
+                    generoInicial = generoBuscar, alConsumirGenero = alConsumirGenero, onBuscarGlobal = onBuscarGlobal, recargarPor = recargarPor,
                 )
+                CapaEncima(ajustes) { c ->
+                    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
+                        AjustesFuenteScreen(ext, f.pkg, c, f.nombre) { cambio -> ajustes = null; if (cambio) recargarPor++ }
+                    }
+                }
             }
         }
     }
@@ -509,8 +543,11 @@ private fun NavegarFuente(
     onAjustes: (() -> Unit)? = null,
     generoInicial: String? = null, alConsumirGenero: () -> Unit = {},
     onBuscarGlobal: ((String) -> Unit)? = null,
+    /** Sube al cambiar los ajustes de la fuente: hay que pedir la lista otra vez. */
+    recargarPor: Int = 0,
 ) {
     val scope = rememberCoroutineScope()
+    val foco = LocalFocusManager.current
     val ctx = LocalContext.current
     val almacen = remember { com.example.lector.Almacen.obtener(ctx) }
     val ext = remember { ExtManager.obtener(ctx) }
@@ -519,7 +556,9 @@ private fun NavegarFuente(
     var guardar by remember { mutableStateOf(false) }
     // WebView del sitio (como en Komikku): para pasar Cloudflare / captchas o iniciar sesión, y luego recargar.
     var webAbierta by rememberSaveable { mutableStateOf(false) }
-    var modo by rememberSaveable { mutableStateOf(if (BusquedaPendiente.recientes) 1.also { BusquedaPendiente.recientes = false } else 0) } // 0 populares · 1 recientes · 2 búsqueda
+    var modo by rememberSaveable { mutableStateOf(0) } // 0 populares · 1 recientes · 2 búsqueda
+    // El botón «Recientes» manda también sobre lo que quedó guardado de la última visita.
+    remember { if (BusquedaPendiente.recientes) { BusquedaPendiente.recientes = false; modo = 1 } }
     var consulta by rememberSaveable { mutableStateOf("") }
     var enviada by rememberSaveable { mutableStateOf("") }
     val lista = remember { mutableStateListOf<MangaFuente>() }
@@ -577,19 +616,28 @@ private fun NavegarFuente(
     // Al cambiar de modo, de búsqueda o de filtros se vuelve a empezar por la página 1.
     // Al volver de un manga (la pantalla se recrea) se recupera la lista ya cargada en vez de pedirla otra vez.
     val restaurada = remember {
-        EstadoListaFuente.ultimo[f.id]?.takeIf { it.modo == modo && it.enviada == enviada }?.also { e ->
+        // Una lista vacía (se salió antes de que llegara, o falló) no se da por buena: se pide otra vez.
+        EstadoListaFuente.ultimo[f.id]?.takeIf { it.modo == modo && it.enviada == enviada && it.lista.isNotEmpty() }?.also { e ->
             lista.addAll(e.lista); pagina = e.pagina; hay = e.hay; filtros = e.filtros; aplicados = e.aplicados; recarga = e.recarga
         } != null
     }
     var saltar by remember { mutableStateOf(restaurada) }
     DisposableEffect(f.id) {
-        onDispose { EstadoListaFuente.ultimo[f.id] = EstadoListaFuente(modo, enviada, recarga, lista.toList(), pagina, hay, filtros, aplicados) }
+        onDispose {
+            EstadoListaFuente.ultimo[f.id] = EstadoListaFuente(modo, enviada, recarga, lista.toList(), pagina, hay, filtros, aplicados)
+            CargadorExt.noConservar(f.pkg)
+        }
     }
+    LaunchedEffect(recargarPor) { if (recargarPor > 0) recarga++ }
+    // Cada lista nueva es otra «vuelta»: una página de la anterior que llegue tarde se descarta.
+    val vuelta = remember { intArrayOf(0) }
     LaunchedEffect(modo, enviada, recarga) {
         if (saltar) { saltar = false; return@LaunchedEffect }
+        vuelta[0]++
         lista.clear(); pagina = 1; hay = true; error = null; cargando = true
         try {
             val r = pedir(1)
+            lista.clear()
             lista.addAll(r.mangas.distinctBy { m -> m.url }); hay = r.haySiguiente
             // «Páginas por carga» de esta fuente: se piden las siguientes seguidas.
             repeat(ext.paginasPorCarga(f.id) - 1) {
@@ -601,20 +649,12 @@ private fun NavegarFuente(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e // se cambió de pestaña o de búsqueda: no es un error
         } catch (e: Throwable) {
-            error = e.message ?: "No se pudo cargar"
+            error = mensajeFuente(e)
         } finally {
             cargando = false
         }
     }
     var hojaVista by remember { mutableStateOf(false) }
-
-    if (webAbierta && f.baseUrl.isNotBlank()) {
-        WebViewScreen(f.baseUrl, f.nombre, motor.cabeceras(f)) {
-            // Al volver se repite la carga: ya con las cookies que dejó el captcha.
-            webAbierta = false; error = null; recarga++
-        }
-        return
-    }
 
     val acento = MaterialTheme.colorScheme.primary
     if (hojaVista) HojaVistaCatalogo(almacen, filtros != null, alFiltrosFuente = { hojaVista = false; panel = true }, ext = ext, fuenteId = f.id) { hojaVista = false }
@@ -671,23 +711,25 @@ private fun NavegarFuente(
     } } }
     suspend fun cargarMas() {
         if (cargando || !hay || lista.isEmpty()) return
+        val v = vuelta[0]
         cargando = true
         try {
             repeat(ext.paginasPorCarga(f.id)) {
                 if (!hay) return@repeat
                 val r = pedir(pagina + 1)
+                if (v != vuelta[0]) return
                 // Las fuentes a veces repiten un manga (en la misma página o en la siguiente): se descarta,
                 // porque dos elementos con la misma clave cierran la app.
-                val ya = lista.mapTo(HashSet()) { v -> v.url }
+                val ya = lista.mapTo(HashSet()) { x -> x.url }
                 lista.addAll(r.mangas.filter { n -> ya.add(n.url) })
                 hay = r.haySiguiente; pagina += 1
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e // la pantalla se cerró a mitad: no es un error que haya que enseñar
         } catch (e: Throwable) {
-            error = e.message ?: "No se pudo cargar"
+            if (v == vuelta[0]) error = mensajeFuente(e)
         } finally {
-            cargando = false
+            if (v == vuelta[0]) cargando = false
         }
     }
     // Desplazamiento infinito: al acercarse al final se pide la siguiente página.
@@ -701,7 +743,14 @@ private fun NavegarFuente(
     // carga a medias: de ahí el «The coroutine scope left the composition» en rojo.)
     LaunchedEffect(Unit) {
         snapshotFlow { cercaDelFinal && !cargando && hay && error == null && lista.isNotEmpty() }
-            .collect { listo -> if (listo) cargarMas() }
+            .collect { listo ->
+                // En una pantalla ancha una página puede no llenarla: se sigue hasta llenarla, con un tope por si un filtro lo esconde todo.
+                var n = 0
+                while (listo && n++ < 4 && cercaDelFinal && hay && error == null && lista.isNotEmpty()) {
+                    cargarMas()
+                    withFrameNanos { }; withFrameNanos { }
+                }
+            }
     }
 
     // La página de artista  (ui/mochy/artist): banner con el icono desenfocado, «foto», nombre en grande,
@@ -720,11 +769,12 @@ private fun NavegarFuente(
     var mangaRetenido by remember { mutableStateOf<MangaFuente?>(null) }
     var fotoRetenida by remember { mutableStateOf<com.example.lector.ui.herramientas.HeldItem?>(null) }
     fun soltar() { mangaRetenido = null; fotoRetenida = null }
-    Box(Modifier.fillMaxSize().heldBackdrop(fondoRetenido)) {
+    val buscarYa = { if (consulta.isNotBlank()) { foco.clearFocus(); enviada = consulta.trim(); modo = 2; recarga++ } }
     Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().heldBackdrop(fondoRetenido)) {
     PaginaPerfil(
         title = f.nombre, bannerHeight = alturaBanner, scrollProgress = progreso, onBack = onBack,
-        banner = { FondoIcono { IconoExt(f.pkg, null, Modifier.fillMaxSize()) } },
+        banner = { FondoIcono(f.pkg) },
         topActions = {
             // WebView del sitio, siempre a mano (como el icono de Komikku en la barra).
             if (f.baseUrl.isNotBlank()) AccionRedonda(Icons.Rounded.Share, "WebView", { webAbierta = true })
@@ -753,7 +803,7 @@ private fun NavegarFuente(
                     NombrePerfil(f.nombre)
                     Spacer(Modifier.height(4.dp))
                     val idioma = remember(f.lang) { "${bandera(f.lang)} ${nombreIdioma(f.lang)}" }
-                    DatosPerfil(if (lista.isNotEmpty()) "$idioma · ${lista.size} títulos" else idioma)
+                    DatosPerfil(if (lista.isNotEmpty()) "$idioma · ${plural(lista.size, "título", "títulos")}" else idioma)
                     Spacer(Modifier.height(14.dp))
                     AccionesPerfil {
                         if (f.baseUrl.isNotBlank()) BotonLeer("WebView", icono = Icons.Rounded.Share, onClick = { webAbierta = true })
@@ -803,9 +853,9 @@ private fun NavegarFuente(
                         }
                     }
                     Row(Modifier.fillMaxWidth().padding(horizontal = MargenFicha - 3.dp).padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { CampoBusqueda(consulta, { consulta = it }, "Buscar en ${f.nombre}") }
+                        Box(Modifier.weight(1f)) { CampoBusqueda(consulta, { consulta = it }, "Buscar en ${f.nombre}", alBuscar = buscarYa) }
                         Spacer(Modifier.width(8.dp))
-                        BotonExpresivo(null, Icons.Rounded.Search, { if (consulta.isNotBlank()) { enviada = consulta.trim(); modo = 2 } }, estilo = EstiloBoton.RELLENO)
+                        BotonExpresivo(null, Icons.Rounded.Search, buscarYa, estilo = EstiloBoton.RELLENO)
                     }
                 }
             }
@@ -829,7 +879,8 @@ private fun NavegarFuente(
                     }
                 }
             }
-            item(key = "shelf_title", span = { GridItemSpan(maxLineSpan) }, contentType = "shelf_title") {
+            // Con error y nada cargado, el título de la sección se quedaba suelto encima del vacío.
+            if (error == null || lista.isNotEmpty()) item(key = "shelf_title", span = { GridItemSpan(maxLineSpan) }, contentType = "shelf_title") {
                 val titulo = when {
                     modo == 0 -> "Populares"
                     modo == 1 -> "Recientes"
@@ -942,6 +993,14 @@ private fun NavegarFuente(
             scope.launch { compartirTexto(ctx, motor.urlManga(f, m)?.let { "${m.titulo}\n$it" } ?: m.titulo) }
         }
     }
+    CapaEncima(webAbierta && f.baseUrl.isNotBlank()) {
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
+            WebViewScreen(f.baseUrl, f.nombre, motor.cabeceras(f)) {
+                // Al volver se repite la carga: ya con las cookies que dejó el captcha.
+                webAbierta = false; error = null; recarga++
+            }
+        }
+    }
     }
 }
 
@@ -1013,5 +1072,10 @@ private class EstadoListaFuente(
     val modo: Int, val enviada: String, val recarga: Int, val lista: List<MangaFuente>, val pagina: Int, val hay: Boolean,
     val filtros: FilterList?, val aplicados: FilterList?,
 ) {
-    companion object { val ultimo = HashMap<Long, EstadoListaFuente>() }
+    // Pocas: sus filtros sujetan el código de la extensión, que si no ya se habría soltado de la memoria.
+    companion object {
+        val ultimo = object : LinkedHashMap<Long, EstadoListaFuente>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, EstadoListaFuente>?) = size > 8
+        }
+    }
 }

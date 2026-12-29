@@ -35,10 +35,17 @@ data class CapituloFuente(
     val scanlator: String?,
     val numero: Float,
     val memo: String? = null,
+    /** Lo esconde la extensión (premium, bloqueado…) y se recuperó aparte: nunca viene en la lista de la fuente. */
+    val oculto: Boolean = false,
 )
 
-/** [memo]: el del manga tras cargarlo; [guardada]: cuándo se guardó en el móvil (0 = recién traída de la fuente). */
-data class FichaManga(val detalle: DetalleManga, val capitulos: List<CapituloFuente>, val memo: String? = null, val guardada: Long = 0)
+/**
+ * [memo]: el del manga tras cargarlo; [guardada]: cuándo se guardó en el móvil (0 = recién traída de la fuente);
+ * [datosEn]: cuándo se pidieron a la web los datos del manga (0 = no se sabe), que no van en cada revisión.
+ */
+data class FichaManga(
+    val detalle: DetalleManga, val capitulos: List<CapituloFuente>, val memo: String? = null, val guardada: Long = 0, val datosEn: Long = 0,
+)
 
 interface MotorFuentes {
     suspend fun populares(fuente: FuenteUI, pagina: Int): PaginaMangas
@@ -55,8 +62,12 @@ interface MotorFuentes {
     suspend fun buscar(fuente: FuenteUI, consulta: String, pagina: Int, filtros: FilterList?): PaginaMangas =
         buscar(fuente, consulta, pagina)
 
-    /** Datos del manga + lista de capítulos. */
-    suspend fun ficha(fuente: FuenteUI, manga: MangaFuente): FichaManga
+    /**
+     * Datos del manga + lista de capítulos. [buscarOcultos]: si faltan números, los busca además en la web con un navegador
+     * invisible, en segundo plano (es caro: solo para el manga que se está mirando); al terminar avisa por
+     * [Motor.fichasCompletadas]. [soloCapitulos]: puede servirse de los datos guardados hace poco y pedir solo la lista.
+     */
+    suspend fun ficha(fuente: FuenteUI, manga: MangaFuente, buscarOcultos: Boolean = false, soloCapitulos: Boolean = false): FichaManga
 
     /**
      * Cuántas páginas tiene un capítulo (también las deja listas para pedirlas con [imagenPagina]).
@@ -104,4 +115,7 @@ interface MotorFuentes {
 object Motor {
     @Volatile
     var actual: MotorFuentes? = null
+
+    /** (fuente, url del manga) cuya ficha guardada ganó capítulos después de devolverla: la pantalla abierta la relee. */
+    val fichasCompletadas = kotlinx.coroutines.flow.MutableSharedFlow<Pair<Long, String>>(extraBufferCapacity = 16)
 }

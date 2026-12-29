@@ -6,6 +6,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -34,6 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.lector.Almacen
+import com.example.lector.ui.herramientas.heldBackdrop
+import com.example.lector.ui.herramientas.heldPicture
 import com.example.lector.ext.ExtManager
 import com.example.lector.ext.FuenteUI
 import com.example.lector.ext.MangaFuente
@@ -70,11 +73,12 @@ fun BusquedaGlobalScreen(
     var consulta by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(consultaInicial, TextRange(consultaInicial.length)))
     }
-    var enviada by rememberSaveable { mutableStateOf(consultaInicial) }
-    var soloConResultados by remember { mutableStateOf(false) }
+    // Una búsqueda abierta de cero vuelve a intentar lo que falló; al volver a esta, no.
+    var enviada by rememberSaveable { CacheBusquedas.olvidarFallos(); mutableStateOf(consultaInicial) }
+    var soloConResultados by rememberSaveable { mutableStateOf(false) }
     val fuentes = remember(ext.fuentes, almacen.globalSoloAncladas, ext.idiomas, ext.mostrarNsfw, com.example.lector.ModoContenido.modo, ext.desactivadas) {
         ext.fuentes.filter {
-            com.example.lector.ModoContenido.verNsfw(it.nsfw, ext.mostrarNsfw) && it.lang in ext.idiomas && ext.activa(it.id) &&
+            com.example.lector.ModoContenido.verNsfw(it.nsfw, ext.mostrarNsfw) && ext.idiomaActivo(it.lang) && ext.activa(it.id) &&
                 (!almacen.globalSoloAncladas || it.id.toString() in ext.fijadas)
         }.sortedWith(compareBy({ it.id.toString() !in ext.fijadas }, { it.nombre.lowercase() }))
     }
@@ -96,7 +100,15 @@ fun BusquedaGlobalScreen(
     val alto = altoCabeceraBusqueda(withTitle = true, extra = 50.dp, titleBlockHeight = AltoBloqueTitulo)
     val abajo = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    Box(Modifier.fillMaxSize().fondoPantalla()) {
+    // Menú de mantener pulsado, el mismo que en Novedades y en el catálogo de una fuente.
+    val scope = rememberCoroutineScope()
+    val fondoRetenido = remember { com.example.lector.ui.herramientas.HeldBackdrop() }
+    var retenido by remember { mutableStateOf<Pair<FuenteUI, MangaFuente>?>(null) }
+    var fotoRetenida by remember { mutableStateOf<com.example.lector.ui.herramientas.HeldItem?>(null) }
+    fun soltar() { retenido = null; fotoRetenida = null }
+
+    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().heldBackdrop(fondoRetenido).fondoPantalla()) {
         Box(
             Modifier.fillMaxSize()
         ) {
@@ -118,9 +130,25 @@ fun BusquedaGlobalScreen(
                     if (terminadas < fuentes.size) item(key = "progreso", contentType = "progreso") {
                         ProgresoGlobal(terminadas, fuentes.size, quieto = tapada)
                     }
-                    items(visibles, key = { it.id }, contentType = { "fuente" }) { f ->
+                    val fila: @Composable androidx.compose.foundation.lazy.LazyItemScope.(FuenteUI) -> Unit = { f ->
                         val e = resultados[f.id] ?: EstadoBusqueda.Cargando
-                        FilaResultados(f, e, enBiblioteca, onManga = { m -> onManga(f, m) }) { m -> alternarEnBiblioteca(ctx, almacen, f, m) }
+                        FilaResultados(
+                            f, e, enBiblioteca, onManga = { m -> onManga(f, m) },
+                            onRetener = { m, foto ->
+                                // Personalización → Estilo → «Directo»: sin menú.
+                                if (Aspecto.accionDirecta) alternarEnBiblioteca(ctx, almacen, f, m) else { fotoRetenida = foto; retenido = f to m }
+                            },
+                        ) {}
+                    }
+                    // Con el filtro, las filas aparecen entre las que ya hay: entran con suavidad. Sin él, lo que cambia es su alto.
+                    if (soloConResultados) itemsAnimados(visibles, key = { it.id }, contentType = { "fuente" }, contenido = fila)
+                    else items(visibles, key = { it.id }, contentType = { "fuente" }, itemContent = fila)
+                    if (visibles.isEmpty() && terminadas >= fuentes.size) item(key = "nada", contentType = "nada") {
+                        Text(
+                            "Ninguna fuente encontró «$enviada».", style = TipoBase.bodyMedium.copy(fontSize = 15.sp), color = Tonos.Secundario,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 48.dp),
+                        )
                     }
                 }
             }
@@ -129,7 +157,7 @@ fun BusquedaGlobalScreen(
         CabeceraBusqueda(
             progressProvider = progressProvider,
             title = "Búsqueda global",
-            subtitle = "${fuentes.size} fuentes",
+            subtitle = if (fuentes.size == 1) "1 fuente" else "${fuentes.size} fuentes",
             titleBlockHeight = AltoBloqueTitulo,
             trailing = {
                 BotonAvatar(Icons.Rounded.Search, "Buscar", onClick = { Tacto.tic(); enviar(consulta.text) })
@@ -160,6 +188,20 @@ fun BusquedaGlobalScreen(
                 },
             )
         }
+    }
+    MenuMantener(item = retenido, held = fotoRetenida, hazeState = fondoRetenido, onDismiss = ::soltar,
+        onPreviewClick = { (f, m) -> soltar(); onManga(f, m) }, titulo = { it.second.titulo }, subtitulo = { it.first.nombre },
+    ) { (f, m) ->
+        val esta = "${f.id}|${m.url}" in enBiblioteca
+        com.example.lector.ui.herramientas.HeldMenuAction(
+            if (esta) Icons.Rounded.Delete else Icons.Rounded.Add, if (esta) "Quitar de la biblioteca" else "Añadir a la biblioteca", destructive = esta,
+        ) { soltar(); alternarEnBiblioteca(ctx, almacen, f, m) }
+        com.example.lector.ui.herramientas.HeldMenuAction(Icons.Rounded.Info, "Abrir ficha") { soltar(); onManga(f, m) }
+        com.example.lector.ui.herramientas.HeldMenuAction(Icons.Rounded.Share, "Compartir") {
+            soltar()
+            scope.launch { compartirTexto(ctx, motor?.urlManga(f, m)?.let { "${m.titulo}\n$it" } ?: m.titulo) }
+        }
+    }
     }
 }
 
@@ -213,12 +255,36 @@ internal object FuentesOmitidas {
         val p = ctx.getSharedPreferences("busqueda_global", android.content.Context.MODE_PRIVATE).also { prefs = it }
         // Las que cerraron la app antes de la 0.88 vuelven a buscarse: desde esa versión el freno de memoria sí las corta.
         val freno = p.getBoolean("freno_088", false)
+        // Y las anotadas antes de saber por qué se cerró la app, una vez: casi todas estaban solo porque se cerró a mano.
+        val motivos = p.getBoolean("motivo_090", false)
         val arch = java.io.File(ctx.filesDir, "busqueda_activas").also { archivo = it }
-        val enMarcha = runCatching { arch.readText().split(',').filter { it.isNotBlank() } }.getOrDefault(emptyList())
-        val antes = if (!freno) emptySet() else p.getStringSet("omitidas", null).orEmpty() + p.getStringSet("activas", null).orEmpty() + enMarcha
+        val enMarcha = if (!arch.exists() || !cerroPorFallo(ctx, arch.lastModified())) emptyList()
+            else runCatching { arch.readText().split(',').filter { it.isNotBlank() } }.getOrDefault(emptyList())
+        val previas = if (!motivos) emptySet() else p.getStringSet("omitidas", null).orEmpty() + p.getStringSet("activas", null).orEmpty()
+        val antes = if (!freno) emptySet() else previas + enMarcha
         runCatching { arch.delete() }
         omitidas = antes.mapNotNull { it.toLongOrNull() }.toSet()
-        p.edit().putStringSet("omitidas", omitidas.map { "$it" }.toSet()).remove("activas").putBoolean("freno_088", true).commit()
+        p.edit().putStringSet("omitidas", omitidas.map { "$it" }.toSet()).remove("activas").putBoolean("freno_088", true).putBoolean("motivo_090", true).commit()
+    }
+
+    /**
+     * ¿La app se cerró sola con la búsqueda delante ([desde]: la última vez que se anotó una fuente)? Cerrarla a mano, o que Android
+     * la cierre estando detrás, no es culpa de las fuentes que buscaban. Antes de Android 11 no se sabe: se las culpa, como siempre.
+     */
+    private fun cerroPorFallo(ctx: android.content.Context, desde: Long): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 30) return true
+        val salida = runCatching {
+            ctx.getSystemService(android.app.ActivityManager::class.java).getHistoricalProcessExitReasons(ctx.packageName, 0, 8)
+        }.getOrElse { return true }.firstOrNull { it.processName == ctx.packageName } ?: return false
+        if (salida.timestamp < desde - 5_000) return false // no quedó registro de ese cierre (p. ej. se apagó el celular)
+        return when (salida.reason) {
+            android.app.ApplicationExitInfo.REASON_CRASH, android.app.ApplicationExitInfo.REASON_CRASH_NATIVE,
+            android.app.ApplicationExitInfo.REASON_ANR -> true
+            // Sin memoria, o cortada por el sistema: solo cuenta si se estaba viendo.
+            android.app.ApplicationExitInfo.REASON_LOW_MEMORY, android.app.ApplicationExitInfo.REASON_SIGNALED ->
+                salida.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
+            else -> false
+        }
     }
     // En un archivo suelto y sin forzar el disco: si la app se cierra de golpe, el sistema lo escribe igual. Antes eran dos
     // escrituras forzadas por fuente.
@@ -253,23 +319,43 @@ internal fun rememberResultadosGlobales(
     val desde by rememberUpdatedState(primera)
     val pausa by rememberUpdatedState(pausada)
     remember { FuentesOmitidas.iniciar(ctx.applicationContext) }
-    val resultados = remember { mutableStateMapOf<Long, EstadoBusqueda>() }
+    // Lo ya buscado, desde el primer fotograma: con la lista vacía un instante se perdía por dónde ibas.
+    val resultados = remember {
+        mutableStateMapOf<Long, EstadoBusqueda>().apply {
+            val q0 = consulta.trim()
+            if (q0.isNotEmpty()) putAll(fuentes.mapNotNull { f -> CacheBusquedas.leer(f.id, q0)?.let { f.id to it } })
+        }
+    }
     // Solo cuentan las fuentes que hay, no sus datos: que una corrija su dirección no vuelve a empezar la búsqueda.
     val ids = remember(fuentes) { fuentes.map { it.id } }
     LaunchedEffect(consulta, ids, FuentesOmitidas.omitidas, intento) {
-        resultados.clear()
-        if (consulta.isBlank() || motor == null) return@LaunchedEffect
+        if (consulta.isBlank() || motor == null) { resultados.clear(); return@LaunchedEffect }
         val q = consulta.trim()
         val omitidas = if (fuentes.size > 1) FuentesOmitidas.omitidas else emptySet()
         // Lo ya buscado sale al instante de la memoria (también lo que falló hace poco: al volver de una ficha no se repite).
-        resultados.putAll(fuentes.map { f ->
+        val alEmpezar = fuentes.associate { f ->
             f.id to (CacheBusquedas.leer(f.id, q)
                 ?: if (f.id in omitidas) EstadoBusqueda.Fallo("Omitida: cerró la app en una búsqueda anterior. Toca para volver a incluirla.", omitida = true) else EstadoBusqueda.Cargando)
-        })
+        }
+        resultados.keys.filter { it !in alEmpezar }.forEach { resultados.remove(it) }
+        resultados.putAll(alEmpezar)
         val pendientes = java.util.BitSet(fuentes.size)
         fuentes.forEachIndexed { i, f -> if (resultados[f.id] is EstadoBusqueda.Cargando) pendientes.set(i) }
         // Los idiomas de una misma extensión van contra la misma web y bajan los mismos índices: de dos en dos.
         val porExtension = HashMap<String, Int>()
+        // Cada extensión cargada ocupa unos 2,5 MB. La que ya contestó en todos sus idiomas se suelta por el camino, no al final:
+        // con 400 se llegaba a casi 1 GB, y con la memoria así el celular trabaja y se calienta más.
+        val quedan = HashMap<String, Int>()
+        fuentes.forEachIndexed { i, f -> if (pendientes.get(i)) quedan[f.pkg] = (quedan[f.pkg] ?: 0) + 1 }
+        var acabadas = 0
+        fun acabo(f: FuenteUI) {
+            val n = (quedan[f.pkg] ?: 1) - 1
+            if (n > 0) { quedan[f.pkg] = n; return }
+            quedan.remove(f.pkg)
+            if (++acabadas % 25 != 0) return
+            val faltan = quedan.keys.toHashSet()
+            launch(kotlinx.coroutines.Dispatchers.Default) { runCatching { com.example.lector.ext.CargadorExt.soltarViejas(sinUsar = 5_000, dejar = 30, salvo = faltan) } }
+        }
         fun siguiente(): FuenteUI? {
             fun buscar(de: Int, a: Int): Int {
                 var i = pendientes.nextSetBit(de)
@@ -296,14 +382,14 @@ internal fun rememberResultadosGlobales(
                     porExtension[f.pkg] = (porExtension[f.pkg] ?: 0) + 1
                     try {
                         val r = buscarEnUna(motor, f, q, verificar = false)
-                        if (r == null) porVerificar.trySend(f) else resultados[f.id] = r
+                        if (r == null) porVerificar.trySend(f) else { resultados[f.id] = r; acabo(f) }
                     } finally { porExtension[f.pkg] = (porExtension[f.pkg] ?: 1) - 1 }
                 }
             }
         }
         // Las webs que piden la verificación de Cloudflare abren un navegador invisible, lo más caro de una búsqueda: van aparte,
         // de dos en dos, sin quitar el turno a las demás.
-        repeat(VERIFICANDO) {
+        val verificadores = List(VERIFICANDO) {
             launch {
                 for (f in porVerificar) {
                     vida.withStarted { }
@@ -312,12 +398,21 @@ internal fun rememberResultadosGlobales(
                     porExtension[f.pkg] = (porExtension[f.pkg] ?: 0) + 1
                     try {
                         resultados[f.id] = buscarEnUna(motor, f, q, verificar = true) ?: EstadoBusqueda.Fallo("La web pide una verificación")
+                        acabo(f)
                     } finally { porExtension[f.pkg] = (porExtension[f.pkg] ?: 1) - 1 }
                 }
             }
         }
-        trabajadores.joinAll()
-        porVerificar.close()
+        try {
+            trabajadores.joinAll()
+            porVerificar.close()
+            verificadores.joinAll()
+        } finally {
+            // También si se dejó a medias.
+            if (acabadas > 0) ambitoBusqueda.launch(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching { com.example.lector.ext.CargadorExt.soltarViejas(sinUsar = 5_000, dejar = 30) }
+            }
+        }
     }
     return resultados
 }
@@ -330,7 +425,10 @@ private suspend fun buscarEnUna(motor: com.example.lector.ext.MotorFuentes, f: F
         // La búsqueda va aparte: si se cuelga, se deja de esperar a los 12 s y no retiene el turno.
         val tarea = ambitoBusqueda.async(com.example.lector.ext.FuentesEnUso.enMasa.asContextElement(masa)) {
             FuentesOmitidas.empieza(f.id)
-            try { motor.buscar(f, q, 1).mangas.distinctBy { it.url }.take(20) } finally { FuentesOmitidas.termina(f.id) }
+            try {
+                motor.buscar(f, q, 1).mangas.distinctBy { it.url }.take(20)
+                    .also { motor.cabeceras(f) } // quedan guardadas: sus portadas se piden luego sin volver a cargar la extensión
+            } finally { FuentesOmitidas.termina(f.id) }
         }
         // Al salir, cambiar el texto o pasar el tiempo se cancela: antes la búsqueda vieja seguía a escondidas y se sumaba
         // a la nueva.
@@ -341,7 +439,7 @@ private suspend fun buscarEnUna(motor: com.example.lector.ext.MotorFuentes, f: F
         throw e
     } catch (e: Throwable) {
         // También los Error de extensiones rotas (NoClassDefFoundError, StackOverflow…): antes cerraban la app.
-        EstadoBusqueda.Fallo(e.message ?: e.javaClass.simpleName)
+        EstadoBusqueda.Fallo(mensajeFuente(e))
     }
     if (masa.pendiente && !verificar) return null
     CacheBusquedas.guardar(f.id, q, r)
@@ -369,9 +467,12 @@ internal fun FilaResultados(
     enBiblioteca: Set<String>,
     destacar: String? = null,
     onManga: (MangaFuente) -> Unit,
+    /** Mantener pulsada una portada, con su foto para el menú. Sin esto, se llama a [onLargo]. */
+    onRetener: ((MangaFuente, com.example.lector.ui.herramientas.HeldItem) -> Unit)? = null,
     onLargo: (MangaFuente) -> Unit,
 ) {
     val motor = Motor.actual
+    val scope = rememberCoroutineScope()
     val clave = destacar?.let { tituloComparable(it) }
     // Lo normal es que conteste en un momento. La que tarda (o espera su turno) deja de moverse: así no tiene la pantalla
     // redibujándose durante minutos.
@@ -379,7 +480,12 @@ internal fun FilaResultados(
     LaunchedEffect(f.id, e) { quieta = false; if (e is EstadoBusqueda.Cargando) { kotlinx.coroutines.delay(4_000); quieta = true } }
     val cabeceras = remember(f.id, e is EstadoBusqueda.Hecho) { motor?.cabeceras(f).orEmpty() }
     // Cada fuente es una sección como las de OnlineSearchResult : regla, cabecera grande y el carrusel debajo.
-    Column(Modifier.fillMaxWidth().padding(bottom = 22.dp)) {
+    // La fila que contesta a la vista cambia de alto poco a poco, y lo de debajo no da un salto.
+    Column(
+        Modifier.fillMaxWidth()
+            .then(if (Mov.reducido) Modifier else Modifier.animateContentSize(androidx.compose.animation.core.tween(220, easing = EnfasisEasing)))
+            .padding(bottom = 22.dp),
+    ) {
         Regla()
         Spacer(Modifier.height(18.dp))
         Row(Modifier.padding(horizontal = MargenLateral), verticalAlignment = Alignment.CenterVertically) {
@@ -404,7 +510,7 @@ internal fun FilaResultados(
         when (e) {
             EstadoBusqueda.Cargando -> {
                 Spacer(Modifier.height(16.dp))
-                BonesCarrusel(104.dp, quieta)
+                BonesCarrusel(112.dp, quieta)
             }
             is EstadoBusqueda.Fallo -> Text(
                 e.motivo, style = TipoBase.bodySmall.copy(fontSize = 12.sp),
@@ -425,7 +531,10 @@ internal fun FilaResultados(
                     items(lista, key = { it.url }) { m ->
                         val esta = "${f.id}|${m.url}" in enBiblioteca
                         val igual = clave != null && tituloComparable(m.titulo) == clave
-                        Column(Modifier.width(112.dp).origenTransicion().press3D().pressable(onLongClick = { onLargo(m) }) { onManga(m) }) {
+                        val foto = com.example.lector.ui.herramientas.rememberHeldPicture()
+                        Column(Modifier.width(112.dp).origenTransicion().press3D().pressable(onLongClick = {
+                            if (onRetener != null) scope.launch { onRetener(m, foto.capture()) } else onLargo(m)
+                        }) { onManga(m) }.then(if (onRetener != null) Modifier.heldPicture(foto) else Modifier)) {
                             Box {
                                 ImagenRemota(
                                     m.portadaUrl,
@@ -486,7 +595,10 @@ fun alternarEnBiblioteca(ctx: android.content.Context, almacen: Almacen, f: Fuen
     }
 }
 
-/** Búsquedas recientes en memoria (fuente + texto), 10 minutos: repetir una búsqueda, o volver a ella, es instantáneo. */
+/**
+ * Búsquedas recientes en memoria (fuente + texto): volver a una después de leer un rato no la repite. Al pulsar buscar se vuelve a
+ * pedir lo que falló y lo de más de 10 minutos ([olvidarFallos]).
+ */
 internal object CacheBusquedas {
     private class Entrada(val cuando: Long, val estado: EstadoBusqueda)
     // Con 400 extensiones una sola búsqueda pasa de 500 fuentes: con el tope de 400 que había, cada una borraba la anterior antes de
@@ -496,8 +608,7 @@ internal object CacheBusquedas {
     }
 
     fun leer(fuente: Long, q: String): EstadoBusqueda? = synchronized(datos) {
-        // Lo que falló, 2 minutos: lo justo para no repetirlo al volver de una ficha.
-        datos["$fuente|${q.lowercase()}"]?.takeIf { System.currentTimeMillis() - it.cuando < (if (it.estado is EstadoBusqueda.Fallo) 2 else 10) * 60_000 }?.estado
+        datos["$fuente|${q.lowercase()}"]?.takeIf { System.currentTimeMillis() - it.cuando < (if (it.estado is EstadoBusqueda.Fallo) 15 else 60) * 60_000 }?.estado
     }
 
     fun guardar(fuente: Long, q: String, e: EstadoBusqueda) = synchronized(datos) {

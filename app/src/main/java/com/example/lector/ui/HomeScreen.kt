@@ -278,6 +278,9 @@ fun HomeScreen(
             item(key = "bottom_spacer", contentType = "spacer") { Spacer(Modifier.height(30.dp)) }
         }
 
+        // En la portada no hace falta: solo cuando el contenido empieza a pasar bajo la hora.
+        VeloEstado({ when (lazylistState.firstVisibleItemIndex) { 0 -> 0f; 1 -> lazylistState.firstVisibleItemScrollOffset.toFloat(); else -> Float.MAX_VALUE } }, Modifier.align(Alignment.TopCenter))
+
         // Al irse sigue diciendo cuántos había.
         val cuantos = remember { intArrayOf(1) }
         if (enSeleccion) cuantos[0] = seleccion.size

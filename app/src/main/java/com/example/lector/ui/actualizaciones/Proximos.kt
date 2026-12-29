@@ -189,7 +189,7 @@ fun ProximosScreen(almacen: Almacen, onVolver: () -> Unit, onAbrir: (Comic) -> U
         }
     }
     val seleccion = est.diaSeleccionado
-    val formatoDia = remember { DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", Locale.getDefault()) }
+    val formatoDia = remember { DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", Locale("es")) }
     val primerDia = remember { WeekFields.of(Locale.getDefault()).firstDayOfWeek.value }
     val diasSemana = remember { (0 until DIAS_SEMANA).map { DayOfWeek.of((primerDia - 1 + it) % DIAS_SEMANA + 1) } }
 
@@ -227,7 +227,7 @@ fun ProximosScreen(almacen: Almacen, onVolver: () -> Unit, onAbrir: (Comic) -> U
                 Row(Modifier.fillMaxWidth().padding(horizontal = MargenLateral - 4.dp, vertical = 6.dp)) {
                     diasSemana.forEach {
                         LText(
-                            it.getDisplayName(TextStyle.SHORT, Locale.getDefault()).trimEnd('.').uppercase(),
+                            it.getDisplayName(TextStyle.SHORT, Locale("es")).trimEnd('.').uppercase(),
                             LectorType.Label.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, textAlign = TextAlign.Center),
                             Modifier.weight(1f), color = LectorColors.Muted,
                         )
@@ -384,7 +384,7 @@ private fun CabeceraMes(
                     color = MaterialTheme.colorScheme.primary,
                 )
                 LText(
-                    m.month.getDisplayName(TextStyle.FULL_STANDALONE, Locale.getDefault()).replaceFirstChar { it.titlecase() },
+                    m.month.getDisplayName(TextStyle.FULL_STANDALONE, Locale("es")).replaceFirstChar { it.titlecase() },
                     LectorType.Hero.copy(fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp),
                     maxLines = 1,
                 )

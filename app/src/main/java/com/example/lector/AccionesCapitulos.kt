@@ -76,6 +76,23 @@ object AccionesCapitulos {
         }
     }
 
+    /**
+     * Al terminar un capítulo en el lector: cuenta los leídos sobre la lista completa del manga ([enLector] puede venir
+     * filtrada) y sube el progreso. Sigue aunque salgas en ese momento.
+     */
+    fun terminado(ctx: Context, fuenteId: Long, urlManga: String, enLector: List<CapituloFuente>, numero: Float) {
+        val app = ctx.applicationContext
+        scope.launch {
+            val alm = Almacen.obtener(app)
+            val ext = ExtManager.obtener(app)
+            val comic = alm.comicEnLinea(fuenteId, urlManga) ?: return@launch
+            val todos = CacheFichas.leer(fuenteId, urlManga)?.capitulos?.takeIf { it.isNotEmpty() } ?: enLector
+            val leidos = todos.count { ext.esLeido(fuenteId, urlManga, it.url) }
+            alm.actualizarProgresoEnLinea(fuenteId, urlManga, leidos, todos.size)
+            subirProgreso(app, listOf(comic.id to (if (numero > 0f) numero.toInt() else leidos)))
+        }
+    }
+
     /** Gesto «Anteriores leídos»: los que van antes de [capUrl] en la lista del manga (viene del más nuevo al más viejo). */
     fun marcarAnteriores(ctx: Context, fuenteId: Long, urlManga: String, capUrl: String) {
         val app = ctx.applicationContext

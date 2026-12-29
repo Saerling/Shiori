@@ -1845,6 +1845,57 @@ class Almacen private constructor(private val contexto: Context) {
         comicEnLinea(fuenteId, urlManga)?.let { eliminar(it.id) }
     }
 
+    /**
+     * Como [quitarEnLinea], pero devuelve cómo dejarlo igual que estaba: misma entrada y sitio, categorías, portada, ajustes,
+     * seguimiento, novedades y uniones (null = no estaba). Lee archivos: las dos partes, fuera del hilo principal.
+     */
+    fun quitarEnLineaConVuelta(fuenteId: Long, urlManga: String): (() -> Unit)? {
+        val c = comicEnLinea(fuenteId, urlManga) ?: return null
+        val ext = com.example.lector.ext.ExtManager.obtener(contexto)
+        val clave = "$fuenteId|$urlManga"
+        val sitio = cargar().indexOfFirst { it.id == c.id }
+        val portada = portadaDe(c.id).takeIf { it.exists() }?.let { runCatching { it.readBytes() }.getOrNull() }
+        val cats = asignaciones()[c.id].orEmpty()
+        val ajustes = listOf("modo_", "visor_", "seg_").mapNotNull { p -> prefs.getString(p + c.id, null)?.let { (p + c.id) to it } }
+        val sinSubir = c.id in sincronizacionesPendientes()
+        val yaConocidos = conocidos.leer(fuenteId, urlManga)
+        val nuevas = actualizaciones.filter { it.fuenteId == fuenteId && it.urlManga == urlManga }
+        val principal = ext.principalDe(clave) ?: clave
+        val unidas = ext.unidas(principal)
+        eliminar(c.id)
+        return {
+            synchronized(this) {
+                if (comicEnLinea(fuenteId, urlManga) == null) {
+                    if (portada != null) runCatching { portadaDe(c.id).writeBytes(portada) }
+                    val e = prefs.edit()
+                    ajustes.forEach { (k, v) -> e.putString(k, v) }
+                    e.apply()
+                    idsSeguidos = null
+                    if (sinSubir) marcarSincronizacion(c.id, true)
+                    if (yaConocidos != null) conocidos.guardar(fuenteId, urlManga, yaConocidos)
+                    if (nuevas.isNotEmpty()) {
+                        val lista = (nuevas + actualizaciones).sortedByDescending { it.detectado }
+                        actualizaciones = lista
+                        guardarActualizaciones(lista)
+                    }
+                    unidas.forEach { ext.fusionar(principal, it) }
+                    Portadas.olvidar(c.id)
+                    versionPortadas++
+                    modificar { l -> l.toMutableList().apply { add(sitio.coerceIn(0, size), c) } }
+                    if (cats.isNotEmpty()) asignarCategorias(c.id, cats)
+                }
+            }
+        }
+    }
+
+    /** Pone la portada de la fuente en lugar de la elegida a mano (null = se borra y se vuelve a pedir al enseñarla). */
+    fun restablecerPortada(id: String, portada: Bitmap?) {
+        val f = portadaDe(id)
+        runCatching { if (portada == null) f.delete() else f.outputStream().use { portada.compress(Bitmap.CompressFormat.JPEG, 85, it) } }
+        Portadas.olvidar(id)
+        versionPortadas++
+    }
+
     // Mantiene al día "capítulos leídos / capítulos totales" de un manga de la biblioteca.
     @Synchronized
     fun actualizarProgresoEnLinea(fuenteId: Long, urlManga: String, leidos: Int, total: Int) {
@@ -1989,8 +2040,11 @@ class Almacen private constructor(private val contexto: Context) {
     // Como Komikku (DownloadProvider: fuente/manga/capítulo), la descarga es de ESE capítulo de ESE manga: la clave
     // lleva la URL del manga. Antes solo era fuente|capítulo y en fuentes cuyas URLs de capítulo se repiten entre
     // mangas, un capítulo bajado aparecía (y se leía) en todos los mangas de la fuente.
-    private fun nombreHash(clave: String): String =
+    private fun nombreHash(clave: String): String = nombresHash.get(clave) ?: (
         java.security.MessageDigest.getInstance("SHA-256").digest(clave.toByteArray()).aHex().take(32) + ".cbz"
+        ).also { nombresHash.put(clave, it) }
+    // La ficha pregunta por cada capítulo varias veces: no se calcula de nuevo.
+    private val nombresHash = android.util.LruCache<String, String>(4000)
 
     /** Archivo de la descarga; si existe uno viejo (clave sin manga) que el índice asigna a este manga, se usa ese. */
     fun archivoDescarga(fuenteId: Long, urlManga: String, capUrl: String): File {

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -30,7 +31,12 @@ class CapituloBloqueado : Exception("Este capítulo está bloqueado en la web. D
 
 internal object ExtractorWeb {
 
-    data class Resultado(val imagenes: List<String>, val urlFinal: String, val bloqueado: Boolean = false)
+    data class Resultado(val imagenes: List<String>, val urlFinal: String, val bloqueado: Boolean = false, val completa: Boolean = false)
+
+    /** La página entera (no una imagen suelta) no se pudo cargar. Los demás códigos salen también al redirigir o cancelar. */
+    private fun sinWeb(req: WebResourceRequest, error: WebResourceError) = req.isForMainFrame && error.errorCode in setOf(
+        WebViewClient.ERROR_HOST_LOOKUP, WebViewClient.ERROR_CONNECT, WebViewClient.ERROR_TIMEOUT, WebViewClient.ERROR_FAILED_SSL_HANDSHAKE,
+    )
 
     private val main = Handler(Looper.getMainLooper())
 
@@ -48,12 +54,18 @@ internal object ExtractorWeb {
   window.scrollBy(0,Math.max(window.innerHeight*3,2000));
   var t=(document.body&&document.body.innerText||'').slice(0,20000);
   var b=/cap[ií]tulo\s+(premium|bloqueado|exclusivo)|desbloque(a|ar)\s+(con|viendo|este)|se\s+desbloquea|unlock\s+(this\s+)?chapter|chapter\s+is\s+locked|locked\s+chapter/i.test(t);
-  return JSON.stringify({u:location.href,i:out,b:b});
+  return JSON.stringify({u:location.href,i:out,b:b,c:document.readyState==='complete'});
 })()
 """
 
+    private val turnoDescargas = kotlinx.coroutines.sync.Mutex()
+
+    /** [descarga]: las de la cola de descargas van de una en una (podían ser cuatro navegadores a la vez); leer no espera por ellas. */
+    suspend fun extraer(ctx: Context, url: String, cabeceras: Map<String, String>, descarga: Boolean = false): Resultado? =
+        if (descarga) turnoDescargas.withLock { extraerYa(ctx, url, cabeceras) } else extraerYa(ctx, url, cabeceras)
+
     @SuppressLint("SetJavaScriptEnabled")
-    suspend fun extraer(ctx: Context, url: String, cabeceras: Map<String, String>, limiteMs: Long = 45_000): Resultado? {
+    private suspend fun extraerYa(ctx: Context, url: String, cabeceras: Map<String, String>, limiteMs: Long = 45_000): Resultado? {
         if (!WebViewUtil.supportsWebView(ctx)) return null
         return withTimeoutOrNull(limiteMs) {
             suspendCancellableCoroutine { cont ->
@@ -63,6 +75,7 @@ internal object ExtractorWeb {
                 var estables = 0
                 var bloqueos = 0 // dos sondeos seguidos sin imágenes y con aviso de bloqueo
                 var ultimo: Resultado? = null
+                var vacios = 0 // sondeos seguidos con la página ya cargada del todo y ninguna imagen
 
                 fun cerrar(r: Resultado?) {
                     if (terminado) return
@@ -87,6 +100,8 @@ internal object ExtractorWeb {
                                 if (r.bloqueado && n == 0) { if (++bloqueos >= 2) { cerrar(r); return@evaluateJavascript } } else bloqueos = 0
                                 // Dos sondeos seguidos con las mismas imágenes: el lector ya terminó de cargar.
                                 if (estables >= 2) { cerrar(r); return@evaluateJavascript }
+                                // Quince segundos sin nada que enseñar: ahí no hay capítulo.
+                                if (n == 0 && r.completa) { if (++vacios >= 9) { cerrar(null); return@evaluateJavascript } } else vacios = 0
                             }
                             main.postDelayed(this, 1500)
                         }
@@ -109,6 +124,11 @@ internal object ExtractorWeb {
                                 // Las redirecciones del propio sitio se siguen; esquemas raros (intent:, market:) no.
                                 override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest) =
                                     !req.url.scheme.orEmpty().startsWith("http")
+                                override fun onPageStarted(view: WebView, u: String?, favicon: android.graphics.Bitmap?) { vacios = 0 }
+                                // Sin internet o con la web caída no hay nada que esperar (sí vale lo que ya se hubiera visto).
+                                override fun onReceivedError(view: WebView, req: WebResourceRequest, error: WebResourceError) {
+                                    if (sinWeb(req, error)) cerrar(ultimo?.takeIf { it.imagenes.size >= 2 || it.bloqueado })
+                                }
                             }
                         }
                         web = w
@@ -135,6 +155,7 @@ internal object ExtractorWeb {
         val obj = org.json.JSONObject(texto)
         val urlFinal = obj.optString("u")
         val bloqueado = obj.optBoolean("b")
+        val completa = obj.optBoolean("c")
         val arr: JSONArray = obj.optJSONArray("i") ?: return null
         val candidatas = LinkedHashMap<String, Boolean>()
         for (k in 0 until arr.length()) {
@@ -147,8 +168,8 @@ internal object ExtractorWeb {
         }
         // El lector es el grupo más grande que comparte carpeta; los iconos sueltos quedan fuera.
         val grupos = candidatas.keys.groupBy { it.substringBefore('?').substringBeforeLast('/') }
-        val mejor = grupos.values.maxByOrNull { it.size } ?: return Resultado(emptyList(), urlFinal, bloqueado)
-        return Resultado(if (mejor.size >= 2) mejor else emptyList(), urlFinal, bloqueado)
+        val mejor = grupos.values.maxByOrNull { it.size } ?: return Resultado(emptyList(), urlFinal, bloqueado, completa)
+        return Resultado(if (mejor.size >= 2) mejor else emptyList(), urlFinal, bloqueado, completa)
     }
 
     // ---- Portadas ----
@@ -167,12 +188,16 @@ internal object ExtractorWeb {
         val host = runCatching { android.net.Uri.parse(url).host }.getOrNull() ?: return null
         if ((fallidas[host] ?: 0L) > System.currentTimeMillis()) return null
         if (!WebViewUtil.supportsWebView(ctx)) return null
-        return turno.withLock {
+        // Espera su turno, pero no sin fin: mientras, ocupa uno de los seis sitios de las portadas que sí cargan.
+        var mio = false
+        withTimeoutOrNull(20_000) { turno.lock(); mio = true }
+        if (!mio) return null
+        try {
             // Otra portada de la misma web pudo fallar mientras esta esperaba turno.
-            if ((fallidas[host] ?: 0L) > System.currentTimeMillis()) return@withLock null
-            withTimeoutOrNull(20_000) { cargarImagen(ctx, url, referer) }
+            if ((fallidas[host] ?: 0L) > System.currentTimeMillis()) return null
+            return withTimeoutOrNull(20_000) { cargarImagen(ctx, url, referer) }
                 .also { if (it == null) fallidas[host] = System.currentTimeMillis() + 10 * 60_000 }
-        }
+        } finally { turno.unlock() }
     }
 
     private const val JS_IMAGEN = """
@@ -212,7 +237,11 @@ internal object ExtractorWeb {
                     web = WebView(ctx).apply {
                         setDefaultSettings()
                         settings.setSupportMultipleWindows(false)
-                        webViewClient = WebViewClient()
+                        webViewClient = object : WebViewClient() {
+                            override fun onReceivedError(view: WebView, req: WebResourceRequest, error: WebResourceError) {
+                                if (sinWeb(req, error)) cerrar(null)
+                            }
+                        }
                         loadUrl(url, mapOf("Referer" to referer.trimEnd('/') + "/"))
                     }
                     main.postDelayed(intento, 1500)
@@ -222,6 +251,9 @@ internal object ExtractorWeb {
         }
 
     // ---- Capítulos que la extensión esconde ----
+
+    // Turno propio: esta búsqueda dura minutos y dejaba esperando a las portadas.
+    private val turnoCapitulos = kotlinx.coroutines.sync.Mutex()
 
     private const val JS_ENLACES = """
 (function(){
@@ -241,7 +273,7 @@ internal object ExtractorWeb {
     @SuppressLint("SetJavaScriptEnabled")
     suspend fun enlacesCapitulos(ctx: Context, url: String, cabeceras: Map<String, String>): List<Pair<String, String>>? {
         if (!WebViewUtil.supportsWebView(ctx)) return null
-        return turno.withLock {
+        return turnoCapitulos.withLock {
             withTimeoutOrNull(30_000) {
                 suspendCancellableCoroutine { cont ->
                     var web: WebView? = null
@@ -286,6 +318,9 @@ internal object ExtractorWeb {
                                 webViewClient = object : WebViewClient() {
                                     override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest) =
                                         !req.url.scheme.orEmpty().startsWith("http")
+                                    override fun onReceivedError(view: WebView, req: WebResourceRequest, error: WebResourceError) {
+                                        if (sinWeb(req, error)) cerrar(null)
+                                    }
                                 }
                                 loadUrl(url, cabeceras.filterKeys { k -> k.lowercase() !in setOf("user-agent", "content-length", "host", "cookie", "connection") })
                             }
@@ -333,14 +368,15 @@ internal object ExtractorWeb {
     /**
      * Para cada número de [numeros], abre la página del manga en un WebView invisible, toca la fila de ese capítulo
      * y anota a qué dirección lleva (sin llegar a cargarla). Sirve en webs donde los capítulos bloqueados no son
-     * enlaces sino filas con un botón. Devuelve número → dirección absoluta.
+     * enlaces sino filas con un botón. Devuelve número → dirección absoluta, los que dé tiempo en [limiteMs].
      */
     @SuppressLint("SetJavaScriptEnabled")
-    suspend fun clicCapitulos(ctx: Context, url: String, cabeceras: Map<String, String>, numeros: List<Int>): Map<Int, String> {
+    suspend fun clicCapitulos(ctx: Context, url: String, cabeceras: Map<String, String>, numeros: List<Int>, limiteMs: Long = 120_000): Map<Int, String> {
         if (numeros.isEmpty() || !WebViewUtil.supportsWebView(ctx)) return emptyMap()
         val res = LinkedHashMap<Int, String>()
-        turno.withLock {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+        var sinSuerte = 0 // toques seguidos que no llevaron a ningún sitio
+        turnoCapitulos.withLock {
+            withTimeoutOrNull(limiteMs) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                 var capturando = false
                 var destino: String? = null
                 val w = WebView(ctx)
@@ -391,13 +427,15 @@ internal object ExtractorWeb {
                         }
                         capturando = false
                         cambio?.let { res[n] = it }
+                        // En esta web tocar no abre nada: no se sigue con los demás.
+                        if (cambio != null) sinSuerte = 0 else if (++sinSuerte >= 5) break
                         // Si la página cambió (SPA) o se abrió algo encima, se vuelve a cargar la del manga.
                         if (w.url != antes || cambio != null && destino == null) cargar()
                     }
                 } finally {
                     w.stopLoading(); w.destroy()
                 }
-            }
+            } }
         }
         return res
     }

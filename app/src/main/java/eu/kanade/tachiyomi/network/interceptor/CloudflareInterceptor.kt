@@ -18,8 +18,10 @@ import okhttp3.Request
 import okhttp3.Response
 import org.jsoup.Jsoup
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
 
 class CloudflareInterceptor(
     private val context: Context,
@@ -52,6 +54,8 @@ class CloudflareInterceptor(
     ): Response {
         try {
             response.close()
+            // Shiori: una portada no abre el navegador por su cuenta (ver SinNavegador).
+            if (request.tag(SinNavegador::class.java) != null) throw IOException("La web pide una verificación")
             // Shiori: cada intento abre un navegador invisible con la página entera, lo más caro de una búsqueda global. Buscando en
             // muchas fuentes, estas webs se dejan para después y van de dos en dos (ver EnMasa), y la que no pasó hace poco no se
             // reintenta en unas horas. Al abrir esa fuente sola se intenta siempre.
@@ -61,19 +65,32 @@ class CloudflareInterceptor(
                 if (Fallidas.hasta(context, host) > System.currentTimeMillis()) throw CloudflareBypassException()
                 if (!masa.verificar) { masa.pendiente = true; throw IOException("La web pide una verificación") }
             }
-            cookieManager.remove(request.url, COOKIE_NAMES, 0)
-            val oldCookie = cookieManager.get(request.url)
-                .firstOrNull { it.name == "cf_clearance" }
             val sobra = { cancelada(chain) }
-            val desde = System.currentTimeMillis()
+            // Shiori: una sola verificación a la vez por web. Quien esperaba se sirve de lo que consiguió la anterior: si pasó,
+            // repite la petición con la cookie nueva; si no, falla con ella en vez de abrir otro navegador.
+            val llegada = System.currentTimeMillis()
+            val candado = candados.getOrPut(host) { ReentrantLock() }
+            while (!candado.tryLock(250, TimeUnit.MILLISECONDS)) if (sobra()) throw IOException("Canceled")
             try {
-                resolveWithWebView(request, oldCookie, if (masa != null) 20 else 30, sobra)
-                Fallidas.anotar(context, host, 0L)
-            } catch (e: CloudflareBypassException) {
-                // Solo si la web enseñó su reto y no lo pasó: sin red o si se dejó de buscar, no cuenta.
-                if (e.conReto && (!sobra() || (masa != null && System.currentTimeMillis() - desde > 15_000))) Fallidas.anotar(context, host, System.currentTimeMillis() + SIN_REINTENTAR_MS)
-                throw e
-            }
+                if ((falloEn[host] ?: 0L) >= llegada) throw CloudflareBypassException()
+                val enviada = response.networkResponse?.request?.header("Cookie").orEmpty()
+                val actual = cookieManager.get(request.url).firstOrNull { it.name == "cf_clearance" }
+                if (actual == null || "cf_clearance=${actual.value}" in enviada) {
+                    cookieManager.remove(request.url, COOKIE_NAMES, 0)
+                    val oldCookie = cookieManager.get(request.url)
+                        .firstOrNull { it.name == "cf_clearance" }
+                    val desde = System.currentTimeMillis()
+                    try {
+                        resolveWithWebView(request, oldCookie, if (masa != null) 20 else 30, sobra)
+                        Fallidas.anotar(context, host, 0L)
+                    } catch (e: CloudflareBypassException) {
+                        if (!sobra()) falloEn[host] = System.currentTimeMillis()
+                        // Solo si la web enseñó su reto y no lo pasó: sin red o si se dejó de buscar, no cuenta.
+                        if (e.conReto && (!sobra() || (masa != null && System.currentTimeMillis() - desde > 15_000))) Fallidas.anotar(context, host, System.currentTimeMillis() + SIN_REINTENTAR_MS)
+                        throw e
+                    }
+                }
+            } finally { candado.unlock() }
 
             return chain.proceed(request)
         }
@@ -176,6 +193,14 @@ private val ERROR_CODES = listOf(403, 503)
 private val SERVER_CHECK = arrayOf("cloudflare-nginx", "cloudflare")
 private val COOKIE_NAMES = listOf("cf_clearance")
 private const val SIN_REINTENTAR_MS = 2 * 3_600_000L
+private val candados = ConcurrentHashMap<String, ReentrantLock>()
+private val falloEn = ConcurrentHashMap<String, Long>()
+
+/**
+ * Marca (tag) de las peticiones de portadas: si la web pide la verificación, fallan sin abrir el navegador invisible. Con
+ * seis portadas a la vez eran seis navegadores; de pasarla se encarga ExtractorWeb.imagen, de una en una.
+ */
+object SinNavegador
 
 /** Webs que no pasaron la verificación y hasta cuándo no se reintentan en una búsqueda global. Se guarda en el móvil. */
 private object Fallidas {

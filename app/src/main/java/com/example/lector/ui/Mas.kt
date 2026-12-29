@@ -56,8 +56,10 @@ fun MasScreen(almacen: Almacen, onRuta: (Ruta) -> Unit, onAdd: () -> Unit, onAdd
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { Descargas.cargar(ctx) }
     val acento = MaterialTheme.colorScheme.primary
+    val scroll = rememberScrollState()
+    Box(Modifier.fillMaxSize().fondoPestana()) {
     Column(
-        Modifier.fillMaxSize().fondoPestana().verticalScroll(rememberScrollState()).padding(bottom = 110.dp)
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 110.dp)
     ) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = MargenLateral, end = 16.dp, top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             LText("Más", LectorType.Display, modifier = Modifier.weight(1f))
@@ -119,6 +121,8 @@ fun MasScreen(almacen: Almacen, onRuta: (Ruta) -> Unit, onAdd: () -> Unit, onAdd
         BurbujaMas(Icons.Rounded.Settings, "Ajustes", null, Modifier.entrada(i++), onClick = { onRuta(Ruta.Ajustes) })
         BurbujaMas(Icons.Rounded.Face, "Acerca de", null, Modifier.entrada(i), onClick = { onRuta(Ruta.AcercaDe) })
     } }
+    VeloEstado({ scroll.value.toFloat() })
+    }
 }
 
 @Composable

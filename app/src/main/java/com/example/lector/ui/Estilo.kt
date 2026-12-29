@@ -224,29 +224,31 @@ fun Bone(ancho: Dp, alto: Dp, modifier: Modifier = Modifier, forma: Shape = Suav
 fun BonesCapitulos(filas: Int = 7) {
     BonesHost(Modifier.fillMaxWidth()) {
         repeat(filas) {
-            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Bone(64.dp, 64.dp)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Bone(39.dp, 39.dp)
                 Spacer(Modifier.width(16.dp))
                 Column {
-                    Bone(170.dp, 16.dp, forma = SuaveShape(8.dp))
-                    Spacer(Modifier.height(8.dp))
-                    Bone(110.dp, 12.dp, forma = SuaveShape(6.dp))
+                    Bone(170.dp, 14.dp, forma = SuaveShape(7.dp))
+                    Spacer(Modifier.height(7.dp))
+                    Bone(110.dp, 11.dp, forma = SuaveShape(5.dp))
                 }
             }
         }
     }
 }
 
-/** Esqueleto de una fila horizontal de portadas. */
+/** Esqueleto de una fila horizontal de portadas, con las medidas de las tarjetas que vendrán ([altoTexto] 0 = sin nombre debajo). */
 @Composable
-fun BonesPortadas(cantidad: Int = 3) {
+fun BonesPortadas(cantidad: Int = 4, ancho: Dp = 96.dp, alto: Dp = 144.dp, altoTexto: Dp = 38.dp) {
     BonesHost(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
             repeat(cantidad) {
-                Column {
-                    Bone(124.dp, 186.dp, forma = SuaveShape(12.dp))
-                    Spacer(Modifier.height(8.dp))
-                    Bone(90.dp, 12.dp, forma = SuaveShape(6.dp))
+                Column(Modifier.height(alto + altoTexto)) {
+                    Bone(ancho, alto, forma = SuaveShape(12.dp))
+                    if (altoTexto > 0.dp) {
+                        Spacer(Modifier.height(8.dp))
+                        Bone(ancho * 0.8f, 12.dp, forma = SuaveShape(6.dp))
+                    }
                 }
             }
         }

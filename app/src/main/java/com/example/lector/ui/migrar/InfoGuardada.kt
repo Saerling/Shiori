@@ -170,14 +170,14 @@ fun InfoGuardada(
                         },
                         LectorType.Section.copy(fontWeight = FontWeight.SemiBold), Modifier.weight(1f),
                     )
-                    if (total > 0) LText("$leidos leídos", LectorType.Label, color = LectorColors.Muted)
+                    if (total > 0) LText(com.example.lector.ui.plural(leidos, "leído", "leídos"), LectorType.Label, color = LectorColors.Muted)
                 }
                 if (cargada && caps.isEmpty() && total > 0) LText(
                     "La lista de capítulos no se guardó en el móvil (solo el recuento de la biblioteca).",
                     LectorType.Label, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = LectorColors.Muted,
                 )
             }
-            items(caps.size, key = { "c" + caps[it].url }) { i -> FilaCapitulo(caps[i], ext.esLeido(fuenteId, mangaUrl, caps[i].url)) }
+            items(caps.size) { i -> FilaCapitulo(caps[i], ext.esLeido(fuenteId, mangaUrl, caps[i].url)) }
         }
         Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp)) {
             PillButton(accion, iconoAccion, onAccion)
@@ -230,7 +230,7 @@ private fun FilaCapitulo(c: CapituloFuente, leido: Boolean) {
         Column(Modifier.weight(1f)) {
             LText(c.nombre.ifBlank { c.url }, LectorType.Body, maxLines = 1)
             val sub = listOfNotNull(
-                c.fecha.takeIf { it > 0 }?.let { java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(java.util.Date(it)) },
+                c.fecha.takeIf { it > 0 }?.let { java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, java.util.Locale("es")).format(java.util.Date(it)) },
                 c.scanlator?.ifBlank { null },
             ).joinToString(" • ")
             if (sub.isNotEmpty()) LText(sub, LectorType.Label, Modifier.padding(top = 2.dp), maxLines = 1, color = LectorColors.Muted)

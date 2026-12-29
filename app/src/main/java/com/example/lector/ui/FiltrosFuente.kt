@@ -50,13 +50,22 @@ import eu.kanade.tachiyomi.source.model.FilterList
 fun PanelFiltros(filtros: FilterList, onReset: () -> Unit, onFiltrar: () -> Unit, onCerrar: () -> Unit, onMasReciente: (() -> Unit)? = null) {
     // Los filtros no son estado de Compose: este contador obliga a repintar las filas tras cada cambio.
     var tick by remember { mutableIntStateOf(0) }
-    Dialog(onDismissRequest = onCerrar, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    // Se editan los mismos objetos con los que se está buscando: al cancelar vuelven a como estaban al abrir, también si por el
+    // camino se tocó «Restablecer», que trae una lista nueva.
+    val original = remember { filtros }
+    val antes = remember { FiltrosTexto.guardar(filtros) }
+    val cancelar = {
+        FiltrosTexto.aplicar(original, antes)
+        if (filtros !== original) FiltrosTexto.aplicar(filtros, antes)
+        onCerrar()
+    }
+    Dialog(onDismissRequest = cancelar, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().fondoPantalla().statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { onReset(); tick++ }) { Text("Restablecer") }
                 if (onMasReciente != null) TextButton(onClick = onMasReciente) { Text("Más reciente") }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onCerrar) { Text("Cancelar") }
+                TextButton(onClick = cancelar) { Text("Cancelar") }
                 Spacer(Modifier.width(4.dp))
                 Button(onClick = { onFiltrar(); onCerrar() }) { Text("Filtrar") }
             }
@@ -134,7 +143,7 @@ private fun FilaFiltro(filtro: Filter<*>, tick: Int, alCambiar: () -> Unit) {
             val hijos = filtro.state.filterIsInstance<Filter<*>>()
             val incl = hijos.count { (it is Filter.CheckBox && it.state) || (it is Filter.TriState && it.state == Filter.TriState.STATE_INCLUDE) }
             val excl = hijos.count { it is Filter.TriState && it.state == Filter.TriState.STATE_EXCLUDE }
-            val resumen = listOfNotNull(incl.takeIf { it > 0 }?.let { "$it incluido(s)" }, excl.takeIf { it > 0 }?.let { "$it excluido(s)" })
+            val resumen = listOfNotNull(incl.takeIf { it > 0 }?.let { plural(it, "incluido", "incluidos") }, excl.takeIf { it > 0 }?.let { plural(it, "excluido", "excluidos") })
                 .joinToString(" · ").ifBlank { null }
             Plegable(filtro.name, resumen) {
                 // Géneros y etiquetas como fichas (tocar: incluir → excluir → nada), mucho más fácil de recorrer
@@ -198,7 +207,7 @@ private fun FilaSeleccion(filtro: Filter.Select<*>, alCambiar: () -> Unit) {
  */
 @Composable
 private fun Plegable(titulo: String, resumen: String? = null, contenido: @Composable () -> Unit) {
-    var abierto by remember { mutableStateOf(false) }
+    var abierto by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) } // sigue abierto al salir de la pantalla y volver
     val giro by androidx.compose.animation.core.animateFloatAsState(if (abierto) 180f else 0f, label = "chevron")
     Row(
         Modifier.fillMaxWidth().clickable { abierto = !abierto }.padding(start = 24.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
@@ -291,6 +300,7 @@ object FiltrosTexto {
         is Filter.CheckBox -> f.state
         is Filter.TriState -> f.state
         is Filter.Sort -> f.state?.let { org.json.JSONArray().put(it.index).put(it.ascending) } ?: org.json.JSONObject.NULL
+        is Filter.AutoComplete -> org.json.JSONArray(f.state)
         is Filter.Group<*> -> org.json.JSONArray().also { a -> f.state.forEach { h -> a.put((h as? Filter<*>)?.let { estado(it) } ?: org.json.JSONObject.NULL) } }
         else -> org.json.JSONObject.NULL
     }
@@ -309,7 +319,11 @@ object FiltrosTexto {
                 is Filter.Text -> (v as? String)?.let { f.state = it }
                 is Filter.CheckBox -> (v as? Boolean)?.let { f.state = it }
                 is Filter.TriState -> (v as? Int)?.let { f.state = it }
-                is Filter.Sort -> (v as? org.json.JSONArray)?.let { f.state = Filter.Sort.Selection(it.getInt(0), it.getBoolean(1)) }
+                is Filter.Sort -> v.also {
+                    if (v === org.json.JSONObject.NULL) f.state = null
+                    else (v as? org.json.JSONArray)?.let { f.state = Filter.Sort.Selection(it.getInt(0), it.getBoolean(1)) }
+                }
+                is Filter.AutoComplete -> (v as? org.json.JSONArray)?.let { a -> f.state = (0 until a.length()).map { a.getString(it) } }
                 is Filter.Group<*> -> (v as? org.json.JSONArray)?.let { a ->
                     f.state.forEachIndexed { i, h -> if (i < a.length()) (h as? Filter<*>)?.let { poner(it, a.opt(i)) } }
                 }

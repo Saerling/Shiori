@@ -78,7 +78,7 @@ fun etiquetaDia(inicio: Long): String {
         inicio >= hoy -> "Hoy"
         inicio >= hoy - dia -> "Ayer"
         inicio >= hoy - 6 * dia -> "Hace ${(hoy - inicio + dia - 1) / dia} días"
-        else -> DateFormat.getDateInstance(DateFormat.LONG).format(Date(inicio))
+        else -> DateFormat.getDateInstance(DateFormat.LONG, java.util.Locale("es")).format(Date(inicio))
     }
 }
 
@@ -164,6 +164,10 @@ fun ActualizacionesScreen(
 
     // Fuera de la transición: al volver de «Próximos» la lista sigue donde estaba.
     val estadoLista = rememberLazyListState()
+    // Las filas entran solo al abrir Novedades: las que llegan con la revisión se insertan ya puestas y no vuelven a animar a las demás.
+    var yaEntro by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val entrando = remember { booleanArrayOf(!yaEntro) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(700); entrando[0] = false; yaEntro = true }
     AnimatedContent(
         estadoAct.verProximos, modifier.fillMaxSize(),
         transitionSpec = {
@@ -275,7 +279,7 @@ fun ActualizacionesScreen(
                             base += 1
                             stickyHeader(key = "d_$dia", contentType = 0) {
                                 mangas.sumOf { it.size }.let { n ->
-                                    CabeceraGrupo(etiquetaDia(dia), Modifier.entrada(inicioDia, enLista = true), count = if (n == 1) "1 nuevo" else "$n nuevos")
+                                    CabeceraGrupo(etiquetaDia(dia), if (entrando[0]) Modifier.entrada(inicioDia, enLista = true) else Modifier, count = if (n == 1) "1 nuevo" else "$n nuevos")
                                 }
                             }
                             mangas.forEach { filas ->
@@ -290,7 +294,7 @@ fun ActualizacionesScreen(
                                             primera, comic, almacen, ext, leidos, clave(primera) in seleccion, seleccion.isNotEmpty(),
                                             onClick = { if (seleccion.isNotEmpty()) alternar(primera) else alAbrir(primera) },
                                             onLargo = { alternar(primera) },
-                                            modifier = Modifier.entrada(pos, enLista = true),
+                                            modifier = if (entrando[0]) Modifier.entrada(pos, enLista = true) else Modifier,
                                         ) }
                                     }
                                 } else {
@@ -306,7 +310,7 @@ fun ActualizacionesScreen(
                                                 } else abiertos = if (abierto) abiertos - kGrupo else abiertos + kGrupo
                                             },
                                             onLargo = { seleccion = seleccion + filas.map { clave(it) } },
-                                            modifier = Modifier.entrada(pos, enLista = true),
+                                            modifier = if (entrando[0]) Modifier.entrada(pos, enLista = true) else Modifier,
                                         ) }
                                     }
                                     if (abierto) itemsAnimados(filas, key = { "c_${clave(it)}" }, contentType = { 1 }) { a ->

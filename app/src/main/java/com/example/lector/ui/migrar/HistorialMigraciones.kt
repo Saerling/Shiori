@@ -123,7 +123,7 @@ internal fun diaDe(t: Long): String {
     if (mismoDia(c, hoy)) return "Hoy"
     hoy.add(Calendar.DAY_OF_YEAR, -1)
     if (mismoDia(c, hoy)) return "Ayer"
-    return DateFormat.getDateInstance(DateFormat.LONG).format(Date(t))
+    return DateFormat.getDateInstance(DateFormat.LONG, java.util.Locale("es")).format(Date(t))
 }
 
 internal fun textoMigracion(m: Migracion): String {

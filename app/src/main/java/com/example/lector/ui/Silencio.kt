@@ -47,6 +47,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 
 /*
  * «Silencio»: la identidad propia de Shiori 3.
@@ -66,7 +69,10 @@ private fun FondoVidrio(modifier: Modifier = Modifier) =
 @Composable
 fun BarraSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit, modifier: Modifier = Modifier) {
     val pestanas = remember { listOf(LectorTab.Home, LectorTab.Library, LectorTab.Updates, LectorTab.History, LectorTab.More) }
-    val indice = pestanas.indexOf(selected)
+    // En Explorar no hay elegida: recogida, la barra se queda en la última en la que estuviste (nunca un círculo vacío).
+    val ultima = remember { intArrayOf(0) }
+    pestanas.indexOf(selected).let { if (it >= 0) ultima[0] = it }
+    val indice = ultima[0]
     // Como en iOS 26: mientras bajas por una lista la cápsula se recoge hasta quedarse en la pestaña activa; al subir
     // (o al tocarla) vuelve a abrirse. La búsqueda sigue en su esfera.
     val compacta = BarraCompacta.activa
@@ -93,15 +99,15 @@ fun BarraSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit, modifier: 
                 androidx.compose.ui.layout.Layout(
                     modifier = Modifier.fillMaxSize().padding(5.dp),
                     content = {
-                        pestanas.forEach { t ->
-                            PestanaBarra(t, t == selected, plegada, compacta, luz, estiloNombre) {
+                        pestanas.forEachIndexed { i, t ->
+                            PestanaBarra(t, t == selected, i == indice, plegada, compacta, luz, estiloNombre) {
                                 if (compacta) { Tacto.tic(); BarraCompacta.activa = false } else onSelect(t)
                             }
                         }
                     },
                 ) { medibles, c ->
                     // Recogida: las demás se quedan sin ancho y la elegida ocupa la cápsula.
-                    val k = plegada().coerceIn(0.0001f, 1f) // nunca 0: en Explorar no hay elegida y hay que poder tocarla para abrirla
+                    val k = plegada().coerceIn(0f, 1f)
                     val w = c.maxWidth.toFloat()
                     val minimo = w * 2.3f / 6.3f
                     val tope = maxOf(minimo, w - 34.dp.toPx() * (medibles.size - 1))
@@ -163,29 +169,35 @@ val AnchoRiel = 96.dp
 fun RielSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit) {
     val pestanas = remember { listOf(LectorTab.Home, LectorTab.Library, LectorTab.Updates, LectorTab.History, LectorTab.More) }
     var pulsada by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
-    Column(Modifier.statusBarsPadding().navigationBarsPadding().padding(start = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.width(68.dp).vidrioFlotante(CircleShape).padding(vertical = 8.dp)) {
+    BoxWithConstraints(Modifier.statusBarsPadding().navigationBarsPadding().padding(start = 12.dp, top = 4.dp, bottom = 4.dp)) {
+    // Con el celular en horizontal hay poco alto: las pestañas se reparten lo que hay y la esfera nunca baja de 48 dp.
+    val justo = maxHeight < 410.dp
+    val esfera = if (justo) 48.dp else 62.dp
+    val altoPestana = ((maxHeight - esfera - (if (justo) 24.dp else 28.dp)) / 5).coerceIn(44.dp, 64.dp)
+    Column(if (justo) Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.width(76.dp).vidrioFlotante(CircleShape).padding(vertical = 8.dp)) {
             pestanas.forEachIndexed { i, t ->
                 val d = if (pulsada < 0) 9 else kotlin.math.abs(i - pulsada)
                 val lupa by animateFloatAsState(if (!Fx.activas) 1f else when (d) { 0 -> 1.28f; 1 -> 1.1f; else -> 1f }, spring(dampingRatio = 0.86f, stiffness = 600f), label = "lupaR")
-                Box(Modifier.fillMaxWidth().height(64.dp).padding(4.dp).clip(CircleShape).background(if (t == selected) LectorColors.Text.copy(alpha = 0.10f) else Color.Transparent)) {
-                    PestanaSilencio(t, t == selected, Modifier.fillMaxWidth(), lupa, { p -> pulsada = if (p) i else if (pulsada == i) -1 else pulsada }) { onSelect(t) }
+                Box(Modifier.fillMaxWidth().height(altoPestana).padding(4.dp).background(if (t == selected) LectorColors.Text.copy(alpha = 0.10f) else Color.Transparent, CircleShape)) {
+                    PestanaSilencio(t, t == selected, Modifier.fillMaxWidth(), lupa, conNombre = altoPestana >= 50.dp, alPulsar = { p -> pulsada = if (p) i else if (pulsada == i) -1 else pulsada }) { onSelect(t) }
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(if (justo) 8.dp else 12.dp))
         val activa = selected == LectorTab.Search
         Box(
-            Modifier.size(62.dp).vidrioFlotante(CircleShape).clip(CircleShape)
+            Modifier.size(esfera).vidrioFlotante(CircleShape).clip(CircleShape)
                 .selectable(selected = activa, role = Role.Tab) { Tacto.tic(); onSelect(LectorTab.Search) },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Rounded.Search, "Explorar", tint = LectorColors.Text, modifier = Modifier.size(25.dp)) }
+    }
     }
 }
 
 @Composable
 private fun PestanaBarra(
-    t: LectorTab, activa: Boolean, abierta: () -> Float, compacta: Boolean, sobreLuz: () -> Float,
+    t: LectorTab, activa: Boolean, ancla: Boolean, abierta: () -> Float, compacta: Boolean, sobreLuz: () -> Float,
     estilo: androidx.compose.ui.text.TextStyle, onClick: () -> Unit,
 ) {
     val luz by animateFloatAsState(if (activa) 1f else 0f, spring(stiffness = 700f), label = "luzPestana")
@@ -200,11 +212,11 @@ private fun PestanaBarra(
     val nombre = nombrePestana(t)
     Box(
         Modifier.fillMaxSize()
-            .graphicsLayer { scaleX = escala; scaleY = escala; if (!activa) alpha = abierta().coerceIn(0f, 1f) }
+            .graphicsLayer { scaleX = escala; scaleY = escala; if (!ancla) alpha = abierta().coerceIn(0f, 1f) }
             .clip(CircleShape)
             .drawBehind { if (luz > 0f) drawRoundRect(androidx.compose.ui.graphics.lerp(if (TemaActual.oscuro) Color.White else Color.Black, Luz.Tinta, sobreLuz()).copy(alpha = 0.11f * luz), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)) }
             .selectable(selected = activa, interactionSource = fuente, indication = null, role = Role.Tab, onClick = { Tacto.tic(); onClick() })
-            .then(if (compacta && activa) Modifier.semantics { stateDescription = "Barra recogida: toca para ver las pestañas" } else Modifier),
+            .then(if (compacta && ancla) Modifier.semantics { stateDescription = "Barra recogida: toca para ver las pestañas" } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -229,7 +241,7 @@ private fun TextoTinta(texto: String, estilo: androidx.compose.ui.text.TextStyle
     )
 
 @Composable
-private fun PestanaSilencio(t: LectorTab, activa: Boolean, modifier: Modifier, lupa: Float = 1f, alPulsar: (Boolean) -> Unit = {}, onClick: () -> Unit) {
+private fun PestanaSilencio(t: LectorTab, activa: Boolean, modifier: Modifier, lupa: Float = 1f, conNombre: Boolean = true, alPulsar: (Boolean) -> Unit = {}, onClick: () -> Unit) {
     val tinta by animateColorAsState(
         if (activa) LectorColors.Text else LectorColors.Text.copy(alpha = if (TemaActual.conLuz) 0.72f else 0.55f),
         spring(stiffness = Spring.StiffnessMediumLow), label = "tinta",
@@ -238,7 +250,7 @@ private fun PestanaSilencio(t: LectorTab, activa: Boolean, modifier: Modifier, l
     val pulsadaAhora by fuente.collectIsPressedAsState()
     androidx.compose.runtime.LaunchedEffect(pulsadaAhora) { alPulsar(pulsadaAhora) }
     Column(
-        modifier.fillMaxHeight().clip(CircleShape)
+        modifier.fillMaxHeight()
             .selectable(selected = activa, interactionSource = fuente, indication = null, role = Role.Tab, onClick = { Tacto.tic(); onClick() }),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -246,8 +258,9 @@ private fun PestanaSilencio(t: LectorTab, activa: Boolean, modifier: Modifier, l
         val salto = rememberSalto(activa)
         Icon(if (t == LectorTab.More) Icons.Rounded.Settings else if (activa) t.icon else t.iconoApagado, null, tint = tinta, modifier = Modifier.size(22.dp).graphicsLayer { scaleX = salto * lupa; scaleY = salto * lupa; translationY = -(lupa - 1f) * 14.dp.toPx() })
         // Solo la pestaña elegida lleva su nombre, a un tamaño legible (antes 9 sp en las cinco: apretado y con ruido).
-        androidx.compose.animation.AnimatedVisibility(activa, enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(), exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically()) {
-            LText(when (t) { LectorTab.Updates -> "Novedades"; LectorTab.Library -> "Biblioteca"; else -> t.label }, LectorType.Label.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = tinta, maxLines = 1)
+        androidx.compose.animation.AnimatedVisibility(activa && conNombre, enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(), exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically()) {
+            val escalaLetra = androidx.compose.ui.platform.LocalDensity.current.fontScale
+            LText(nombrePestana(t), LectorType.Label.copy(fontSize = (if (escalaLetra > 1.1f) 11f * 1.1f / escalaLetra else 11f).sp, fontWeight = FontWeight.SemiBold), color = tinta, maxLines = 1)
         }
     }
 }
@@ -305,15 +318,26 @@ fun PaginaSilencio(
     val densidad = androidx.compose.ui.platform.LocalDensity.current
     val umbral = with(densidad) { 40.dp.toPx() }
     // La barra aparece justo cuando el título grande llega al botón atrás; el título se apaga a la vez (sin solaparse).
-    val alfa by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { (scroll.value / umbral).coerceIn(0f, 1f) } }
+    val alfa: () -> Float = { (scroll.value / umbral).coerceIn(0f, 1f) } // se lee al dibujar
+    // No se queda a medio plegar: al parar en ese tramo se asienta en el extremo más cercano (abierto si no hay recorrido).
+    androidx.compose.runtime.LaunchedEffect(scroll, umbral) {
+        androidx.compose.runtime.snapshotFlow { scroll.isScrollInProgress }.collectLatest { moviendo ->
+            val y = scroll.value
+            if (moviendo || y <= 0 || y >= umbral) return@collectLatest
+            val destino = if (scroll.maxValue < umbral || y < umbral / 2) 0 else kotlin.math.ceil(umbral).toInt()
+            // Si lo tomas con el dedo a mitad, manda el dedo.
+            try { scroll.animateScrollTo(destino, Muelles.efectosLento()) }
+            catch (e: kotlinx.coroutines.CancellationException) { currentCoroutineContext().ensureActive() }
+        }
+    }
     Box(Modifier.fillMaxSize().fondoPantalla()) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding().padding(bottom = 120.dp).anchoLectura()) {
             Spacer(Modifier.height(60.dp))
-            LText(titulo, LectorType.Display, modifier = Modifier.padding(horizontal = MargenLateral).graphicsLayer { alpha = 1f - alfa; translationY = scroll.value * 0.25f }, maxLines = 2)
+            LText(titulo, LectorType.Display, modifier = Modifier.padding(horizontal = MargenLateral).graphicsLayer { alpha = 1f - alfa(); translationY = scroll.value * 0.25f }, maxLines = 2)
             Spacer(Modifier.height(10.dp))
             content()
         }
-        Box(Modifier.fillMaxWidth().graphicsLayer { alpha = alfa }) {
+        Box(Modifier.fillMaxWidth().graphicsLayer { alpha = alfa() }) {
             Box(Modifier.matchParentSize()) { FondoVidrio(Modifier.matchParentSize()); Regla(Modifier.align(Alignment.BottomCenter)) }
             Box(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp), contentAlignment = Alignment.Center) {
                 LText(titulo, LectorType.Body.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, modifier = Modifier.padding(horizontal = 70.dp))

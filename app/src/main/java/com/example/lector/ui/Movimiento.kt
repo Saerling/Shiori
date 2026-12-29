@@ -30,11 +30,11 @@ import kotlinx.coroutines.delay
 /**
  * Entrada escalonada la primera vez que aparece; el elemento [indice] espera [pasoMs] por cada uno de delante (hasta 6). Solo
  * ocurre una vez (se guarda con rememberSaveable: ni al volver a la pestaña ni al volver a pasar por la lista); con el
- * movimiento reducido no se anima. Con [enLista], solo lo que se ve al abrir (los 12 primeros), sin desenfoque: lo que
+ * movimiento reducido no se anima. Con [enLista], solo lo que se ve al abrir (los 12 primeros): lo que
  * llega al deslizar sale ya puesto.
  */
 @Composable
-fun Modifier.entrada(indice: Int, pasoMs: Int = 60, enLista: Boolean = false): Modifier {
+fun Modifier.entrada(indice: Int, pasoMs: Int = 40, enLista: Boolean = false): Modifier {
     if (MovimientoReducido.activo) return this
     var visto by rememberSaveable { mutableStateOf(false) }
     val quieto = remember { visto || (enLista && indice >= 12) }
@@ -42,9 +42,9 @@ fun Modifier.entrada(indice: Int, pasoMs: Int = 60, enLista: Boolean = false): M
     val a = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) {
         visto = true
-        a.animateTo(1f, tween(if (enLista) 320 else 620, indice.coerceIn(0, 6) * (if (enLista) minOf(pasoMs, 30) else pasoMs), EnfasisEasing))
+        a.animateTo(1f, tween(if (enLista) 320 else 380, indice.coerceIn(0, 6) * (if (enLista) minOf(pasoMs, 30) else pasoMs), EnfasisEasing))
     }
-    return if (enLista) this.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 8.dp.toPx() } else this.entradaDesenfocada { a.value }
+    return if (enLista) this.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 8.dp.toPx() } else this.entradaSuave { a.value }
 }
 
 /** Colores que salen de una portada: un fondo muy oscuro del mismo tono y un acento claro. */

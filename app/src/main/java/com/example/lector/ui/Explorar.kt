@@ -34,6 +34,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -140,6 +141,7 @@ fun ExplorarScreen(
             Modifier.fillMaxSize()
                 .nestedScroll(plegado)
         ) {
+            val guarda = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
             CompositionLocalProvider(LocalArriba provides alto) {
             AnimatedContent(
                 targetState = sub,
@@ -153,7 +155,8 @@ fun ExplorarScreen(
                 },
                 label = "subExplorar",
             ) { pestana ->
-                when (pestana) {
+                // Cada pestaña recuerda por dónde iba.
+                guarda.SaveableStateProvider(pestana) { when (pestana) {
                     0 -> FuentesTab(
                         ext, consulta, { consulta = it }, onFuente,
                         onInfoExt = { pkg -> ext.instaladas.firstOrNull { it.pkg == pkg }?.let(onExt) },
@@ -164,7 +167,7 @@ fun ExplorarScreen(
                         onConfiar = { porConfiar = it }, onRepos = { onRuta(Ruta.ListadosExt) }, onWeb = onWeb,
                     )
                     else -> MigrarTab(ext, almacen, onMigrar) { onRuta(Ruta.MigracionesRecientes) }
-                }
+                } }
             }
             }
         }
@@ -173,7 +176,7 @@ fun ExplorarScreen(
         val nExt = ext.instaladas.size
         val pendientes = remember(ext.instaladas) { ext.instaladas.count { it.actualizacion != null } }
         val resumen = remember(nFuentes, nExt, pendientes) {
-            "$nFuentes fuentes · $nExt extensiones" + if (pendientes > 0) " · $pendientes por actualizar" else ""
+            "${plural(nFuentes, "fuente", "fuentes")} · ${plural(nExt, "extensión", "extensiones")}" + if (pendientes > 0) " · $pendientes por actualizar" else ""
         }
         CabeceraBusqueda(
             progressProvider = progressProvider,
@@ -207,7 +210,11 @@ fun ExplorarScreen(
                                     DropdownMenuItem(text = { Text("Búsqueda global") }, onClick = { menu = false; onBuscarGlobal() })
                                     DropdownMenuItem(text = { Text("Listados de extensiones") }, onClick = { menu = false; onRuta(Ruta.ListadosExt) })
                                     DropdownMenuItem(text = { Text("Idiomas") }, onClick = { menu = false; dialogoIdiomas = true })
-                                    DropdownMenuItem(text = { Text("Actualizar lista") }, onClick = { menu = false; ext.actualizarLista() })
+                                    DropdownMenuItem(text = { Text("Actualizar lista") }, onClick = {
+                                        menu = false
+                                        Avisos.mostrar("Actualizando la lista…")
+                                        ext.actualizarLista { fallo -> Avisos.mostrar(if (fallo == null) "Lista de extensiones al día" else "No se pudo leer $fallo") }
+                                    })
                                 }
                             }
                         }
@@ -296,7 +303,7 @@ private fun FuentesTab(
     // Con cientos de fuentes: los filtros y agrupaciones solo se rehacen cuando cambia lo que los afecta.
     val visibles = remember(todas, ext.mostrarNsfw, com.example.lector.ModoContenido.modo, ext.idiomas, q, ext.desactivadas) {
         todas.filter {
-            com.example.lector.ModoContenido.verNsfw(it.nsfw, ext.mostrarNsfw) && it.lang in ext.idiomas && ext.activa(it.id) &&
+            com.example.lector.ModoContenido.verNsfw(it.nsfw, ext.mostrarNsfw) && ext.idiomaActivo(it.lang) && ext.activa(it.id) &&
                 (q.isEmpty() || it.nombre.contains(q, ignoreCase = true))
         }
     }
@@ -320,7 +327,10 @@ private fun FuentesTab(
                 "Ir a Extensiones", irExtensiones, Icons.Rounded.Build,
             )
         } else if (visibles.isEmpty()) {
-            Vacio("Ninguna fuente coincide con «$q».", icono = Icons.Rounded.Search)
+            Vacio(
+                if (q.isEmpty()) "Tus idiomas o el filtro 18+ ocultan todas las fuentes, o las desactivaste." else "Ninguna fuente coincide con «$q».",
+                icono = Icons.Rounded.Search,
+            )
         } else {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = LocalArriba.current, bottom = abajo + 190.dp)) {
                 if (usadas.isNotEmpty()) {
@@ -399,7 +409,8 @@ private fun FilaFuente(f: FuenteUI, fijada: Boolean, ext: ExtManager, onFuente: 
                 }
             },
         )
-        MenuShiori(expanded = menu, onDismissRequest = { menu = false }) {
+        // La fila va de borde a borde: el menú se ancla con su margen, no pegado al canto de la pantalla.
+        Box(Modifier.matchParentSize().padding(horizontal = MargenLateral)) { MenuShiori(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text(if (fijada) "Desanclar" else "Anclar") }, onClick = { menu = false; ext.alternarFijada(f.id) })
             DropdownMenuItem(text = { Text("Desactivar") }, onClick = {
                 menu = false; ext.activar(f.id, false)
@@ -410,7 +421,7 @@ private fun FilaFuente(f: FuenteUI, fijada: Boolean, ext: ExtManager, onFuente: 
                 onClick = { menu = false; ext.alternarSinAhorro(f.id) },
             )
             DropdownMenuItem(text = { Text("Información de la extensión") }, onClick = { menu = false; onInfoExt(f.pkg) })
-        }
+        } }
     }
 }
 
@@ -490,8 +501,17 @@ private fun NovedadesTab(
             Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().heldBackdrop(fondoRetenido)) {
             var refrescando by remember { mutableStateOf(false) }
-            val gen = NovedadesGuardadas.generacion
-            val pendientes = lista.any { NovedadesGuardadas.datos[it.id]?.first != gen && NovedadesGuardadas.fallos[it.id] != gen }
+            // Solo cuentan las que se ven: las demás piden lo suyo cuando llegas a ellas, y el círculo no paraba nunca.
+            val estadoL = androidx.compose.foundation.lazy.rememberLazyListState()
+            val pendientes by remember(estadoL) {
+                derivedStateOf {
+                    val g = NovedadesGuardadas.generacion
+                    estadoL.layoutInfo.visibleItemsInfo.any { i ->
+                        val id = (i.key as? String)?.takeIf { it.startsWith("f") }?.drop(1)?.toLongOrNull()
+                        id != null && NovedadesGuardadas.datos[id]?.first != g && NovedadesGuardadas.fallos[id] != g
+                    }
+                }
+            }
             LaunchedEffect(pendientes) { if (!pendientes) refrescando = false }
             // Deslizar hacia abajo vuelve a pedir las novedades de todas las fuentes (lo de antes se ve mientras tanto).
             val arriba = LocalArriba.current
@@ -521,7 +541,7 @@ private fun NovedadesTab(
                         porFuente.filterKeys { id -> lista.none { it.id == id } }.flatMap { (id, bs) -> conFuente[id]?.let { f -> bs.map { f to it } }.orEmpty() }
                 }
                 val abajo = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = arriba, bottom = abajo + 190.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), state = estadoL, contentPadding = PaddingValues(top = arriba, bottom = abajo + 190.dp)) {
                     items(filas, key = { (f, b) -> if (b == null) "f${f.id}" else "b${f.id}|${b.nombre}" }, contentType = { "novedad" }) { (f, b) ->
                         NovedadesFuente(f, motor, onManga, onFuente, b, ext.busquedas(f.id).takeIf { b == null }.orEmpty(), enBiblio, alRetener)
                     }
@@ -576,13 +596,13 @@ private fun NovedadesFuente(
         runCatching { (if (busqueda != null) motor.buscar(
             f, busqueda.consulta, 1,
             busqueda.filtros?.let { t -> runCatching { motor.filtros(f) }.getOrNull()?.let { FiltrosTexto.aplicar(it, t) } },
-        ) else runCatching { motor.recientes(f, 1) }.getOrElse { motor.populares(f, 1) }).mangas.distinctBy { it.url }.take(15) }
+        ).also { com.example.lector.ext.CargadorExt.noConservar(f.pkg) } else runCatching { motor.recientes(f, 1) }.getOrElse { motor.populares(f, 1) }).mangas.distinctBy { it.url }.take(15) }
             .onSuccess { NovedadesGuardadas.datos[clave] = gen to it; NovedadesGuardadas.fallos.remove(clave) }
             .onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 NovedadesGuardadas.fallos[clave] = gen
                 // Si ya había algo cargado, se sigue enseñando; el fallo solo se ve si no hay nada.
-                if (estado == null) fallo = it.message ?: "No se pudieron cargar las novedades"
+                if (estado == null) fallo = mensajeFuente(it)
                 else Avisos.mostrar("${f.nombre}: no se pudieron actualizar las novedades")
             }
     }
@@ -674,28 +694,70 @@ private fun NovedadesFuente(
 /** Modo "ordenar": arrastra el icono ≡ para mover una fuente, o quítala con la papelera. */
 @Composable
 private fun OrdenarNovedades(ext: ExtManager) {
-    val orden = remember { mutableStateListOf<Long>().apply { addAll(ext.novedades) } }
+    val orden = remember { mutableStateListOf<Long>().apply { addAll(ext.novedades.distinct()) } }
     var arrastrando by remember { mutableStateOf<Long?>(null) }
     var desplaz by remember { mutableStateOf(0f) }
-    val paso = with(LocalDensity.current) { (72 + 12).dp.toPx() }
-    val acento = MaterialTheme.colorScheme.primary
+    val densidad = LocalDensity.current
+    val paso = with(densidad) { (72 + 12).dp.toPx() }
+    val estado = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val vuelta = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    // Cuánto se ha movido el dedo desde que la levantó: sin moverlo, el borde de la pantalla no tira de la lista.
+    val tirado = remember { FloatArray(1) }
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(top = LocalArriba.current)
-            .padding(horizontal = MargenLateral, vertical = 4.dp).padding(bottom = 190.dp),
+    fun recolocar(id: Long) {
+        val i = orden.indexOf(id)
+        val j = if (desplaz > paso / 2 && i in 0 until orden.lastIndex) i + 1 else if (desplaz < -paso / 2 && i > 0) i - 1 else return
+        // La lista se queda donde está aunque cambie de sitio su primera fila a la vista.
+        estado.requestScrollToItem(estado.firstVisibleItemIndex, estado.firstVisibleItemScrollOffset)
+        orden.add(j, orden.removeAt(i))
+        desplaz += (i - j) * paso
+    }
+    // Al soltarla va hasta su sitio en vez de aparecer en él.
+    fun soltar() {
+        ext.fijarNovedades(orden.toList())
+        tirado[0] = 0f
+        if (Mov.reducido) { arrastrando = null; desplaz = 0f; return }
+        vuelta[0] = scope.launch {
+            androidx.compose.animation.core.animate(desplaz, 0f, animationSpec = spring(0.86f, 500f)) { v, _ -> desplaz = v }
+            arrastrando = null
+        }
+    }
+    // Cerca del borde, la lista avanza sola bajo el dedo.
+    LaunchedEffect(arrastrando) {
+        val id = arrastrando ?: return@LaunchedEffect
+        val margen = with(densidad) { 72.dp.toPx() }
+        val minimo = with(densidad) { 12.dp.toPx() }
+        val maximo = with(densidad) { 9.dp.toPx() }
+        while (true) {
+            withFrameNanos { }
+            val l = estado.layoutInfo
+            val fila = l.visibleItemsInfo.firstOrNull { it.key == id } ?: continue
+            val arriba = fila.offset + desplaz
+            val abajo = arriba + fila.size
+            val fin = l.viewportEndOffset - l.afterContentPadding
+            val d = when {
+                tirado[0] > minimo && abajo > fin - margen -> ((abajo - fin + margen) / margen).coerceAtMost(1f) * maximo
+                tirado[0] < -minimo && arriba < margen -> -((margen - arriba) / margen).coerceAtMost(1f) * maximo
+                else -> 0f
+            }
+            if (d != 0f) { desplaz += estado.scrollBy(d); recolocar(id) }
+        }
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize(), state = estado,
+        contentPadding = PaddingValues(start = MargenLateral, end = MargenLateral, top = LocalArriba.current + 4.dp, bottom = 194.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Arrastra para cambiar el orden", style = TipoBase.bodySmall.copy(fontSize = 12.sp), color = Tonos.Secundario)
-        orden.toList().forEach { id ->
+        item(key = "titulo") { Text("Arrastra para cambiar el orden", style = TipoBase.bodySmall.copy(fontSize = 12.sp), color = Tonos.Secundario) }
+        items(orden.toList(), key = { it }) { id ->
             val f = ext.fuente(id)
-            key(id) {
                 val levantada = arrastrando == id
                 val escala by animateFloatAsState(if (levantada && !Mov.reducido) 1.04f else 1f, Muelles.espacialRapido(), label = "levantar")
                 val fondo by animateColorAsState(if (levantada) LectorColors.Hoja else Tonos.Fila, Muelles.efectos(), label = "fondoOrden")
                 Row(
-                    Modifier.fillMaxWidth().height(72.dp)
-                        .zIndex(if (levantada) 1f else 0f)
+                    (if (levantada) Modifier.zIndex(1f) else Modifier.animarItem(this@items)).fillMaxWidth().height(72.dp)
                         .offset { IntOffset(0, if (levantada) desplaz.roundToInt() else 0) }
                         .graphicsLayer { scaleX = escala; scaleY = escala }
                         .clip(SuaveShape(16.dp)).background(fondo).borde(16.dp),
@@ -704,18 +766,13 @@ private fun OrdenarNovedades(ext: ExtManager) {
                     Box(
                         Modifier.padding(start = 12.dp).size(TamAvatar).clip(CircleShape).background(Tonos.FilaAlta).pointerInput(id) {
                             detectDragGestures(
-                                onDragStart = { arrastrando = id; desplaz = 0f },
-                                onDragEnd = { arrastrando = null; desplaz = 0f; ext.fijarNovedades(orden.toList()) },
-                                onDragCancel = { arrastrando = null; desplaz = 0f; ext.fijarNovedades(orden.toList()) },
+                                onDragStart = { vuelta[0]?.cancel(); arrastrando = id; desplaz = 0f; tirado[0] = 0f },
+                                onDragEnd = { soltar() },
+                                onDragCancel = { soltar() },
                             ) { change, d ->
                                 change.consume()
-                                desplaz += d.y
-                                val i = orden.indexOf(id)
-                                if (desplaz > paso / 2 && i < orden.lastIndex) {
-                                    orden.add(i + 1, orden.removeAt(i)); desplaz -= paso
-                                } else if (desplaz < -paso / 2 && i > 0) {
-                                    orden.add(i - 1, orden.removeAt(i)); desplaz += paso
-                                }
+                                desplaz += d.y; tirado[0] += d.y
+                                recolocar(id)
                             }
                         },
                         Alignment.Center,
@@ -736,7 +793,6 @@ private fun OrdenarNovedades(ext: ExtManager) {
                     }
                     GlifoCampo(Icons.Rounded.Delete, "Quitar", { orden.remove(id); ext.fijarNovedades(orden.toList()) }, Modifier.padding(end = 12.dp))
                 }
-            }
         }
     }
 }
@@ -758,10 +814,14 @@ private fun DialogoNovedades(ext: ExtManager, onCerrar: () -> Unit) {
                 CampoBusqueda(q, { q = it }, "Buscar…")
                 Spacer(Modifier.height(8.dp))
                 if (todas.isEmpty()) {
-                    Text("No hay fuentes. Instala una extensión y pulsa «Confiar».")
+                    Text(
+                        if (q.isNotBlank()) "Ninguna fuente coincide con «${q.trim()}»."
+                        else if (ext.fuentes.isNotEmpty()) "El filtro 18+ oculta todas las fuentes."
+                        else "No hay fuentes. Instala una extensión y pulsa «Confiar».",
+                    )
                 } else {
                     LazyColumn(Modifier.heightIn(max = 400.dp)) {
-                        items(todas) { f ->
+                        items(todas, key = { it.id }) { f ->
                             Row(
                                 Modifier.fillMaxWidth().clickable { ext.alternarNovedad(f.id) }.padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -800,7 +860,7 @@ private fun ExtensionesTab(
     onWeb: (String, String) -> Unit = { _, _ -> },
 ) {
     var elegir by remember { mutableStateOf<ExtDisponible?>(null) }
-    elegir?.let { d -> DialogoListados(d, ext, onWeb) { elegir = null } }
+    elegir?.let { d -> DialogoListados(d, ext, onWeb, onDetalle) { elegir = null } }
     val q = consulta.trim()
     val instaladas = ext.instaladas
     val inst = remember(instaladas, q, ext.mostrarNsfw, com.example.lector.ModoContenido.modo) {
@@ -808,12 +868,17 @@ private fun ExtensionesTab(
     }
     val pendientes = remember(inst) { inst.filter { it.actualizacion != null } }
     val alDia = remember(inst) { inst.filter { it.actualizacion == null } }
-    val disp = remember(ext.disponibles, instaladas, q, ext.mostrarNsfw, com.example.lector.ModoContenido.modo, ext.idiomas) {
-        val pkgsInstalados = instaladas.mapTo(HashSet()) { it.pkg }
+    val pkgsInstalados = remember(instaladas) { instaladas.mapTo(HashSet()) { it.pkg } }
+    // Son miles: se ordenan y agrupan una vez, y al escribir solo se quitan las que no coinciden.
+    val porIdioma = remember(ext.disponibles, pkgsInstalados, ext.mostrarNsfw, com.example.lector.ModoContenido.modo, ext.idiomas) {
         ext.disponibles
-            .filter { it.pkg !in pkgsInstalados && (q.isEmpty() || it.nombre.contains(q, ignoreCase = true)) && com.example.lector.ModoContenido.verNsfw(it.nsfw, ext.mostrarNsfw) && it.lang in ext.idiomas }
+            .filter { it.pkg !in pkgsInstalados && com.example.lector.ModoContenido.verNsfw(it.nsfw, ext.mostrarNsfw) && it.lang in ext.idiomas }
             .sortedBy { it.nombre.lowercase() }
             .groupBy { it.lang }.toSortedMap(compareBy<String>({ nombreIdioma(it) }, { it }))
+    }
+    val disp: Map<String, List<ExtDisponible>> = remember(porIdioma, q) {
+        if (q.isEmpty()) porIdioma
+        else porIdioma.mapValues { (_, l) -> l.filter { it.nombre.contains(q, ignoreCase = true) } }.filterValues { it.isNotEmpty() }
     }
     val acento = MaterialTheme.colorScheme.primary
 
@@ -901,39 +966,46 @@ private fun ExtensionesTab(
             // a row's own rule already closes the previous section
             var regla = true
             if (pendientes.isNotEmpty()) {
-                item(contentType = "Actualizaciones") {
+                item(key = "t_act", contentType = "Actualizaciones") {
                     CabeceraResultados(
                         "Actualizaciones", ruleAbove = false,
                         trailing = {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Cuenta(pendientes.size)
                                 if (pendientes.size > 1) {
-                                    Spacer(Modifier.weight(1f))
+                                    Spacer(Modifier.width(10.dp))
                                     PildoraAccion(ext.actualizandoTodas?.let { (h, t) -> "${h + 1}/$t" } ?: "Todas", Icons.Rounded.Refresh, relleno = true) { Tacto.confirmar(); ext.actualizarTodas() }
                                 }
                             }
                         },
                     )
                 }
-                items(pendientes, contentType = { "Actualizaciones" }) { FilaInstalada(it, ext, onDetalle, onConfiar) }
+                itemsAnimados(pendientes, key = { "u" + it.pkg }, contentType = { "Actualizaciones" }) { FilaInstalada(it, ext, onDetalle, onConfiar) }
                 regla = false
             }
             if (alDia.isNotEmpty()) {
                 val arriba = if (regla) 0.dp else 22.dp
-                item(contentType = "Instalado") {
+                item(key = "t_inst", contentType = "Instalado") {
                     CabeceraResultados("Instalado", ruleAbove = false, modifier = Modifier.padding(top = arriba), trailing = { Cuenta(alDia.size) })
                 }
-                items(alDia, contentType = { "Instalado" }) { FilaInstalada(it, ext, onDetalle, onConfiar) }
+                itemsAnimados(alDia, key = { "i" + it.pkg }, contentType = { "Instalado" }) { FilaInstalada(it, ext, onDetalle, onConfiar) }
                 regla = false
             }
             disp.forEach { (lang, lista) ->
                 val n = nombreIdioma(lang)
                 val arriba = if (regla) 0.dp else 22.dp
                 regla = false
-                item(contentType = n) {
+                item(key = "t_$lang", contentType = n) {
                     CabeceraResultados(n, ruleAbove = false, modifier = Modifier.padding(top = arriba), trailing = { Cuenta(lista.size) })
                 }
-                items(lista, contentType = { n }) { FilaDisponible(it, ext, onWeb) { elegir = it } }
+                items(lista, key = { "d" + it.pkg }, contentType = { n }) { FilaDisponible(it, ext, onWeb) { elegir = it } }
+            }
+            if (inst.isEmpty() && disp.isEmpty() && !ext.cargando) item(key = "nada", contentType = "Aviso") {
+                Text(
+                    if (q.isEmpty()) "No hay extensiones que enseñar. Revisa tus listados, tus idiomas y el filtro 18+." else "Ninguna extensión coincide con «$q».",
+                    style = TipoBase.bodyLarge.copy(fontSize = 15.sp, lineHeight = 21.sp), color = Tonos.Secundario, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 48.dp),
+                )
             }
         }
         BarraDesplazamiento(estadoLista)
@@ -957,7 +1029,7 @@ private fun FilaInstalada(e: ExtInstalada, ext: ExtManager, onDetalle: (ExtInsta
                 IconoExt(e.pkg, null, Modifier.size(46.dp))
                 // Insignia de actualización: un círculo de acento con la flecha, en la esquina del icono.
                 if (e.actualizacion != null) Box(
-                    Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp).size(20.dp)
+                    Modifier.align(Alignment.TopEnd).offset(x = 1.dp, y = (-1).dp).size(18.dp) // la fila recorta lo que se salga del icono
                         .clip(CircleShape).background(LectorColors.Bg).padding(2.dp).clip(CircleShape).background(acento),
                     Alignment.Center,
                 ) { Icon(Icons.Rounded.KeyboardArrowUp, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp)) }
@@ -1021,9 +1093,12 @@ private fun FilaDisponible(d: ExtDisponible, ext: ExtManager, onWeb: (String, St
 
 /** De qué listado instalar una extensión, su web y otras extensiones que leen la misma web. */
 @Composable
-private fun DialogoListados(d: ExtDisponible, ext: ExtManager, onWeb: (String, String) -> Unit, onCerrar: () -> Unit) {
+private fun DialogoListados(
+    d: ExtDisponible, ext: ExtManager, onWeb: (String, String) -> Unit, onDetalle: (ExtInstalada) -> Unit, onCerrar: () -> Unit,
+) {
     val copias = ext.alternativas(d.pkg)
-    val misma = ext.mismaWeb(d)
+    // Hay que mirar las webs de todos los listados: aparte, y se añade al terminar.
+    val misma by produceState(emptyList<ExtDisponible>(), d.pkg) { value = withContext(Dispatchers.Default) { ext.mismaWeb(d) } }
     val web = d.fuentes.firstOrNull { it.baseUrl.startsWith("http") }?.baseUrl
     @Composable
     fun Opcion(titulo: String, detalle: String, accion: String, onClick: () -> Unit) {
@@ -1035,7 +1110,7 @@ private fun DialogoListados(d: ExtDisponible, ext: ExtManager, onWeb: (String, S
             PildoraAccion(accion, null) { Tacto.tic(); onClick() }
         }
     }
-    androidx.compose.material3.AlertDialog(
+    DialogoAlerta(
         onDismissRequest = onCerrar,
         title = { Text(d.nombre) },
         text = {
@@ -1057,7 +1132,13 @@ private fun DialogoListados(d: ExtDisponible, ext: ExtManager, onWeb: (String, S
                         "Otras extensiones de la misma web", style = TipoBase.labelMedium, color = Tonos.Secundario,
                         modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
                     )
-                    misma.forEach { o -> Opcion(o.nombre, "v${o.versionName}  •  @${o.repoSigla}", "Instalar") { onCerrar(); ext.instalarDe(o) } }
+                    misma.forEach { o ->
+                        val ya = ext.instaladas.firstOrNull { it.pkg == o.pkg }
+                        Opcion(o.nombre, (if (ya != null) "Instalada  •  " else "") + "v${o.versionName}  •  @${o.repoSigla}", if (ya != null) "Ver" else "Instalar") {
+                            onCerrar()
+                            if (ya != null) onDetalle(ya) else ext.instalarDe(o)
+                        }
+                    }
                 }
             }
         },
@@ -1261,12 +1342,15 @@ internal fun ChipExplorar(
 @Composable
 internal fun BonesCarrusel(ancho: androidx.compose.ui.unit.Dp = 118.dp, quieto: Boolean = false) {
     BonesHost(Modifier.fillMaxWidth(), quieto) {
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Las medidas de las tarjetas que vienen después (título de dos líneas), para que al llegar no se mueva nada.
+        Row(Modifier.padding(horizontal = MargenLateral), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             repeat(4) {
                 Column {
                     Bone(ancho, ancho * 1.5f, forma = SuaveShape(16.dp))
                     Spacer(Modifier.height(8.dp))
-                    Bone(ancho * 0.7f, 12.dp, forma = SuaveShape(6.dp))
+                    Bone(ancho * 0.9f, 12.dp, forma = SuaveShape(6.dp))
+                    Spacer(Modifier.height(5.dp))
+                    Bone(ancho * 0.6f, 12.dp, forma = SuaveShape(6.dp))
                 }
             }
         }
@@ -1274,7 +1358,7 @@ internal fun BonesCarrusel(ancho: androidx.compose.ui.unit.Dp = 118.dp, quieto: 
 }
 
 @Composable
-internal fun CampoBusqueda(valor: String, alCambiar: (String) -> Unit, pista: String) {
+internal fun CampoBusqueda(valor: String, alCambiar: (String) -> Unit, pista: String, alBuscar: (() -> Unit)? = null) {
     // El CampoBuscar  (mochy/search/SearchDesign.kt): píldora de 48 dp, Field (FieldFocused con el foco),
     // lupa y borrar de 20 dp a los lados y pista gris de 15 sp. Se queda con texto plano para no cambiar quién lo usa.
     var foco by remember { mutableStateOf(false) }
@@ -1284,7 +1368,7 @@ internal fun CampoBusqueda(valor: String, alCambiar: (String) -> Unit, pista: St
         textStyle = TipoBase.bodyMedium.copy(color = Tonos.Primario, fontSize = 15.sp),
         cursorBrush = SolidColor(Tonos.Primario),
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focusManager.clearFocus() }),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focusManager.clearFocus(); alBuscar?.invoke() }),
         modifier = Modifier.onFocusChanged { foco = it.isFocused },
         decorationBox = { inner ->
             Row(
@@ -1481,16 +1565,25 @@ object Imagenes {
         return File(carpeta, h)
     }
 
+    // Portadas que su web no quiso dar, y hasta cuándo no se piden otra vez.
+    private val negadas = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     /** Bytes de una imagen de internet: cliente de la fuente → cliente general → conexión simple. */
     private suspend fun descargar(url: String, cabeceras: Map<String, String>, fuenteId: Long?): ByteArray? {
         com.example.lector.ext.datosIncrustados(url)?.let { return it } // portada incrustada («data:…»)
+        // La web la negó hace un momento: no se vuelve a pedir cada vez que asoma al deslizar.
+        if ((negadas[url] ?: 0L) > System.currentTimeMillis()) return null
         val motor = com.example.lector.ext.Motor.actual
         if (fuenteId != null && fuenteId != 0L && motor != null) {
-            runCatching { motor.bytesImagen(fuenteId, url) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+            runCatching { motor.bytesImagen(fuenteId, url) }
+                .onFailure { if (it is com.example.lector.ext.PortadaNegada) negadas[url] = System.currentTimeMillis() + 3 * 60_000L }
+                .getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
         }
         motor?.clienteGeneral()?.let { cliente ->
             runCatching {
+                // Sin abrir el navegador si pide verificación: eso ya se intentó arriba, una portada a la vez.
                 val b = okhttp3.Request.Builder().url(url)
+                if (fuenteId != null && fuenteId != 0L) b.tag(eu.kanade.tachiyomi.network.interceptor.SinNavegador::class.java, eu.kanade.tachiyomi.network.interceptor.SinNavegador)
                 cabeceras.forEach { (k, v) -> b.header(k, v) }
                 cliente.newCall(b.build()).execute().use { r -> if (r.isSuccessful) r.body.bytes() else null }
             }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }

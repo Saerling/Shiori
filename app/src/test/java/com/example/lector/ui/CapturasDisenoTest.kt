@@ -163,7 +163,7 @@ class CapturasDisenoTest(private val id: String) {
         override suspend fun populares(fuente: FuenteUI, pagina: Int) = PaginaMangas(emptyList(), false)
         override suspend fun recientes(fuente: FuenteUI, pagina: Int) = PaginaMangas(emptyList(), false)
         override suspend fun buscar(fuente: FuenteUI, consulta: String, pagina: Int) = PaginaMangas(emptyList(), false)
-        override suspend fun ficha(fuente: FuenteUI, manga: MangaFuente) = FichaManga(
+        override suspend fun ficha(fuente: FuenteUI, manga: MangaFuente, buscarOcultos: Boolean, soloCapitulos: Boolean) = FichaManga(
             DetalleManga(manga.titulo, "Lee Do-gyeom", "Hwanwol", "Un espadachín despierta el día antes de su caída y recuerda cada error. Esta vez piensa leer el final antes de que llegue.", listOf("Acción", "Fantasía", "Artes marciales", "Regresión"), 1, manga.portadaUrl),
             List(40) { CapituloFuente("/c/$it", "Capítulo ${113 - it}", 1_766_000_000_000L - it * 86_400_000L * 7, "Olympus", 113f - it) },
         )

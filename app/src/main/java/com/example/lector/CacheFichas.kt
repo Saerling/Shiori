@@ -58,11 +58,12 @@ object CacheFichas {
         // Lectura en flujo (sin montar el JSON entero): con miles de fichas, las copias van mucho más rápido.
         val f = runCatching {
             JsonReader(InputStreamReader(GZIPInputStream(a.inputStream(), 16 * 1024), Charsets.UTF_8)).use { r ->
-                var t = 0L; var memo: String? = null; var detalle: DetalleManga? = null
+                var t = 0L; var td = 0L; var memo: String? = null; var detalle: DetalleManga? = null
                 val caps = ArrayList<CapituloFuente>()
                 r.beginObject()
                 while (r.hasNext()) when (r.nextName()) {
                     "t" -> t = r.nextLong()
+                    "td" -> td = r.nextLong()
                     "memo" -> memo = r.texto()
                     "detalle" -> detalle = leerDetalle(r)
                     "caps" -> { r.beginArray(); while (r.hasNext()) caps += leerCapitulo(r); r.endArray() }
@@ -74,7 +75,7 @@ object CacheFichas {
                 val lista = if (caps.none { it.numero == -1f }) caps else caps.map {
                     if (it.numero != -1f) it else it.copy(numero = com.example.lector.ext.ReconocerCapitulo.numero(d.titulo, it.nombre))
                 }
-                FichaManga(d, lista, memo, t)
+                FichaManga(d, lista, memo, t, td)
             }
         }.getOrNull() ?: return null
         synchronized(recientes) { recientes[k] = f }
@@ -103,7 +104,7 @@ object CacheFichas {
     }
 
     private fun leerCapitulo(r: JsonReader): CapituloFuente {
-        var u = ""; var n = ""; var f = 0L; var s: String? = null; var x = -1f; var m: String? = null
+        var u = ""; var n = ""; var f = 0L; var s: String? = null; var x = -1f; var m: String? = null; var o = false
         r.beginObject()
         while (r.hasNext()) when (r.nextName()) {
             "u" -> u = r.nextString()
@@ -112,10 +113,11 @@ object CacheFichas {
             "s" -> s = r.texto()
             "x" -> x = r.nextDouble().toFloat()
             "m" -> m = r.texto()
+            "o" -> o = r.nextBoolean()
             else -> r.skipValue()
         }
         r.endObject()
-        return CapituloFuente(u, n, f, s, x, m)
+        return CapituloFuente(u, n, f, s, x, m, o)
     }
 
     /** Guarda la ficha recién cargada de la fuente (escritura en flujo y segura: .tmp y renombrar). */
@@ -130,6 +132,7 @@ object CacheFichas {
                 val d = f.detalle
                 w.beginObject()
                 w.name("t").value(ahora)
+                if (f.datosEn > 0) w.name("td").value(f.datosEn)
                 w.name("memo").value(f.memo)
                 w.name("detalle").beginObject()
                     .name("titulo").value(d.titulo).name("autor").value(d.autor).name("artista").value(d.artista)
@@ -144,6 +147,7 @@ object CacheFichas {
                     if (c.scanlator != null) w.name("s").value(c.scanlator)
                     if (c.numero.isFinite()) w.name("x").value(c.numero.toDouble())
                     if (c.memo != null) w.name("m").value(c.memo)
+                    if (c.oculto) w.name("o").value(true)
                     w.endObject()
                 }
                 w.endArray()

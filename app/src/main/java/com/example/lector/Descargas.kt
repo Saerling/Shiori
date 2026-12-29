@@ -1,6 +1,7 @@
 package com.example.lector
 
 import android.content.Context
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -20,6 +21,8 @@ import com.example.lector.ext.ExtManager
 import com.example.lector.ext.FuenteUI
 import com.example.lector.ext.Motor
 import com.example.lector.ui.Avisos
+import com.example.lector.ui.EstadoDescarga
+import com.example.lector.ui.plural
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -42,7 +45,7 @@ data class TareaDescarga(
     val capFecha: Long,
     val scanlator: String?,
 ) {
-    val clave: String get() = "$fuenteId|$mangaUrl|$capUrl"
+    val clave: String = "$fuenteId|$mangaUrl|$capUrl"
     fun capitulo() = CacheFichas.conMemo(fuenteId, mangaUrl, CapituloFuente(capUrl, capNombre, capFecha, scanlator, capNumero))
 }
 
@@ -71,7 +74,17 @@ object Descargas {
 
     fun clave(f: FuenteUI, mangaUrl: String, c: CapituloFuente) = "${f.id}|$mangaUrl|${c.url}"
 
-    fun enCola(clave: String) = cola.any { it.clave == clave }
+    // Una vez por cada cambio de la cola: preguntan por aquí todas las filas a la vista.
+    private val claves by derivedStateOf { cola.mapTo(HashSet()) { it.clave } }
+    fun enCola(clave: String) = clave in claves
+
+    /** Cómo va ese capítulo: bajando, esperando (o en pausa) o fallido; null si no está en la cola. */
+    fun estadoDe(clave: String): EstadoDescarga? =
+        progreso[clave]?.let { EstadoDescarga.Descargando(it) }
+            ?: if (!enCola(clave)) null else if (clave in errores) EstadoDescarga.Fallida else EstadoDescarga.EnCola
+
+    /** Algo falló y aún no se ha abierto la lista de descargas: la píldora sigue ahí, en rojo. */
+    var fallidasSinVer by mutableStateOf(false)
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("lector_descargas", Context.MODE_PRIVATE)
 
@@ -89,7 +102,7 @@ object Descargas {
                     TareaDescarga(
                         o.getLong("f"), o.getString("m"), o.optString("t"), o.getString("c"), o.optString("n"),
                         o.optDouble("num", -1.0).toFloat(), o.optLong("d"), o.optString("s").ifBlank { null },
-                    )
+                    ).also { t -> o.optString("e").ifBlank { null }?.let { errores[t.clave] = it } }
                 }
                 cola.clear(); cola.addAll(lista.distinctBy { it.clave })
             }
@@ -97,15 +110,25 @@ object Descargas {
         }
     }
 
+    private val porGuardar = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Escribe la cola en segundo plano, tal como esté al llegarle el turno: varios cambios seguidos son una sola escritura. */
     private fun guardar(ctx: Context) {
-        val a = JSONArray()
-        cola.toList().forEach {
-            a.put(
-                JSONObject().put("f", it.fuenteId).put("m", it.mangaUrl).put("t", it.mangaTitulo).put("c", it.capUrl)
-                    .put("n", it.capNombre).put("num", it.capNumero.toDouble()).put("d", it.capFecha).put("s", it.scanlator ?: ""),
-            )
+        val p = prefs(ctx)
+        if (!porGuardar.compareAndSet(false, true)) return
+        Persistencia.enFondo {
+            porGuardar.set(false)
+            val a = JSONArray()
+            cola.toList().forEach {
+                a.put(
+                    // El motivo va también: sin él, cada vez que se abría la app se volvían a intentar todas las que habían fallado.
+                    JSONObject().put("f", it.fuenteId).put("m", it.mangaUrl).put("t", it.mangaTitulo).put("c", it.capUrl)
+                        .put("n", it.capNombre).put("num", it.capNumero.toDouble()).put("d", it.capFecha).put("s", it.scanlator ?: "")
+                        .put("e", errores[it.clave] ?: ""),
+                )
+            }
+            p.edit().putString("cola", a.toString()).putBoolean("pausado", pausado).apply()
         }
-        prefs(ctx).edit().putString("cola", a.toString()).putBoolean("pausado", pausado).apply()
     }
 
     /** Pone capítulos en la cola (salta los ya descargados o en cola) y arranca el trabajo. Devuelve cuántos. */
@@ -114,21 +137,31 @@ object Descargas {
     ): Int {
         cargar(ctx)
         val alm = Almacen.obtener(ctx)
-        val nuevas = caps.filter { c -> !alm.estaDescargado(f.id, mangaUrl, c.url) && !enCola("${f.id}|$mangaUrl|${c.url}") }
+        val yaEn = cola.mapTo(HashSet()) { it.clave }
+        val nuevas = caps.filter { c -> "${f.id}|$mangaUrl|${c.url}" !in yaEn && !alm.estaDescargado(f.id, mangaUrl, c.url) }
             .map { TareaDescarga(f.id, mangaUrl, mangaTitulo, it.url, it.nombre, it.numero, it.fecha, it.scanlator) }
         if (nuevas.isEmpty()) {
-            if (avisar) Avisos.mostrar("Ya están descargados")
+            // Las que fallaron siguen en la cola: volver a pedirlas es reintentarlas.
+            val fallidas = caps.map { "${f.id}|$mangaUrl|${it.url}" }.filter { it in errores }
+            fallidas.forEach { errores.remove(it) }
+            if (avisar) Avisos.mostrar(if (fallidas.isNotEmpty()) "Se vuelve a intentar" else if (caps.any { "${f.id}|$mangaUrl|${it.url}" in yaEn }) "Ya están en la cola de descargas" else "Ya están descargados")
+            if (fallidas.isNotEmpty()) { guardar(ctx); arrancar(ctx) }
             return 0
         }
         // Como Mihon: con menos de 200 MB libres no se encola nada.
         if (ctx.filesDir.usableSpace < 200L * 1024 * 1024) {
-            Avisos.mostrar("Queda poco espacio en el móvil: no se puede descargar")
+            Avisos.mostrar("Queda poco espacio en el celular: no se puede descargar")
             return 0
         }
+        // Una pausa de otro día, con la cola ya vacía, no debe frenar lo que se pide ahora.
+        if (cola.isEmpty()) pausado = false
         cola.addAll(nuevas)
         nuevas.forEach { errores.remove(it.clave) }
         guardar(ctx)
-        if (avisar) Avisos.mostrar(if (nuevas.size == 1) "Capítulo en la cola de descargas" else "${nuevas.size} capítulos en la cola de descargas")
+        if (avisar) Avisos.mostrar(
+            if (pausado) "En la cola: las descargas están en pausa"
+            else if (nuevas.size == 1) "Capítulo en la cola de descargas" else "${nuevas.size} capítulos en la cola de descargas",
+        )
         arrancar(ctx)
         return nuevas.size
     }
@@ -176,44 +209,57 @@ object Descargas {
     /** Al abrir la app: con la cola vacía nadie más pasaría a borrar restos de descargas. */
     fun limpiarSobras(ctx: Context) { cargar(ctx); if (activos.get() == 0) limpiarTemporales(ctx.applicationContext) }
 
-    fun cancelar(ctx: Context, clave: String) {
+    // Todas empiezan por [cargar]: un botón de la notificación puede llegar con la app recién arrancada, y guardar sin haber
+    // leído la cola la dejaría vacía.
+    fun cancelar(ctx: Context, clave: String) = cancelar(ctx, setOf(clave))
+
+    /** Quita varias de una vez (una sola escritura, aunque sean miles). */
+    fun cancelar(ctx: Context, quitar: Set<String>) {
+        cargar(ctx)
         // Lo retira él mismo al terminar de verdad: si no, volver a pedir el capítulo arrancaría otro sobre los mismos archivos.
-        trabajos[clave]?.cancel()
-        progreso.remove(clave)
-        errores.remove(clave)
-        cola.removeAll { it.clave == clave }
+        quitar.forEach { trabajos[it]?.cancel(); progreso.remove(it); errores.remove(it) }
+        cola.removeAll(cola.filterTo(HashSet()) { it.clave in quitar })
         guardar(ctx)
-        limpiarTemporales(ctx)
+        limpiarTemporales(ctx.applicationContext)
         version.value++
     }
 
     fun cancelarTodo(ctx: Context) {
+        cargar(ctx)
         trabajos.values.forEach { it.cancel() }
         progreso.clear()
         errores.clear()
         cola.clear()
+        pausado = false
         guardar(ctx)
-        limpiarTemporales(ctx)
+        limpiarTemporales(ctx.applicationContext)
         WorkManager.getInstance(ctx).cancelUniqueWork(TRABAJO)
         Notificaciones.quitar(ctx, Notificaciones.ID_DESCARGAS)
+        Notificaciones.quitar(ctx, Notificaciones.ID_DESCARGAS_FIN)
         version.value++
     }
 
     fun pausar(ctx: Context) {
+        cargar(ctx)
         pausado = true
         trabajos.values.forEach { it.cancel() }
         guardar(ctx)
     }
 
     fun reanudar(ctx: Context) {
+        cargar(ctx)
         pausado = false
         guardar(ctx)
+        Notificaciones.quitar(ctx, Notificaciones.ID_DESCARGAS_FIN)
         arrancar(ctx)
     }
 
+    /** Vuelve a intentar una que falló, o todas. Si estaban en pausa, también las pone en marcha. */
     fun reintentar(ctx: Context, clave: String? = null) {
+        cargar(ctx)
         if (clave == null) errores.clear() else errores.remove(clave)
-        arrancar(ctx)
+        if (errores.isEmpty()) fallidasSinVer = false
+        reanudar(ctx)
     }
 
     /** Mueve una descarga al principio o al final de la cola. */
@@ -233,7 +279,9 @@ object Descargas {
         ext.esperarListo()
         limpiarTemporales(ctx)
         var hechas = 0
+        var fallaron = 0
         var ultimaFirma = ""
+        var ultimoAviso = 0L
         coroutineScope {
             while (true) {
                 if (pausado) break
@@ -242,10 +290,10 @@ object Descargas {
                 // Un solo capítulo a la vez por fuente (varios de la misma web a la vez provocan «HTTP error 429»);
                 // las descargas simultáneas se reparten entre fuentes distintas.
                 val ocupadas = trabajos.keys.mapTo(HashSet()) { it.substringBefore('|') }
-                val siguientes = cola.toList()
+                val siguientes = cola.toList().asSequence()
                     .filter { !trabajos.containsKey(it.clave) && it.clave !in errores }
                     .filter { ocupadas.add(it.fuenteId.toString()) }
-                    .take((maximo - trabajos.size).coerceAtLeast(0))
+                    .take((maximo - trabajos.size).coerceAtLeast(0)).toList()
                 if (siguientes.isEmpty() && trabajos.isEmpty()) break
                 for (t in siguientes) {
                     progreso[t.clave] = 0f
@@ -257,7 +305,7 @@ object Descargas {
                             val f = ext.fuente(t.fuenteId) ?: error("La fuente ya no está disponible")
                             motor.descargarCbz(f, t.capitulo(), tmp, t.mangaUrl) { h, tot -> if (tot > 0) progreso[t.clave] = h.toFloat() / tot }
                             alm.guardarDescarga(tmp, t.fuenteId, t.capUrl, t.mangaUrl)
-                            cola.removeAll { it.clave == t.clave }
+                            cola.remove(t)
                             guardar(ctx)
                             hechas++
                         } catch (e: CancellationException) {
@@ -265,7 +313,10 @@ object Descargas {
                         } catch (e: Exception) {
                             // Al pausar o cancelar, la petición cortada puede salir como error de red: no es un fallo del capítulo.
                             if (!isActive) throw CancellationException("Cancelada")
-                            errores[t.clave] = e.message ?: e.javaClass.simpleName
+                            errores[t.clave] = e.message?.ifBlank { null } ?: e.javaClass.simpleName
+                            fallaron++
+                            fallidasSinVer = true
+                            guardar(ctx)
                         } finally {
                             tmp.delete()
                             progreso.remove(t.clave)
@@ -280,26 +331,42 @@ object Descargas {
                 val pendientes = cola.count { it.clave !in errores }
                 val titulo = "Descargando ($pendientes en cola)"
                 val texto = enCurso?.let { "${it.mangaTitulo} · ${it.capNombre}" } ?: "Preparando…"
-                // Solo se republica la notificación cuando cambia: antes se rehacía 2,5 veces por segundo durante toda la descarga.
-                val firma = "$titulo|$texto|$hechas|$pendientes"
-                if (firma != ultimaFirma) { ultimaFirma = firma; notificar(titulo, texto, hechas, hechas + pendientes) }
+                // La barra, en centésimas de capítulo: con uno solo también avanza.
+                val total = (hechas + pendientes) * 100
+                val valor = hechas * 100 + (progreso.values.sum() * 100).toInt()
+                // Solo se republica la notificación cuando cambia (la barra, de 5 en 5 %), y como mucho cada segundo.
+                val firma = "$titulo|$texto|$hechas|$pendientes|${if (total > 0) valor * 20 / total else 0}"
+                val ahora = System.currentTimeMillis()
+                if (firma != ultimaFirma && ahora - ultimoAviso > 900) { ultimaFirma = firma; ultimoAviso = ahora; notificar(titulo, texto, valor, total) }
                 delay(400)
             }
         }
-        if (hechas > 0) {
-            val fallidas = errores.size
-            Notificaciones.mostrar(
-                ctx, Notificaciones.ID_DESCARGAS_FIN,
-                Notificaciones.base(ctx, Notificaciones.CANAL_DESCARGAS)
-                    .setContentTitle("Descargas terminadas")
-                    .setLargeIcon(Notificaciones.iconoApp(ctx))
-                    .setContentText("$hechas capítulo(s) descargado(s)" + if (fallidas > 0) " · $fallidas con error" else "")
-                    .setContentIntent(Notificaciones.abrirApp(ctx, Notificaciones.DESTINO_DESCARGAS, Notificaciones.ID_DESCARGAS_FIN))
-                    .setAutoCancel(true)
-                    .build(),
-            )
-        }
+        val fallidas = errores.size
+        val pendientes = cola.count { it.clave !in errores }
+        if (pausado && pendientes > 0) avisoFinal(
+            ctx, "Descargas en pausa", plural(pendientes, "capítulo pendiente", "capítulos pendientes"),
+            Notificaciones.accion(ctx, android.R.drawable.ic_media_play, "Reanudar", Notificaciones.ACCION_REANUDAR_DESCARGAS, 9103),
+        ) else if (hechas > 0 || fallaron > 0) avisoFinal(
+            ctx, if (hechas > 0) "Descargas terminadas" else "No se pudo descargar",
+            listOfNotNull(
+                if (hechas > 0) plural(hechas, "capítulo descargado", "capítulos descargados") else null,
+                if (fallidas > 0) plural(fallidas, "capítulo no se pudo descargar", "capítulos no se pudieron descargar") else null,
+            ).joinToString(" · "),
+            if (fallidas > 0) Notificaciones.accion(ctx, android.R.drawable.ic_menu_rotate, "Reintentar", Notificaciones.ACCION_REINTENTAR_DESCARGAS, 9104) else null,
+        )
     }
+
+    private fun avisoFinal(ctx: Context, titulo: String, texto: String, accion: androidx.core.app.NotificationCompat.Action?) = Notificaciones.mostrar(
+        ctx, Notificaciones.ID_DESCARGAS_FIN,
+        Notificaciones.base(ctx, Notificaciones.CANAL_DESCARGAS)
+            .setContentTitle(titulo)
+            .setLargeIcon(Notificaciones.iconoApp(ctx))
+            .setContentText(texto)
+            .setContentIntent(Notificaciones.abrirApp(ctx, Notificaciones.DESTINO_DESCARGAS, Notificaciones.ID_DESCARGAS_FIN))
+            .setAutoCancel(true)
+            .apply { if (accion != null) addAction(accion) }
+            .build(),
+    )
 }
 
 /** Trabajo de WorkManager que vacía la cola de descargas (en primer plano, con notificación). */
@@ -325,13 +392,8 @@ class TrabajoDescargas(ctx: Context, params: WorkerParameters) : CoroutineWorker
         try {
             Notificaciones.crearCanales(applicationContext)
             runCatching { setForeground(getForegroundInfo()) }
-            var ultimo = 0L
             Descargas.procesar(applicationContext) { titulo, texto, hechas, total ->
-                val ahora = System.currentTimeMillis()
-                if (ahora - ultimo > 900) {
-                    ultimo = ahora
-                    runCatching { setForeground(info(titulo, texto, hechas, total)) }
-                }
+                runCatching { setForeground(info(titulo, texto, hechas, total)) }
             }
         } finally {
             // Algo entró en la cola justo cuando este trabajo terminaba (o se estaba cancelando): se encadena otro.

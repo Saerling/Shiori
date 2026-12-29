@@ -408,6 +408,9 @@ private fun Contenido(almacen: Almacen, destino: String?, alConsumirDestino: () 
     // Una notificación o un enlace piden otra pantalla: se cierra el cómic que la taparía.
     LaunchedEffect(destino) { if (destino != null && abierto != null) { abierto = null; comics = almacen.cargar() } }
 
+    // Los demás servicios (MyAnimeList, Kitsu, MangaUpdates) reintentan lo que no pudieron subir.
+    LaunchedEffect(abierto == null) { if (abierto == null) Seguidores.subirPendientes(contexto) }
+
     // Con sesión de AniList: averigua el nombre de usuario y sube lo que quedó pendiente.
     // Se repite al volver a la biblioteca.
     LaunchedEffect(almacen.anilistToken, abierto == null) {

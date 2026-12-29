@@ -178,8 +178,25 @@ class ExtManager private constructor(private val app: Context) {
     private var idiomasPersonalizados = prefs.getBoolean("idiomas_pers", false)
     private fun sincronizarIdiomas() {
         if (idiomasPersonalizados) return
-        idiomas = (disponibles.map { it.lang } + instaladasRaw.map { it.lang } + "all").filter { it.isNotBlank() }.toSet()
+        idiomas = idiomasOfrecidos() + "all"
     }
+    /** Los idiomas de extensión que se pueden marcar y desmarcar; el de una sola fuente es el de esa fuente («pt-BR»), como en [instaladas]. */
+    private fun idiomasOfrecidos(): Set<String> {
+        val s = HashSet<String>()
+        disponibles.forEach { s += it.lang }
+        instaladasRaw.forEach { s += it.lang }
+        fuentesCargadas.values.forEach { l -> l.mapTo(HashSet()) { it.lang }.singleOrNull()?.let { s += it } }
+        s.removeAll { it.isBlank() }
+        return s
+    }
+    private val idiomasDeExt = androidx.compose.runtime.derivedStateOf { idiomasOfrecidos() }
+
+    /**
+     * ¿Se enseña una fuente en ese idioma? Las extensiones de varios idiomas traen algunos («es-419») que ninguna extensión tiene como
+     * suyo y no salen en la lista para marcarlos: esos siguen a su idioma base. Solo desde el hilo principal.
+     */
+    fun idiomaActivo(lang: String): Boolean = lang in idiomas || (lang !in idiomasDeExt.value &&
+        (!idiomasPersonalizados || lang.substringBefore('-') in idiomas || (lang in setOf("", "multi", "other") && "all" in idiomas)))
 
     /** Vuelve a activar todos los idiomas. */
     fun activarTodosIdiomas() {
@@ -503,6 +520,7 @@ class ExtManager private constructor(private val app: Context) {
         publicar()
         // Ya se sabe qué fuentes traen: su código se vuelve a cargar cuando se usen.
         if (faltan.size > 30) CargadorExt.soltarViejas(sinUsar = 0)
+        sincronizarIdiomas()
         if (solo == null) guardadas.limpiar(instaladas)
         guardadas.escribir()
     }
@@ -542,19 +560,54 @@ class ExtManager private constructor(private val app: Context) {
         return cambio
     }
 
+    // Antes del init: lo usa su corrutina.
+    private val candadoLeer = kotlinx.coroutines.sync.Mutex()
+    private val porLeer: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    @Volatile private var lectura: kotlinx.coroutines.Job? = null
+
     // ---- Receptores ----
     private val receptorPaquetes = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             // Android avisa de CUALQUIER app que se instala o actualiza en el móvil: solo se vuelve a mirar todo si es
             // una extensión (o lo era).
             val pkg = i.data?.schemeSpecificPart
+            // Al actualizar, Android dice primero que la vieja se fue; la nueva avisa enseguida.
+            if (i.action == Intent.ACTION_PACKAGE_REMOVED && i.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
             scope.launch {
                 val era = instaladasRaw.any { it.pkg == pkg }
                 @Suppress("DEPRECATION")
                 val es = pkg != null && runCatching { CargadorExt.esExtension(app.packageManager.getPackageInfo(pkg, PackageManager.GET_CONFIGURATIONS)) }.getOrDefault(false)
-                if (era || es || pkg == null) refrescarInstaladas()
+                if (pkg == null) refrescarInstaladas() else if (era || es) releer(pkg)
             }
         }
+    }
+
+    /** Confirmaciones de Android a la espera de que vuelvas a la app: desde segundo plano no deja abrirlas, y no avisa. */
+    private val porConfirmar: MutableMap<String, Intent> = java.util.concurrent.ConcurrentHashMap()
+    private var esperandoVuelta = false
+    private fun confirmarInstalacion(pkg: String, confirmar: Intent) {
+        val yo = android.app.ActivityManager.RunningAppProcessInfo().also { android.app.ActivityManager.getMyMemoryState(it) }
+        val a = app as? android.app.Application
+        if (a == null || yo.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) {
+            runCatching { app.startActivity(confirmar) }
+            return
+        }
+        porConfirmar[pkg] = confirmar
+        if (esperandoVuelta) return
+        esperandoVuelta = true
+        a.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityResumed(activity: android.app.Activity) {
+                a.unregisterActivityLifecycleCallbacks(this)
+                esperandoVuelta = false
+                porConfirmar.keys.toList().forEach { k -> porConfirmar.remove(k)?.let { c -> runCatching { app.startActivity(c) } } }
+            }
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
+            override fun onActivityStarted(activity: android.app.Activity) {}
+            override fun onActivityPaused(activity: android.app.Activity) {}
+            override fun onActivityStopped(activity: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
+            override fun onActivityDestroyed(activity: android.app.Activity) {}
+        })
     }
 
     private val receptorInstalacion = object : BroadcastReceiver() {
@@ -568,10 +621,14 @@ class ExtManager private constructor(private val app: Context) {
                     else i.getParcelableExtra(Intent.EXTRA_INTENT)
                     if (confirmar != null) {
                         confirmar.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        runCatching { app.startActivity(confirmar) }
+                        confirmarInstalacion(pkg, confirmar)
                     }
                 }
-                PackageInstaller.STATUS_SUCCESS -> { progreso.remove(pkg); refrescarInstaladas() }
+                // El avance se quita cuando ya se sabe la versión nueva: antes el botón volvía a decir «Actualizar» un momento.
+                PackageInstaller.STATUS_SUCCESS -> scope.launch {
+                    try { candadoLeer.withLock { leerUna(pkg) } } finally { progreso.remove(pkg) }
+                    releer(pkg)
+                }
                 PackageInstaller.STATUS_FAILURE_ABORTED -> progreso.remove(pkg)
                 else -> progreso[pkg] = Progreso(
                     Fase.ERROR,
@@ -605,7 +662,7 @@ class ExtManager private constructor(private val app: Context) {
                 CargadorExt.alFallar = { e, t -> erroresCarga[e.pkg] = t.message ?: t.javaClass.simpleName }
                 huboCambios() // desde aquí se cuentan los cambios
                 cargarCache()
-                leerInstaladas()
+                candadoLeer.withLock { leerInstaladas() }
                 // El listado (≈1500 extensiones) se vuelve a bajar como mucho cada 12 h. Antes se bajaba, se leía y se
                 // reescribía en CADA apertura, y también en cada trabajo de fondo. «Actualizar lista» lo pide siempre.
                 if (disponibles.isEmpty() || System.currentTimeMillis() - prefs.getLong("lista_en", 0L) !in 0L..CADUCA_LISTA) {
@@ -722,10 +779,14 @@ class ExtManager private constructor(private val app: Context) {
     }
 
     // ---- Lista de extensiones disponibles ----
-    fun actualizarLista() {
+    /** [alTerminar] recibe el primer listado que falló, o null. */
+    fun actualizarLista(alTerminar: ((String?) -> Unit)? = null) {
         if (cargando) return
         cargando = true
-        scope.launch { recargarLista() }
+        scope.launch {
+            recargarLista()
+            if (alTerminar != null) withContext(Dispatchers.Main) { alTerminar(errores.firstOrNull()) }
+        }
     }
 
     /** Igual que [actualizarLista] pero espera a que termine (trabajo de fondo que avisa de actualizaciones). */
@@ -769,7 +830,12 @@ class ExtManager private constructor(private val app: Context) {
                     }
                     if (primerError == null) primerError = res.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName } ?: "listado vacío"
                 }
-                if (!leido) errs += "${r.nombre}: ${primerError ?: "sin respuesta"}"
+                if (!leido) {
+                    errs += "${r.nombre}: ${primerError ?: "sin respuesta"}"
+                    // Se conserva lo que ya se sabía de ese listado: un fallo de un momento no quita sus extensiones ni sus idiomas.
+                    val c = ExtRepos.carpeta(r.url)
+                    nuevas += disponiblesTodas.filter { ExtRepos.carpeta(it.repoUrl) == c }
+                }
             }
             // Una entrada por paquete y firma (si hay copias en varios listados con la misma firma, gana la versión más alta).
             // Una copia por listado, para poder elegir de cuál instalar cuando la misma extensión está en varios.
@@ -857,9 +923,40 @@ class ExtManager private constructor(private val app: Context) {
     fun refrescarInstaladas(soloSiCambio: Boolean = false) {
         scope.launch {
             if (soloSiCambio && !huboCambios()) return@launch
-            leerInstaladas()
+            candadoLeer.withLock { leerInstaladas() }
             cargarFuentesReales()
         }
+    }
+
+    /**
+     * Cambió una extensión: se vuelve a leer solo esa. Android manda varios avisos por cada una, así que se juntan. (Con 400
+     * instaladas, «Actualizar todas» las releía todas, con sus firmas, cuatro veces por cada actualización.)
+     */
+    private fun releer(pkg: String) {
+        porLeer.add(pkg)
+        lectura?.cancel()
+        lectura = scope.launch {
+            kotlinx.coroutines.delay(500)
+            // Ya empezado no se corta: lo apuntado aquí no lo leería nadie más.
+            withContext(kotlinx.coroutines.NonCancellable) {
+                val tanda = porLeer.toList().onEach { porLeer.remove(it) }
+                candadoLeer.withLock { tanda.forEach { leerUna(it) } }
+                tanda.forEach { cargarFuentesReales(it) }
+            }
+        }
+    }
+
+    /** Como [leerInstaladas], para un solo paquete (con [candadoLeer] cogido). */
+    private fun leerUna(pkg: String) {
+        val nueva = runCatching { CargadorExt.info(app, pkg)?.let { (p, priv) -> CargadorExt.leer(app.packageManager, p, priv) } }.getOrNull()
+        if (nueva == null && instaladasRaw.none { it.pkg == pkg }) return
+        instaladasRaw = (instaladasRaw.filter { it.pkg != pkg } + listOfNotNull(nueva)).sortedBy { it.nombre.lowercase() }
+        if (nueva == null) {
+            CargadorExt.olvidar(pkg)
+            cambiarFuentesCargadas { it - pkg }
+        }
+        reducirDisponibles()
+        sincronizarIdiomas()
     }
 
     /**
@@ -1004,6 +1101,8 @@ class ExtManager private constructor(private val app: Context) {
         if (actualizandoTodas != null) return
         val lista = instaladas.mapNotNull { it.actualizacion }
         if (lista.isEmpty()) return
+        // Sin el permiso para instalar se pide una vez, no una por extensión.
+        if (faltaPermiso(lista)) { pedirPermiso("Actualizar"); return }
         // En segundo plano y una tras otra. Desde Android 12 las extensiones que instaló Shiori se actualizan sin
         // pedir confirmación (ver [abrirSesion]); en versiones anteriores Android sigue preguntando por cada una.
         scope.launch {
@@ -1030,7 +1129,7 @@ class ExtManager private constructor(private val app: Context) {
     /** Instala un APK ya en disco como extensión privada. Devuelve el error, o null si fue bien. */
     suspend fun instalarPrivadaDe(apk: File): String? = withContext(Dispatchers.IO) {
         runCatching { CargadorExt.instalarPrivada(app, apk) }.fold(
-            { leerInstaladas(); cargarFuentesReales(it); null },
+            { candadoLeer.withLock { leerUna(it) }; cargarFuentesReales(it); null },
             { it.message ?: "No se pudo instalar" },
         )
     }
@@ -1063,6 +1162,22 @@ class ExtManager private constructor(private val app: Context) {
         instalar(d)
     }
 
+    private fun faltaPermiso(lista: List<ExtDisponible>): Boolean {
+        if (extPrivadas || app.packageManager.canRequestPackageInstalls()) return false
+        val privadas = instaladasRaw.filter { it.privada }.mapTo(HashSet()) { it.pkg }
+        return lista.any { it.pkg !in privadas }
+    }
+
+    private fun pedirPermiso(boton: String) {
+        com.example.lector.ui.Avisos.mostrar("Permite instalar apps desde Shiori y vuelve a pulsar $boton")
+        runCatching {
+            app.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+
     fun instalar(e: ExtDisponible) {
         if (e.apkUrl.isBlank()) return
         val actual = progreso[e.pkg]?.fase
@@ -1084,16 +1199,7 @@ class ExtManager private constructor(private val app: Context) {
             }
             return
         }
-        if (!app.packageManager.canRequestPackageInstalls()) {
-            com.example.lector.ui.Avisos.mostrar("Permite instalar apps desde Lector y vuelve a pulsar Instalar")
-            runCatching {
-                app.startActivity(
-                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            }
-            return
-        }
+        if (!app.packageManager.canRequestPackageInstalls()) { pedirPermiso("Instalar"); return }
         scope.launch {
             try {
                 progreso[e.pkg] = Progreso(Fase.DESCARGANDO, 0)
@@ -1104,9 +1210,13 @@ class ExtManager private constructor(private val app: Context) {
                 // Las descargas van en paralelo; la instalación, en cola (espera a que termine la anterior).
                 colaInstalacion.withLock {
                     abrirSesion(e.pkg, apk)
-                    kotlinx.coroutines.withTimeoutOrNull(180_000) {
-                        while (progreso[e.pkg]?.fase == Fase.INSTALANDO) kotlinx.coroutines.delay(300)
+                    // Mientras la confirmación espera a que vuelvas a la app no corre el tiempo.
+                    var ms = 0
+                    while (progreso[e.pkg]?.fase == Fase.INSTALANDO && ms < 180_000) {
+                        kotlinx.coroutines.delay(300)
+                        if (e.pkg !in porConfirmar) ms += 300
                     }
+                    if (progreso[e.pkg]?.fase == Fase.INSTALANDO) progreso[e.pkg] = Progreso(Fase.ERROR, error = "No se confirmó la instalación")
                 }
             } catch (t: Throwable) {
                 progreso[e.pkg] = Progreso(Fase.ERROR, error = t.message ?: "Error al descargar")
@@ -1143,7 +1253,7 @@ class ExtManager private constructor(private val app: Context) {
     fun desinstalar(pkg: String) {
         if (instaladasRaw.any { it.pkg == pkg && it.privada }) {
             CargadorExt.quitarPrivada(app, pkg)
-            refrescarInstaladas()
+            releer(pkg)
             return
         }
         runCatching {
@@ -1464,6 +1574,16 @@ class ExtManager private constructor(private val app: Context) {
         // Volver a la primera página también cuenta (se olvida la guardada).
         if (pagina <= 0) paginasCap.remove(k) else paginasCap[k] = pagina
         guardarPaginasCap()
+    }
+
+    /** Olvida la página de varios capítulos («Limpiar manga»), con una sola escritura. */
+    fun olvidarPaginas(fuenteId: Long, urlManga: String, urls: Collection<String>) {
+        var cambio = false
+        urls.forEach { u ->
+            if (!migrado) restoPaginas.remove("$fuenteId|$u")
+            if (paginasCap.remove(claveTexto(fuenteId, urlManga, u)) != null) cambio = true
+        }
+        if (cambio) guardarPaginasCap()
     }
 
     private fun guardarPaginasCap() {

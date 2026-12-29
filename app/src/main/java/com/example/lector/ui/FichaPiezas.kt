@@ -90,20 +90,23 @@ fun CabeceraFichaS(
     // Píxeles desplazados de la cabecera (paralaje: la portada va más lenta que el texto, como si estuviera más lejos).
     desplazado: () -> Float = { 0f },
     estiron: () -> Float = { 0f },
+    // La entrada por orden (portada, título, botones, descripción); la ficha en línea pasa la suya, que sigue en la tabla de datos.
+    cascada: ((Int) -> Float)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val alto = altoPortadaFicha()
-    val cas = rememberCascada(title)
+    val cas = cascada ?: rememberCascada(title)
     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val forma = SuaveShape(12.dp)
         portada(
-            Modifier.entradaDesenfocada { cas(0) }.graphicsLayer {
+            // Visible desde el primer fotograma: es lo que se tocó y de donde crece la página.
+            Modifier.graphicsLayer {
                 val v = cas(0)
                 val d = desplazado().coerceAtLeast(0f)
                 // Paralaje: baja más despacio que el texto y a la vez se encoge desde arriba, así su borde de abajo nunca
                 // pisa el título; se va apagando al pasar bajo la barra.
-                translationY = (1f - v) * 30.dp.toPx() + d * 0.2f
-                scaleX = (0.88f + 0.12f * v) * (1f - (d / 2500f).coerceAtMost(0.15f)) * (1f + 0.06f * estiron().coerceIn(0f, 1.5f))
+                translationY = (1f - v) * 16.dp.toPx() + d * 0.2f
+                scaleX = (0.94f + 0.06f * v) * (1f - (d / 2500f).coerceAtMost(0.15f)) * (1f + 0.06f * estiron().coerceIn(0f, 1.5f))
                 scaleY = scaleX
                 if (d > 0f) alpha = 1f - (d / 900f).coerceIn(0f, 0.9f)
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
@@ -113,24 +116,24 @@ fun CabeceraFichaS(
                 .clip(forma).border(0.6.dp, Color.White.copy(alpha = 0.1f), forma).clickable(onClick = onCoverClick),
         )
         Spacer(Modifier.height(18.dp))
-        Box(Modifier.entradaDesenfocada { cas(1) }.padding(horizontal = MargenFicha).tocar(onTitleLongClick, onTitleClick)) {
+        Box(Modifier.entradaSuave { cas(1) }.padding(horizontal = MargenFicha).tocar(onTitleLongClick, onTitleClick)) {
             LText(title, LectorType.Hero.copy(textAlign = TextAlign.Center), maxLines = 3)
         }
-        if (creators.isNotEmpty()) LText(creators.joinToString(", "), LectorType.Body.copy(fontSize = 16.sp, textAlign = TextAlign.Center), Modifier.entradaDesenfocada { cas(2) }.padding(horizontal = MargenFicha, vertical = 2.dp), color = acento, maxLines = 1)
-        if (stats.isNotEmpty()) LText(stats, EstiloDatos.copy(textAlign = TextAlign.Center), Modifier.entradaDesenfocada { cas(3) }.padding(horizontal = MargenFicha), color = LectorColors.Muted, maxLines = 1)
+        if (creators.isNotEmpty()) LText(creators.joinToString(", "), LectorType.Body.copy(fontSize = 16.sp, textAlign = TextAlign.Center), Modifier.entradaSuave { cas(2) }.padding(horizontal = MargenFicha, vertical = 2.dp), color = acento, maxLines = 1)
+        if (stats.isNotEmpty()) LText(stats, EstiloDatos.copy(textAlign = TextAlign.Center), Modifier.entradaSuave { cas(3) }.padding(horizontal = MargenFicha), color = LectorColors.Muted, maxLines = 1)
         Spacer(Modifier.height(16.dp))
         // Una sola acción principal, a lo ancho y sin cortar su texto («Continuar · Cap. 260»); las secundarias,
         // en una fila tranquila debajo (antes compartían fila y el botón quedaba en «Continu…»).
-        BotonLeer(playLabel, onPlayClick, Modifier.entradaDesenfocada { cas(4) }.padding(horizontal = MargenFicha).fillMaxWidth(), habilitado = playEnabled)
+        BotonLeer(playLabel, onPlayClick, Modifier.entradaSuave { cas(4) }.padding(horizontal = MargenFicha).fillMaxWidth(), habilitado = playEnabled)
         Spacer(Modifier.height(10.dp))
         Row(
-            Modifier.entradaDesenfocada { cas(4) }.padding(horizontal = MargenFicha).fillMaxWidth(),
+            Modifier.entradaSuave { cas(4) }.padding(horizontal = MargenFicha).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) { actions() }
         if (!description.isNullOrBlank()) {
             Spacer(Modifier.height(16.dp))
-            Box(Modifier.entradaDesenfocada { cas(5) }.fillMaxWidth().padding(horizontal = MargenFicha).clickable(onClick = onDescriptionLongClick)) {
+            Box(Modifier.entradaSuave { cas(5) }.fillMaxWidth().padding(horizontal = MargenFicha).clickable(onClick = onDescriptionLongClick)) {
                 LText(description, EstiloCuerpo, color = LectorColors.Text.copy(alpha = 0.78f), maxLines = 4)
             }
         }
@@ -147,16 +150,18 @@ fun BarraFicha(
     progreso: () -> Float, titulo: String, fondo: State<Color>, onBack: () -> Unit,
     seleccion: SeleccionFicha?, trailing: @Composable RowScope.() -> Unit,
 ) {
-    val p = if (seleccion != null) 1f else progreso()
+    // Se lee al dibujar: plegar la portada no rehace la barra en cada fotograma.
+    val eligiendoAhora = seleccion != null
+    val pegada by remember(eligiendoAhora, progreso) { derivedStateOf { eligiendoAhora || progreso() > 0.95f } }
     Box(Modifier.fillMaxWidth()) {
-        Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.then(if (TemaActual.conLuz) Modifier.fondoCabecera() else Modifier.background(fondo.value.copy(alpha = 0.96f))))
-        if (p > 0.95f) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(0.6.dp).background(LectorColors.Linea))
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = if (eligiendoAhora) 1f else progreso() }.then(if (TemaActual.conLuz) Modifier.fondoCabecera() else Modifier.background(fondo.value.copy(alpha = 0.96f))))
+        if (pegada) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(0.6.dp).background(LectorColors.Linea))
         AnimatedContent(seleccion != null, label = "barraFicha") { eligiendo ->
             Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (eligiendo && seleccion != null) {
                     BotonCirculo(Icons.Rounded.Close, "Cerrar selección", seleccion.cerrar)
                     Spacer(Modifier.width(12.dp))
-                    LText("${seleccion.cuenta} elegidos", EstiloFilaTitulo.copy(fontSize = 17.sp), Modifier.weight(1f))
+                    LText(plural(seleccion.cuenta, "elegido", "elegidos"), EstiloFilaTitulo.copy(fontSize = 17.sp), Modifier.weight(1f))
                     BotonCirculo(Icons.Rounded.Refresh, "Invertir selección", seleccion.invertir)
                     Spacer(Modifier.width(8.dp))
                     BotonCirculo(Icons.Rounded.Check, "Elegir todos", seleccion.alternarTodo, activo = seleccion.todo)

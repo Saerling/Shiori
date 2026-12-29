@@ -122,6 +122,15 @@ fun Modifier.anchoLectura(): Modifier = this.fillMaxWidth().wrapContentWidth(Ali
 
 val AnchoLecturaMax = 840.dp
 
+/** Velo del alto de la barra de estado que sale al bajar: lo que pasa por debajo no se mezcla con la hora. [bajado] en píxeles. */
+@Composable
+fun VeloEstado(bajado: () -> Float, modifier: Modifier = Modifier) {
+    Box(
+        modifier.fillMaxWidth().graphicsLayer { alpha = (bajado() / 24.dp.toPx()).coerceIn(0f, 1f) }
+            .fondoCabecera().windowInsetsTopHeight(WindowInsets.statusBars),
+    )
+}
+
 @Composable
 fun PaginaAjustes(titulo: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     PaginaSilencio(titulo, onBack, content = content)

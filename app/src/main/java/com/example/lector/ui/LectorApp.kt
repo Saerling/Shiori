@@ -481,6 +481,8 @@ fun Inicio(
     // el muelle con el que se abre; al volver, avanza con una curva suave de 560 ms.
     val abiertaEncima = detalleId != null || pila.isNotEmpty()
     val retroceso = remember { androidx.compose.animation.core.Animatable(0f) }
+    // Si la de encima no crece desde una portada, la de debajo se apaga antes de que se lea la nueva (no se cruzan los textos).
+    val conOrigen = remember { booleanArrayOf(false) }
     LaunchedEffect(abiertaEncima) {
         // HomeRecedeSpring / HomeReturnEase  (NavigationBuilder): escala 0,92 y alfa 0,45 (ver graphicsLayer).
         if (abiertaEncima) retroceso.animateTo(1f, spring(dampingRatio = 0.88f, stiffness = 150f, visibilityThreshold = 0.001f))
@@ -526,7 +528,7 @@ fun Inicio(
                 if (r > 0f) {
                     val e = 1f - 0.08f * r
                     scaleX = e; scaleY = e
-                    alpha = 1f - 0.55f * r
+                    alpha = if (abiertaEncima && detalleId == null && !conOrigen[0] && GestoAtras.progreso == 0f) (1f - r / 0.3f).coerceAtLeast(0f) else 1f - 0.55f * r
                 }
             },
             // Como el NavHost  (MainActivity): un octavo de pantalla hacia el lado de la pestaña nueva con el
@@ -745,7 +747,10 @@ fun Inicio(
                 val visibleR = r in pila && detalleId == null
                 val antes = remember { booleanArrayOf(false) }
                 val rectFicha = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
-                if (visibleR && !antes[0]) rectFicha[0] = if (r == Ruta.Ficha && !Mov.reducido) OrigenToque.rect.also { OrigenToque.rect = null } else null
+                if (visibleR && !antes[0]) {
+                    rectFicha[0] = if (r == Ruta.Ficha && !Mov.reducido) OrigenToque.rect.also { OrigenToque.rect = null } else null
+                    conOrigen[0] = rectFicha[0] != null
+                }
                 antes[0] = visibleR
                 val conContenedor = r == Ruta.Ficha && rectFicha[0] != null
                 AnimatedVisibility(
@@ -754,11 +759,12 @@ fun Inicio(
                     // Si se abrió tocando una portada (ficha), la página crece DESDE esa portada (container transform de
                     // ); si no, crece desde el punto tocado.
                     // Sin portada de origen, : la lista de la fuente es una página normal (un octavo de pantalla +
-                    // fundido de 200) y la ficha y el lector son rutas «de portada» (fadeIn 300; al cerrar, scaleOut 260 a
+                    // fundido de 200) y la ficha y el lector son rutas «de portada» (fundido; el de la ficha es corto porque sus
+                    // piezas entran después, en orden; al cerrar, scaleOut 260 a
                     // 0,82 desde (0,5, 0,22) + fadeOut 180).
                     enter = if (Mov.reducido) fadeIn(tween(120)) else if (conContenedor) fadeIn(tween(90))
                         else if (r == Ruta.FuenteDetalle) slideInHorizontally { it / 8 } + fadeIn(tween(200))
-                        else fadeIn(tween(300)),
+                        else fadeIn(tween(if (r == Ruta.Ficha) 120 else 300)),
                     exit = if (Mov.reducido) fadeOut(tween(100)) else if (conContenedor && detalleId == null) fadeOut(tween(200, delayMillis = 380))
                         else if (r == Ruta.FuenteDetalle) slideOutHorizontally { it / 8 } + fadeOut(tween(200))
                         else scaleOut(tween(260), targetScale = 0.82f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.22f)) +
@@ -788,8 +794,8 @@ fun Inicio(
                             else androidx.compose.animation.AnimatedContent(
                                 targetState = (fuenteId ?: 0L) to m,
                                 transitionSpec = {
-                                    (fadeIn(tween(260)) + scaleIn(tween(320, easing = EnfasisEasing), initialScale = 0.94f)) togetherWith
-                                        fadeOut(tween(180))
+                                    (fadeIn(tween(200, delayMillis = 90)) + scaleIn(tween(320, easing = EnfasisEasing), initialScale = 0.94f)) togetherWith
+                                        fadeOut(tween(90))
                                 },
                                 contentKey = { "${it.first}|${it.second.url}" },
                                 label = "ficha",
@@ -937,13 +943,21 @@ private val AnchoCromoMax = 520.dp
 
 /** Marca una portada como origen del «container transform»: al pulsarla se guarda su rectángulo. */
 fun Modifier.origenTransicion(): Modifier = composed {
-    val c = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
-    this.then(androidx.compose.ui.Modifier.onGloballyPositioned { c[0] = it }).pointerInput(Unit) {
-        awaitPointerEventScope {
-            while (true) {
-                val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                if (ev.changes.any { it.pressed && !it.previousPressed }) c[0]?.takeIf { it.isAttached }?.let { OrigenToque.rect = it.boundsInRoot() }
-            }
+    val a = remember { AnclaOrigen() }
+    this.anclaOrigen(a).tocaOrigen(a)
+}
+
+/**
+ * Lo mismo para piezas con el nombre debajo o al lado: la portada lleva [anclaOrigen] y toda la pieza [tocaOrigen], así
+ * tocar el nombre también abre la página desde su portada.
+ */
+class AnclaOrigen { var c: androidx.compose.ui.layout.LayoutCoordinates? = null }
+fun Modifier.anclaOrigen(a: AnclaOrigen): Modifier = this.onGloballyPositioned { a.c = it }
+fun Modifier.tocaOrigen(a: AnclaOrigen): Modifier = this.pointerInput(a) {
+    awaitPointerEventScope {
+        while (true) {
+            val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+            if (ev.changes.any { it.pressed && !it.previousPressed }) a.c?.takeIf { it.isAttached }?.let { OrigenToque.rect = it.boundsInRoot() }
         }
     }
 }

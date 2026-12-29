@@ -104,6 +104,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -112,6 +113,13 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+
+/** Lo que empieza en la ficha y debe terminar aunque salgas de ella (añadir, quitar, borrar descargas). */
+private val ambitoFicha = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+/** Parecidos y recomendaciones de las últimas fichas abiertas («fuente|dirección»): volver a una no los pide otra vez. */
+private val parecidosVistos = LruCache<String, List<MangaFuente>>(60)
+private val recsVistas = LruCache<String, List<ResultadoAnilist>>(60)
 
 private fun estadoTexto(e: Int) = when (e) {
     1 -> "En emisión"
@@ -124,7 +132,7 @@ private fun estadoTexto(e: Int) = when (e) {
 }
 
 private fun fechaTexto(ms: Long): String =
-    if (ms <= 0) "" else SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(ms))
+    if (ms <= 0) "" else SimpleDateFormat("d MMM yyyy", Locale("es")).format(Date(ms))
 
 private fun numeroTexto(n: Float): String =
     if (n < 0) "" else if (n % 1f == 0f) n.toInt().toString() else n.toString()
@@ -186,7 +194,9 @@ fun FichaMangaScreen(
     var verPortada by remember { mutableStateOf(false) }
     var editarInfo by remember { mutableStateOf(false) }
     var seguimiento by remember { mutableStateOf(false) }
-    var recomendaciones by remember { mutableStateOf<List<ResultadoAnilist>?>(null) }
+    var recomendaciones by remember { mutableStateOf(recsVistas.get("${fuenteId}|${manga.url}")) }
+    // Parecidos y recomendaciones se piden cuando su apartado se acerca a la pantalla, no al abrir.
+    var pedirExtras by remember { mutableStateOf(PruebaAuto.abrirRecomendacion) }
     var abriendoRec by remember { mutableStateOf<Int?>(null) }
     var otrosSeguimientos by remember { mutableStateOf(false) }
     var combinando by remember { mutableStateOf(false) }
@@ -197,10 +207,17 @@ fun FichaMangaScreen(
     var ajustesFuente by remember { mutableStateOf(false) }
     val clNotas = "${fuenteId}|${manga.url}"
     var notas by remember(clNotas) { mutableStateOf(ctx.getSharedPreferences("notas", android.content.Context.MODE_PRIVATE).getString(clNotas, "").orEmpty()) }
-    var parecidos by remember { mutableStateOf<List<MangaFuente>?>(null) }
+    var parecidos by remember { mutableStateOf(parecidosVistos.get(clNotas)) }
     // Vista previa de páginas (como TachiyomiSY/Komikku): miniaturas del primer capítulo, al pedirlas.
     var vistaPrevia by remember { mutableStateOf<List<androidx.compose.ui.graphics.ImageBitmap?>?>(null) }
     var cargandoVista by remember { mutableStateOf(false) }
+
+    // Los capítulos que la extensión esconde se buscan en la web con la ficha ya a la vista: se suman cuando aparecen.
+    LaunchedEffect(fuenteId, manga.url) {
+        Motor.fichasCompletadas.collect { (id, url) ->
+            if (id == fuenteId && url == manga.url) withContext(Dispatchers.IO) { CacheFichas.leer(id, url) }?.let { if (ficha != null) ficha = it }
+        }
+    }
 
     // También cuando la fuente aparece después (al volver a la app, las extensiones tardan un momento en leerse).
     LaunchedEffect(fuenteId, manga.url, recarga, f != null) {
@@ -223,13 +240,13 @@ fun FichaMangaScreen(
             val antes = ficha
             if (antes == null) cargando = true
             error = null
-            val r = runCatching { motor.ficha(f, manga) }
+            val r = runCatching { motor.ficha(f, manga, buscarOcultos = true) }
             r.onSuccess { nueva ->
                 ficha = nueva; cargada = nueva
                 if (antes != null) {
                     val viejas = antes.capitulos.mapTo(HashSet()) { it.url }
                     val nuevos = nueva.capitulos.count { it.url !in viejas }
-                    Avisos.mostrar(if (nuevos > 0) "$nuevos capítulos nuevos" else "Ficha actualizada: sin capítulos nuevos")
+                    Avisos.mostrar(if (nuevos > 0) plural(nuevos, "capítulo nuevo", "capítulos nuevos") else "Ficha actualizada: sin capítulos nuevos")
                 }
             }.onFailure {
                 // Salir de la ficha mientras carga cancela la petición: no es un error que haya que mostrar.
@@ -279,21 +296,27 @@ fun FichaMangaScreen(
     val generos = if (editado) comic!!.generos else fi?.detalle?.generos.orEmpty()
 
     // Parecidos de la fuente: los relacionados de la extensión o, si no da, una búsqueda por su primer género.
-    LaunchedEffect(fi != null) {
-        if (fi == null || parecidos != null || f == null || motor == null) return@LaunchedEffect
-        val rel = runCatching { motor.relacionados(f, manga) }.getOrDefault(emptyList())
-        parecidos = rel.ifEmpty {
+    LaunchedEffect(fi != null, pedirExtras) {
+        if (!pedirExtras || fi == null || parecidos != null || f == null || motor == null) return@LaunchedEffect
+        var fallo = false
+        val rel = runCatching { motor.relacionados(f, manga) }.onFailure { fallo = true }.getOrDefault(emptyList())
+        ensureActive()
+        val l = rel.ifEmpty {
             val g = fi.detalle.generos.firstOrNull()
             if (g == null) emptyList()
-            else runCatching { motor.buscar(f, g, 1).mangas.filter { it.url != manga.url }.distinctBy { it.url }.take(15) }.getOrDefault(emptyList())
+            else runCatching { motor.buscar(f, g, 1).mangas.filter { it.url != manga.url }.distinctBy { it.url }.take(15) }.onFailure { fallo = true }.getOrDefault(emptyList())
         }
+        ensureActive()
+        if (l.isNotEmpty() || !fallo) parecidosVistos.put(clNotas, l)
+        parecidos = l
     }
 
     // Recomendaciones (AniList) del título.
-    LaunchedEffect(tituloFicha, fi != null) {
-        if (fi != null && recomendaciones == null) {
+    LaunchedEffect(tituloFicha, fi != null, pedirExtras) {
+        if (pedirExtras && fi != null && recomendaciones == null) {
             recomendaciones = withContext(Dispatchers.IO) {
                 runCatching { Anilist.recomendaciones(tituloFicha).distinctBy { it.id } }
+                    .onSuccess { recsVistas.put(clNotas, it) }
                     .onSuccess { android.util.Log.i("LectorPrueba", "recomendaciones de «$tituloFicha»: ${it.size}") }
                     .onFailure { android.util.Log.w("LectorPrueba", "recomendaciones de «$tituloFicha»: error ${it.message}") }
                     .getOrDefault(emptyList())
@@ -310,29 +333,25 @@ fun FichaMangaScreen(
         (if (conTema && !TemaActual.conLuz) paleta?.fondo else null) ?: fondoBase, tween(800), label = "fondoFicha",
     )
 
-    // Corazón "En biblioteca": añade (descargando la portada) o quita el manga.
+    // Corazón "En biblioteca": añade o quita el manga. Primero se guarda (el corazón cambia al momento) y la portada se baja después.
     fun anadirABiblioteca() {
         if (f == null || motor == null || guardando) return
         guardando = true
-        scope.launch {
-            val titulo = fi?.detalle?.titulo ?: manga.titulo
-            val urlPortada = fi?.detalle?.portadaUrl ?: manga.portadaUrl
-            val portada = withContext(Dispatchers.IO) {
-                urlPortada?.let {
-                    runCatching { Imagenes.cargar(it, motor.cabeceras(f), 400, f.id) }.getOrNull()?.asAndroidBitmap()
-                }
-            }
-            val leidos = fi?.capitulos?.count { ext.esLeido(f.id, manga.url, it.url) } ?: 0
-            withContext(Dispatchers.IO) {
+        val titulo = fi?.detalle?.titulo ?: manga.titulo
+        val urlPortada = fi?.detalle?.portadaUrl ?: manga.portadaUrl
+        ambitoFicha.launch {
+            val nuevo = withContext(Dispatchers.IO) {
+                val leidos = fi?.capitulos?.count { ext.esLeido(f.id, manga.url, it.url) } ?: 0
                 almacen.anadirEnLinea(
-                    f.id, manga.url, titulo, urlPortada, portada, fi?.capitulos?.size ?: 0, leidos,
+                    f.id, manga.url, titulo, urlPortada, null, fi?.capitulos?.size ?: 0, leidos,
                     autor = fi?.detalle?.autor, estado = fi?.detalle?.estado ?: 0, generos = fi?.detalle?.generos.orEmpty(),
                     descripcion = fi?.detalle?.descripcion,
-                )
-                // Los capítulos que hay ahora son la base: solo lo que salga después contará como novedad.
-                fi?.let {
-                    almacen.registrarCapitulos(f.id, manga.url, titulo, urlPortada, it.capitulos)
-                    almacen.actualizarInfoEnLinea(f.id, manga.url, null, 0, emptyList(), null, null, it.capitulos.maxOfOrNull { c -> c.fecha } ?: 0L)
+                ).also {
+                    // Los capítulos que hay ahora son la base: solo lo que salga después contará como novedad.
+                    if (fi != null) {
+                        almacen.registrarCapitulos(f.id, manga.url, titulo, urlPortada, fi.capitulos)
+                        almacen.actualizarInfoEnLinea(f.id, manga.url, null, 0, emptyList(), null, null, fi.capitulos.maxOfOrNull { c -> c.fecha } ?: 0L)
+                    }
                 }
             }
             guardando = false
@@ -341,15 +360,23 @@ fun FichaMangaScreen(
             Avisos.mostrar("Añadido a la biblioteca")
             // Como en Komikku: al añadir, pregunta las categorías (si hay).
             if (almacen.catDefecto.isBlank() && almacen.categorias().isNotEmpty()) dialogoCats = true
+            if (urlPortada != null) runCatching { Imagenes.cargar(urlPortada, motor.cabeceras(f), 400, f.id) }.getOrNull()
+                ?.let { com.example.lector.Portadas.guardarRemota(almacen, nuevo.id, it) }
         }
     }
 
     fun alternarBiblioteca() {
         if (f == null || motor == null || guardando) return
         if (enBiblioteca != null) {
-            almacen.quitarEnLinea(f.id, manga.url)
-            alRecargar()
-            Avisos.mostrar("Quitado de la biblioteca")
+            guardando = true
+            ambitoFicha.launch {
+                val volver = withContext(Dispatchers.IO) { almacen.quitarEnLineaConVuelta(f.id, manga.url) }
+                guardando = false
+                alRecargar()
+                if (volver != null) Avisos.mostrar("Quitado de la biblioteca", "Deshacer") {
+                    ambitoFicha.launch { withContext(Dispatchers.IO) { volver() }; alRecargar() }
+                }
+            }
             return
         }
         // ¿Ya está en la biblioteca desde otra fuente? Entonces se pregunta antes (ver, migrar o añadir igualmente).
@@ -397,16 +424,18 @@ fun FichaMangaScreen(
     val leidosAhora = ext.leidos
     val marcadosAhora = ext.marcados
     val versionDesc = Descargas.version.value + almacen.version
+    val miraDescargas = { x: com.example.lector.ext.ExtManager.FiltroCaps -> x.descargados != com.example.lector.Tri.IGNORAR }
     val ocultos = ext.gruposOcultos(f.id, manga.url)
     // Filtro y orden de capítulos propios de este manga (no afecta a los demás).
     var filtroCaps by remember(f?.id, manga.url) { mutableStateOf(f?.let { ext.filtroCapsDe(it.id, manga.url) } ?: ext.filtroCapsPredeterminado()) }
     fun cambiarFiltroCaps(nuevo: com.example.lector.ext.ExtManager.FiltroCaps) { filtroCaps = nuevo; f?.let { ext.guardarFiltroCaps(it.id, manga.url, nuevo) } }
-    val visibles = remember(fi, leidosAhora, marcadosAhora, versionDesc, filtroCaps, ocultos) {
+    val visibles = remember(fi, leidosAhora, marcadosAhora, if (miraDescargas(filtroCaps)) versionDesc else 0, filtroCaps, ocultos) {
         val base = fi?.capitulos?.withIndex()?.toList().orEmpty()
         val filtrados = base.filter { iv ->
             (iv.value.scanlator == null || iv.value.scanlator !in ocultos) &&
             filtroCaps.noLeidos.deja(!ext.esLeido(f.id, manga.url, iv.value.url)) &&
-                filtroCaps.descargados.deja(almacen.estaDescargado(f.id, manga.url, iv.value.url)) &&
+                // Mirar los archivos de cada capítulo cuesta: solo si ese filtro está puesto.
+                (!miraDescargas(filtroCaps) || filtroCaps.descargados.deja(almacen.estaDescargado(f.id, manga.url, iv.value.url))) &&
                 filtroCaps.marcados.deja(ext.esMarcado(f.id, manga.url, iv.value.url))
         }
         val desc = filtroCaps.descendente
@@ -426,7 +455,9 @@ fun FichaMangaScreen(
     // La banda de la portada marca cuándo aparece la barra de arriba.
     val altoPortada = altoPortadaFicha()
     val plegado = rememberPlegadoFicha(listaCab, altoPortada)
-    val morph: () -> Float = { plegado.value }
+    val morph: () -> Float = remember(plegado) { { plegado.value } }
+    // Entrada en orden: portada, título, botones, descripción y, lo último, la tabla y lo de debajo.
+    val cas = rememberCascada(clNotas)
     val revelados = rememberVistos()
     // La mayoría de fuentes listan el capítulo más nuevo primero: el primero a leer es el último sin leer.
     // Al leer se respetan los filtros y el tipo de orden de la lista (como Mihon/Komikku): el lector recibe solo esos
@@ -462,7 +493,7 @@ fun FichaMangaScreen(
         if (urls.isEmpty()) return
         ext.marcarLeidos(f.id, manga.url, urls)
         progreso()
-        Avisos.mostrar("Marcados ${urls.size} capítulos como leídos")
+        Avisos.mostrar(plural(urls.size, "capítulo marcado como leído", "capítulos marcados como leídos"))
     }
     // Al abrir la ficha, si está activado: trae el progreso más alto de los servicios vinculados.
     LaunchedEffect(fi != null, enBiblioteca?.id) {
@@ -471,6 +502,29 @@ fun FichaMangaScreen(
         val remoto = progresoRemoto(ctx, almacen, cid) ?: return@LaunchedEffect
         kotlinx.coroutines.yield()
         if (remoto > leidoHasta()) traerProgreso(remoto)
+    }
+    // Vinculado por volúmenes (así venía marcado antes, también en mangas de fuentes): leer capítulos no sube nada. Se ofrece
+    // contar por capítulos, una sola vez por manga.
+    LaunchedEffect(fi != null, enBiblioteca?.id) {
+        val cid = enBiblioteca?.id
+        if (fi == null || cid == null || reanudarCap != null) return@LaunchedEffect
+        val s = almacen.seguimientoDe(cid)?.takeIf { it.volumenes } ?: return@LaunchedEffect
+        val p = com.example.lector.Seguidores.prefs(ctx)
+        if (p.getBoolean("vol_visto_$cid", false)) return@LaunchedEffect
+        delay(1200)
+        p.edit().putBoolean("vol_visto_$cid", true).apply()
+        Avisos.mostrar("En AniList este manga cuenta por volúmenes: no avanza al leer", "Contar capítulos") {
+            almacen.guardarSeguimiento(cid, s.copy(volumenes = false, numero = leidoHasta()))
+            almacen.marcarSincronizacion(cid, true)
+            ambitoFicha.launch { withContext(Dispatchers.IO) { almacen.sincronizarAnilist(cid) } }
+        }
+    }
+    // Borra varias descargas a la vez, sin parar la pantalla.
+    fun borrarDescargas(urls: Collection<String>) {
+        ambitoFicha.launch {
+            withContext(Dispatchers.IO) { almacen.borrarDescargas(f.id, manga.url, urls.filter { almacen.estaDescargado(f.id, manga.url, it) }) }
+            Descargas.version.value++
+        }
     }
     // Marcado a mano (Komikku): borra las descargas y sube el progreso al seguimiento, según los ajustes.
     fun trasMarcarLeidos(urls: Collection<String>) {
@@ -528,12 +582,12 @@ fun FichaMangaScreen(
                 val stats = buildString {
                     estadoPub?.let { append(estadoTexto(it)) }
                     if (autores.isNotEmpty()) { if (isNotEmpty()) append(" en ") else append("En "); append(f.nombre) }
-                    fi?.let { if (isNotEmpty()) append(" · "); append("${it.capitulos.size} capítulos") }
+                    fi?.let { if (isNotEmpty()) append(" · "); append(plural(it.capitulos.size, "capítulo", "capítulos")) }
                 }
                 CabeceraFichaS(
                     portada = portadaNitida, acento = acento,
                     desplazado = { if (listaCab.firstVisibleItemIndex == 0) listaCab.firstVisibleItemScrollOffset.toFloat() else 0f },
-                    estiron = { estadoTirar.distanceFraction },
+                    estiron = { estadoTirar.distanceFraction }, cascada = cas,
                     title = tituloFicha, creators = creadores, stats = stats,
                     playLabel = textoLeer, playEnabled = fi != null && fi.capitulos.isNotEmpty(),
                     onPlayClick = { fi?.capitulos?.getOrNull(sig)?.let { leerCap(it, paginaSig) } },
@@ -553,7 +607,7 @@ fun FichaMangaScreen(
                         AccionRedonda(Icons.Rounded.List, "Categorías", onClick = { dialogoCats = true })
                     }
                     Spacer(Modifier.width(4.dp))
-                    AccionRedonda(Icons.Rounded.ArrowForward, "Abrir en WebView", onClick = abrirNavegador)
+                    AccionRedonda(Iconos.Globo, "Abrir la web", onClick = abrirNavegador)
                     if (fi != null && fi.capitulos.isNotEmpty()) {
                         Spacer(Modifier.width(4.dp))
                         // Menú de descargas en lote (como Komikku): siguiente, siguientes N, no leídos o todos.
@@ -591,23 +645,23 @@ fun FichaMangaScreen(
                                 "Estado" to estadoPub?.let { estadoTexto(it) },
                                 "Autor" to autor,
                                 "Fuente" to f.nombre,
-                                "Capítulos" to "${fi.capitulos.size} · $leidos leídos",
+                                "Capítulos" to "${fi.capitulos.size} · " + plural(leidos, "leído", "leídos"),
                                 "Actualizado" to fi.capitulos.maxOfOrNull { it.fecha }?.takeIf { it > 0 }?.let { fechaTexto(it) },
                             ),
-                            Modifier.padding(horizontal = MargenFicha, vertical = 6.dp),
+                            Modifier.entradaSuave { cas(6) }.padding(horizontal = MargenFicha, vertical = 6.dp),
                         )
                     }
                 }
                 if (generos.isNotEmpty()) {
                     item(key = "generos", contentType = "generos") {
-                        FilaEtiquetas(generos, Modifier.padding(horizontal = MargenFicha, vertical = 6.dp)) { alGenero(it) }
+                        FilaEtiquetas(generos, Modifier.entradaSuave { cas(6) }.padding(horizontal = MargenFicha, vertical = 6.dp)) { alGenero(it) }
                     }
                 }
                 // (La tarjeta «Último capítulo» se quitó: repetía el botón principal y la primera fila de la lista.)
                 // Acciones: seguimiento, editar, migrar, compartir y buscar en otras fuentes.
                 item {
                     Row(
-                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = MargenFicha - 8.dp, vertical = 8.dp),
+                        Modifier.entradaSuave { cas(6) }.horizontalScroll(rememberScrollState()).padding(horizontal = MargenFicha - 8.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ConAcento(acento) {
@@ -663,8 +717,8 @@ fun FichaMangaScreen(
                 }
                 // Vista previa de las primeras páginas del primer capítulo (se cargan al pedirlas: no gasta datos sin querer).
                 if (fi.capitulos.isNotEmpty()) item {
-                    Column(Modifier.padding(top = 28.dp)) {
-                        TituloSeccionS("Vista previa", Modifier.padding(bottom = 8.dp), trailing = {
+                    Column(Modifier.entradaSuave { cas(6) }.animateContentSize(Muelles.efectosLento())) {
+                        TituloSeccionS("Vista previa", trailing = {
                             if (vistaPrevia == null && !cargandoVista) PillButton("Ver páginas", Icons.Rounded.ArrowForward, {
                                 cargandoVista = true
                                 scope.launch {
@@ -680,7 +734,7 @@ fun FichaMangaScreen(
                         })
                         val vp = vistaPrevia
                         when {
-                            cargandoVista -> BonesPortadas()
+                            cargandoVista -> BonesPortadas(ancho = 92.dp, alto = 138.dp, altoTexto = 0.dp)
                             vp != null && vp.isEmpty() -> Text("No se pudieron cargar las páginas.", Modifier.padding(horizontal = MargenFicha), style = EstiloDatos.copy(fontSize = 12.sp), color = LectorColors.Muted)
                             vp != null -> LazyRow(contentPadding = PaddingValues(horizontal = MargenFicha), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 items(vp.size) { i ->
@@ -700,8 +754,9 @@ fun FichaMangaScreen(
                 // Parecidos de la propia fuente: SIEMPRE hay un apartado (lo que dé la extensión o, si no, su mismo género).
                 item {
                     val lista = parecidos
-                    Column(Modifier.padding(top = 28.dp)) {
-                        TituloSeccionS("Parecidos en ${f.nombre}", Modifier.padding(bottom = 8.dp))
+                    LaunchedEffect(Unit) { pedirExtras = true }
+                    Column(Modifier.entradaSuave { cas(6) }.animateContentSize(Muelles.efectosLento())) {
+                        TituloSeccionS("Parecidos en ${f.nombre}")
                         when {
                             lista == null -> BonesPortadas()
                             lista.isEmpty() -> Text("Esta fuente no da parecidos para este manga.", Modifier.padding(horizontal = MargenFicha), style = EstiloDatos.copy(fontSize = 12.sp), color = LectorColors.Muted)
@@ -710,7 +765,7 @@ fun FichaMangaScreen(
                                     Column(Modifier.width(96.dp).press3D().pressable { alAbrirOtro(f, m) }) {
                                         ImagenRemota(m.portadaUrl, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(formaPortada(0.75f)), motor.cabeceras(f), fuenteId = f.id)
                                         Spacer(Modifier.height(6.dp))
-                                        Text(m.titulo, style = EstiloFilaSub.copy(fontWeight = FontWeight.SemiBold), color = LectorColors.Text.copy(alpha = 0.86f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text(m.titulo, style = EstiloFilaSub.copy(fontWeight = FontWeight.SemiBold), color = LectorColors.Text.copy(alpha = 0.86f), minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
@@ -718,11 +773,14 @@ fun FichaMangaScreen(
                     }
                 }
                 // Recomendaciones (AniList): tocar una la busca en la fuente de esta ficha y abre su ficha.
+                // Mientras llegan guarda el sitio con sus medidas; si no hay, se cierra sin salto.
                 val recs = recomendaciones
-                if (!recs.isNullOrEmpty()) item(key = "recs") {
-                    Column(Modifier.padding(top = 28.dp)) {
-                        TituloSeccionS("Recomendaciones", Modifier.padding(bottom = 8.dp))
-                        LazyRow(contentPadding = PaddingValues(horizontal = MargenFicha), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                item(key = "recs") {
+                    Column(Modifier.fillMaxWidth().animateContentSize(Muelles.efectosLento())) {
+                        if (recs != null && recs.isEmpty()) return@Column
+                        TituloSeccionS("Recomendaciones")
+                        if (recs == null) BonesPortadas()
+                        else LazyRow(contentPadding = PaddingValues(horizontal = MargenFicha), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(recs, key = { it.id }) { r ->
                                 Column(Modifier.width(96.dp).press3D().pressable { abrirRecomendacion(r) }) {
                                     Box {
@@ -733,7 +791,7 @@ fun FichaMangaScreen(
                                         ) { IndicadorCarga(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.dp, estado = null) }
                                     }
                                     Spacer(Modifier.height(6.dp))
-                                    Text(r.titulo, style = EstiloFilaSub.copy(fontWeight = FontWeight.SemiBold), color = LectorColors.Text.copy(alpha = 0.86f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(r.titulo, style = EstiloFilaSub.copy(fontWeight = FontWeight.SemiBold), color = LectorColors.Text.copy(alpha = 0.86f), minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -860,7 +918,7 @@ fun FichaMangaScreen(
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             PillButton("Reintentar", Icons.Rounded.Refresh, { recarga++ })
-                            PillButton("Abrir en WebView", Icons.Rounded.ArrowForward, abrirNavegador)
+                            PillButton("Abrir la web", Iconos.Globo, abrirNavegador)
                         }
                     }
                 }
@@ -906,7 +964,7 @@ fun FichaMangaScreen(
                 )
                 Spacer(Modifier.width(8.dp))
             }
-            BotonBarraFicha(Icons.Rounded.ArrowForward, "Abrir en el navegador", abrirNavegador)
+            BotonBarraFicha(Iconos.Globo, "Abrir la web", abrirNavegador)
             Spacer(Modifier.width(8.dp))
             Box {
                 BotonBarraFicha(Icons.Rounded.MoreVert, "Más", { menuFicha = true })
@@ -924,12 +982,13 @@ fun FichaMangaScreen(
                         op("Editar información") { editarInfo = true }
                     }
                     op("Ver recomendaciones") {
-                        scope.launch {
-                            if (recomendaciones.isNullOrEmpty()) { Avisos.mostrar(if (recomendaciones == null) "Buscando recomendaciones…" else "No hay recomendaciones"); return@launch }
-                            repeat(30) {
-                                listaCab.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "recs" }?.let { listaCab.animateScrollToItem(it.index); return@launch }
-                                listaCab.scrollBy(900f)
-                            }
+                        pedirExtras = true
+                        if (fi == null) Avisos.mostrar("La ficha aún se está cargando")
+                        else if (recomendaciones?.isEmpty() == true) Avisos.mostrar("No hay recomendaciones para este manga")
+                        else {
+                            // Su sitio en la lista: tras cabecera, datos, acciones, fuentes unidas y parecidos, más lo que a veces no está.
+                            val sitioRecs = 5 + listOf(generos.isNotEmpty(), notas.isNotBlank(), fi.capitulos.isNotEmpty()).count { it }
+                            scope.launch { listaCab.animateScrollToItem(sitioRecs, -margenBarra) }
                         }
                     }
                     op("Abrir carpeta") { abrirCarpeta(ctx, com.example.lector.CarpetaApp.descargas(ctx)) }
@@ -939,11 +998,11 @@ fun FichaMangaScreen(
             }
         }
 
+        // Al irse sigue enseñando las últimas acciones: la barra entra y sale deslizándose.
+        val acciones = remember { arrayOf<List<AccionBarra>>(emptyList()) }
         if (enSeleccion) {
             val elegidos = fi?.capitulos?.filter { it.url in seleccion }.orEmpty()
-            BarraAcciones(
-                visible = true, modifier = Modifier.align(Alignment.BottomCenter),
-                acciones = buildList {
+            acciones[0] = buildList {
                     add(AccionBarra(Icons.Rounded.Check, "Leído") { ext.marcarLeidos(f.id, manga.url, seleccion); trasMarcarLeidos(seleccion); progreso(); seleccion = emptySet() })
                     add(AccionBarra(Iconos.OjoTachado, "No leído") { ext.desmarcarLeidos(f.id, manga.url, seleccion); progreso(); seleccion = emptySet() })
                     if (elegidos.size == 1) add(AccionBarra(Icons.Rounded.KeyboardArrowDown, "Anteriores leídos") {
@@ -960,13 +1019,12 @@ fun FichaMangaScreen(
                         Descargas.encolar(ctx, f, manga.url, tituloFicha, elegidos.asReversed()); seleccion = emptySet()
                     })
                     if (elegidos.any { almacen.estaDescargado(f.id, manga.url, it.url) }) add(AccionBarra(Icons.Rounded.Delete, "Borrar descarga") {
-                        elegidos.forEach { if (almacen.estaDescargado(f.id, manga.url, it.url)) almacen.borrarDescarga(f.id, manga.url, it.url) }
-                        Descargas.version.value++
+                        borrarDescargas(elegidos.map { it.url })
                         seleccion = emptySet()
                     })
-                },
-            )
+            }
         }
+        BarraAcciones(visible = enSeleccion, acciones = acciones[0], modifier = Modifier.align(Alignment.BottomCenter))
         // WebView del sitio, encima de la ficha.
         CapaEncima(webUrl) { u ->
             Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
@@ -1131,14 +1189,20 @@ fun FichaMangaScreen(
         val principal = ext.principalDe(esta) ?: esta
         var q by remember { mutableStateOf("") }
         val clave = tituloComparable(tituloFicha)
-        val candidatas = remember(almacen.version, q) {
-            almacen.cargar().filter { it.enLinea && "${it.fuenteId}|${it.urlManga}" != principal && "${it.fuenteId}|${it.urlManga}" !in ext.unidas(principal) }
-                .filter { q.isBlank() || it.titulo.contains(q, true) }
-                .sortedByDescending { tituloComparable(it.titulo).let { t -> t == clave || t.contains(clave) || clave.contains(t) } }
-                .take(40)
+        // Se ordenan una vez; escribir solo filtra.
+        val otras = remember(almacen.version, principal) {
+            val ya = ext.unidas(principal).toHashSet().also { it += principal }
+            val (parecidas, resto) = almacen.cargar().filter { it.enLinea && "${it.fuenteId}|${it.urlManga}" !in ya }
+                .partition { tituloComparable(it.titulo).let { t -> t == clave || t.contains(clave) || clave.contains(t) } }
+            parecidas + resto
         }
+        val candidatas = remember(otras, q) { otras.asSequence().filter { q.isBlank() || it.titulo.contains(q.trim(), true) }.take(40).toList() }
         DialogoShiori("Combinar «$tituloFicha» con…", { combinando = false }) {
             Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) { CampoBusqueda(q, { q = it }, "Buscar en tu biblioteca") }
+            if (candidatas.isEmpty()) LText(
+                if (otras.isEmpty()) "No tienes otro manga de una fuente en la biblioteca." else "Ningún otro título coincide.",
+                LectorType.Label, Modifier.padding(horizontal = 20.dp, vertical = 12.dp), color = LectorColors.Muted,
+            )
             candidatas.forEach { c ->
                 val nombre = ext.fuente(c.fuenteId)?.nombre ?: "otra fuente"
                 OpcionPildora("${c.titulo} · $nombre", false) {
@@ -1152,14 +1216,15 @@ fun FichaMangaScreen(
 
     if (editandoNotas) {
         var t by remember { mutableStateOf(notas) }
+        val guardarNotas = {
+            notas = t.trim(); editandoNotas = false
+            ctx.getSharedPreferences("notas", android.content.Context.MODE_PRIVATE).edit().putString(clNotas, notas).apply()
+        }
         DialogoAlerta(
-            onDismissRequest = { editandoNotas = false },
+            onDismissRequest = guardarNotas, // tocar fuera no pierde lo escrito
             title = { Text("Notas") },
             text = { CampoTextoShiori(t, { t = it }, Modifier.fillMaxWidth().height(180.dp), placeholder = { Text("Lo que quieras recordar de este manga") }) },
-            confirmButton = { TextButton(onClick = {
-                notas = t.trim(); editandoNotas = false
-                ctx.getSharedPreferences("notas", android.content.Context.MODE_PRIVATE).edit().putString(clNotas, notas).apply()
-            }) { Text("Guardar") } },
+            confirmButton = { TextButton(onClick = guardarNotas) { Text("Guardar") } },
             dismissButton = { TextButton(onClick = { editandoNotas = false }) { Text("Cancelar") } },
         )
     }
@@ -1169,17 +1234,31 @@ fun FichaMangaScreen(
         text = { Text("Se borran sus capítulos descargados, los leídos y la página por la que ibas. Sigue en tu biblioteca.") },
         confirmButton = { TextButton(onClick = {
             limpiar = false
-            val caps = ficha?.capitulos.orEmpty()
-            caps.forEach { if (almacen.estaDescargado(fuenteId, manga.url, it.url)) almacen.borrarDescarga(fuenteId, manga.url, it.url) }
-            ext.desmarcarLeidos(fuenteId, manga.url, caps.map { it.url })
-            Descargas.version.value++
+            val urls = ficha?.capitulos.orEmpty().map { it.url }
+            borrarDescargas(urls)
+            ext.desmarcarLeidos(fuenteId, manga.url, urls)
+            ext.olvidarPaginas(fuenteId, manga.url, urls)
+            progreso()
             Avisos.mostrar("Manga limpiado")
         }) { Text("Limpiar") } },
         dismissButton = { TextButton(onClick = { limpiar = false }) { Text("Cancelar") } },
     )
     if (editarInfo && comic != null) DialogoEditarInfo(
         comic = comic, almacen = almacen,
-        alRestablecer = { almacen.actualizarComic(comic.id) { it.copy(editado = false, portadaPropia = false) }; recarga++ },
+        alRestablecer = {
+            val d = fi?.detalle
+            almacen.actualizarComic(comic.id) { it.copy(titulo = d?.titulo?.ifBlank { null } ?: it.titulo, editado = false, portadaPropia = false) }
+            // La portada elegida a mano ocupa el archivo de la guardada: se cambia por la de la fuente.
+            if (comic.portadaPropia) {
+                val u = d?.portadaUrl ?: comic.portadaUrl ?: manga.portadaUrl
+                val cab = motor.cabeceras(f)
+                ambitoFicha.launch {
+                    val img = u?.let { runCatching { Imagenes.cargar(it, cab, 600, f.id) }.getOrNull() }?.asAndroidBitmap()
+                    withContext(Dispatchers.IO) { almacen.restablecerPortada(comic.id, img) }
+                }
+            }
+            recarga++
+        },
         alCerrar = { editarInfo = false; alRecargar() },
     )
 
@@ -1207,8 +1286,12 @@ private fun DialogoEditarInfo(comic: Comic, almacen: Almacen, alRestablecer: () 
             Avisos.mostrar(if (ok) "Portada cambiada" else "No se pudo usar esa imagen")
         }
     }
+    // Con algo ya escrito, un toque fuera no la cierra (se perdía todo).
+    val cambios = titulo != comic.titulo || autor != comic.autor.orEmpty() || descripcion != comic.descripcion.orEmpty() ||
+        generos != comic.generos.joinToString(", ") || estado != comic.estado
     DialogoAlerta(
         onDismissRequest = alCerrar,
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = !cambios),
         title = { Text("Editar información") },
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1270,6 +1353,8 @@ private fun VisorPortada(
                 TextButton(onClick = { scope.launch { bytes()?.let { Avisos.mostrar(guardarImagen(ctx, it, titulo, 0)) } ?: Avisos.mostrar("No se pudo leer la portada") } }) { Text("Guardar", color = Color.White) }
                 if (comic != null) TextButton(onClick = { elegirImagen.launch("image/*") }) { Text("Cambiar", color = Color.White) }
             }
+            // Esta ventana tapa la de la app: los avisos («Guardada…») también salen aquí.
+            AvisosHost(Modifier.align(Alignment.TopCenter))
         }
     }
 }
@@ -1417,20 +1502,8 @@ fun LeerOnlineScreen(
                 ext.marcarLeidos(f.id, urlM, capitulos.filter { it.numero == c.numero && it.url != c.url }.map { it.url })
             }
             terminados += c.url
-            if (manga != null) {
-                alm.actualizarProgresoEnLinea(f.id, manga.url, capitulos.count { ext.esLeido(f.id, urlM, it.url) }, capitulos.size)
-            }
-            // Seguimiento (AniList): sube el número del capítulo terminado.
-            val cid = comic?.id
-            // MyAnimeList, Kitsu y MangaUpdates: cada uno vinculado recibe el capítulo terminado.
-            if (cid != null) {
-                val n2 = if (c.numero > 0) c.numero.toInt() else capitulos.count { ext.esLeido(f.id, urlM, it.url) }
-                scope.launch { com.example.lector.Seguidores.avanzar(ctx, cid, n2) }
-            }
-            if (cid != null && alm.seguimientoDe(cid) != null) {
-                val numero = if (c.numero > 0) c.numero.toInt() else capitulos.count { ext.esLeido(f.id, urlM, it.url) }
-                scope.launch { withContext(Dispatchers.IO) { alm.avanzarSeguimiento(cid, numero) } }
-            }
+            // «Leídos / total» y el número del capítulo a AniList, MyAnimeList, Kitsu y MangaUpdates (los que estén vinculados).
+            if (manga != null) com.example.lector.AccionesCapitulos.terminado(ctx, f.id, manga.url, capitulos, c.numero)
         },
         acciones = AccionesVisor(
             urlWeb = { (Motor.actual?.urlCapitulo(f, enOrden[it])) ?: urlCapitulo(f, enOrden[it]) },
@@ -1450,7 +1523,8 @@ fun LeerOnlineScreen(
 
 /**
  * Busca un manga en la fuente [f] probando sus títulos por orden y devuelve el mejor resultado: uno con exactamente
- * alguno de esos títulos (sin contar mayúsculas ni signos) o, si no hay, el primero que salga con el título principal.
+ * alguno de esos títulos (sin contar mayúsculas ni signos) o, si no hay, uno cuyo título contenga alguno (o al revés).
+ * null si nada se parece: abrir el primero que devuelva el buscador llevaba a otro manga.
  */
 private suspend fun buscarEnFuente(motor: com.example.lector.ext.MotorFuentes?, f: FuenteUI, titulos: List<String>): MangaFuente? {
     if (motor == null) return null
@@ -1459,7 +1533,10 @@ private suspend fun buscarEnFuente(motor: com.example.lector.ext.MotorFuentes?, 
     for (t in titulos.take(4)) {
         val res = runCatching { motor.buscar(f, t, 1).mangas }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyList() }
         res.firstOrNull { tituloComparable(it.titulo) in claves }?.let { return it }
-        if (primero == null) primero = res.firstOrNull()
+        if (primero == null) primero = res.firstOrNull { m ->
+            val k = tituloComparable(m.titulo)
+            k.length >= 4 && claves.any { it.length >= 4 && (k.contains(it) || it.contains(k)) }
+        }
     }
     return primero
 }

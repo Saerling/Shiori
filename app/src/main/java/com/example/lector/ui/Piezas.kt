@@ -218,9 +218,10 @@ fun TituloSeccionS(
             .padding(start = MargenLateral, end = MargenLateral, top = 22.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LText(title, EstiloTituloInicio, Modifier.weight(1f, fill = false), maxLines = 1)
-        if (showChevron) LText("  ›", EstiloTituloInicio, color = LectorColors.Muted)
-        Spacer(Modifier.weight(1f))
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            LText(title, EstiloTituloInicio, Modifier.weight(1f, fill = false), maxLines = 1)
+            if (showChevron) LText("  ›", EstiloTituloInicio, color = LectorColors.Muted)
+        }
         if (label != null) LText(label, EstiloDatos, color = LectorColors.Muted)
         if (count != null) LText(count.toString(), EstiloDatos, color = LectorColors.Muted)
         trailing?.invoke(this)
@@ -284,9 +285,10 @@ fun FilaPortada(
     comic: Comic, almacen: Almacen, onClick: () -> Unit, onLongClick: (() -> Unit)?, onMoreClick: (() -> Unit)?,
     modifier: Modifier = Modifier, showProgress: Boolean = false,
 ) {
+    val origen = remember { AnclaOrigen() }
     FilaPortada(
-        comic.titulo, if (showProgress) comic.textoPagina() else null, onClick, modifier.padding(horizontal = MargenLateral), onLongClick = onLongClick,
-        cover = { ComicCover(comic, almacen, Modifier.origenTransicion().size(TamPortadaFila).aspectRatio(1f), formaPortada(0.8f)) },
+        comic.titulo, if (showProgress) comic.textoPagina() else null, onClick, modifier.tocaOrigen(origen).padding(horizontal = MargenLateral), onLongClick = onLongClick,
+        cover = { ComicCover(comic, almacen, Modifier.anclaOrigen(origen).size(TamPortadaFila).aspectRatio(1f), formaPortada(0.8f)) },
         extra = if (showProgress) ({ Spacer(Modifier.height(5.dp)); ProgressLine(comic.progresoLectura(), Modifier.width(120.dp)) }) else null,
         trailing = onMoreClick?.let { { AccionFila(Icons.Rounded.PlayArrow, "Seguir leyendo", it) } },
     )
@@ -513,8 +515,9 @@ fun EsqueletoCapitulos(rows: Int = 7) = BonesCapitulos(rows)
 /** Tarjeta de un cómic en una fila horizontal: portada 2:3 con borde fino y título debajo. */
 @Composable
 fun TarjetaPortada(comic: Comic, almacen: Almacen, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        ComicCover(comic, almacen, Modifier.fillMaxWidth().aspectRatio(2f / 3f).origenTransicion().sombraPortada())
+    val origen = remember { AnclaOrigen() }
+    Column(modifier.tocaOrigen(origen)) {
+        ComicCover(comic, almacen, Modifier.fillMaxWidth().aspectRatio(2f / 3f).anclaOrigen(origen).sombraPortada())
         Spacer(Modifier.height(7.dp))
         LText(comic.titulo, EstiloTarjeta, maxLines = 2)
     }
@@ -559,7 +562,11 @@ fun FilaMenu(icon: (@Composable () -> Unit)?, enabled: Boolean, onClick: () -> U
 // ───────────── Aparición ─────────────
 
 /** Recuerda qué elementos ya aparecieron (para no repetir la entrada al volver; también al cambiar de pestaña). */
-class VistosAparicion { val vistos = mutableStateMapOf<String, Boolean>() }
+class VistosAparicion {
+    val vistos = mutableStateMapOf<String, Boolean>()
+    /** Los que ya empezaron a entrar: si se quitan a medias, al volver salen puestos. */
+    val empezados = HashSet<String>()
+}
 private val SaverVistos = androidx.compose.runtime.saveable.listSaver<VistosAparicion, String>(
     save = { it.vistos.keys.toList() }, restore = { l -> VistosAparicion().apply { l.forEach { vistos[it] = true } } },
 )
@@ -568,9 +575,9 @@ private val SaverVistos = androidx.compose.runtime.saveable.listSaver<VistosApar
 /** Aparición suave y corta la primera vez que se ve un elemento. */
 fun Modifier.aparecer(key: String, seenState: VistosAparicion, enabled: Boolean = true, delayMillis: Int = 0, cascade: Boolean = false): Modifier =
     if (!enabled || seenState.vistos[key] == true) this else this.composed {
-        val a = remember { Animatable(0f) }
-        LaunchedEffect(key) { a.animateTo(1f, tween(620, delayMillis, EnfasisEasing)); seenState.vistos[key] = true }
-        Modifier.entradaDesenfocada { a.value }
+        val a = remember { Animatable(if (seenState.empezados.add(key)) 0f else 1f) }
+        LaunchedEffect(key) { a.animateTo(1f, tween(380, delayMillis, EnfasisEasing)); seenState.vistos[key] = true }
+        Modifier.entradaSuave { a.value }
     }
 
 @Composable

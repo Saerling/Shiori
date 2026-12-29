@@ -6,9 +6,6 @@ package com.example.lector.ui
 //  · NumberFlow (dígitos que ruedan)
 // Todo se apaga con «Animaciones» (MovimientoApp) y los efectos que se repiten sin parar con «Ahorro de batería».
 
-import android.graphics.RenderEffect
-import android.graphics.Shader
-import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -46,7 +43,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -63,21 +59,15 @@ object Fx {
     val activas: Boolean get() = MovimientoApp.activado && !MovimientoReducido.activo
     /** Efectos que se repiten sin parar (haz de luz, brillo, cinta de etiquetas). */
     val bucles: Boolean get() = activas && !Aspecto.ahorroFx
-    /** Desenfoque real al aparecer (Android 12+). */
-    val desenfoque: Boolean get() = activas && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 }
 
-/** Blur-fade (Magic UI): [p] de 0 a 1; desenfoca, sube y escala un poco mientras entra. */
-fun Modifier.entradaDesenfocada(p: () -> Float): Modifier = this.graphicsLayer {
+/** [p] de 0 a 1: aparece subiendo y creciendo un poco. Sin desenfoque: rehacerlo en cada fotograma era lo que más costaba y tapaba la letra. */
+fun Modifier.entradaSuave(p: () -> Float): Modifier = this.graphicsLayer {
     val v = p()
     alpha = v
     translationY = (1f - v) * 16.dp.toPx()
     val s = 0.96f + 0.04f * v
     scaleX = s; scaleY = s
-    if (Fx.desenfoque && v < 0.999f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val r = (1f - v) * 14.dp.toPx()
-        renderEffect = if (r > 0.5f) RenderEffect.createBlurEffect(r, r, Shader.TileMode.DECAL).asComposeRenderEffect() else null
-    } else renderEffect = null
 }
 
 /**
@@ -211,18 +201,19 @@ fun NumeroRodante(valor: String, estilo: TextStyle, modifier: Modifier = Modifie
 }
 
 /**
- * Text effect (Motion Primitives): el título entra letra por letra, desenfocado y subiendo. Solo la primera vez
- * que se ve cada título en la sesión.
+ * Text effect (Motion Primitives): el título entra letra por letra, subiendo. Solo la primera vez que se ve cada
+ * título en la sesión (cuenta desde que empieza: si cambias de pestaña a medias, al volver ya está puesto).
  */
 @Composable
 fun TituloLetras(texto: String, estilo: TextStyle, modifier: Modifier = Modifier, color: Color = LectorColors.Text) {
-    if (!Fx.activas || texto.length > 28 || texto in TitulosVistos.vistos) { LText(texto, estilo, modifier, color = color, maxLines = 1); return }
+    val quieto = remember(texto) { !Fx.activas || texto.length > 28 || !TitulosVistos.vistos.add(texto) }
+    if (quieto) { LText(texto, estilo, modifier, color = color, maxLines = 1); return }
     val a = remember(texto) { Animatable(0f) }
-    LaunchedEffect(texto) { a.animateTo(1f, tween(380 + texto.length * 40, easing = LinearEasing)); TitulosVistos.vistos += texto }
+    LaunchedEffect(texto) { a.animateTo(1f, tween(260 + texto.length * 18, easing = LinearEasing)) }
     Row(modifier) {
         val n = texto.length
         texto.forEachIndexed { i, c ->
-            LText(c.toString(), estilo, Modifier.entradaDesenfocada {
+            LText(c.toString(), estilo, Modifier.entradaSuave {
                 val inicio = i / (n + 6f); val fin = (i + 7f) / (n + 6f)
                 ((a.value - inicio) / (fin - inicio)).coerceIn(0f, 1f)
             }, color = color, maxLines = 1)
@@ -231,17 +222,17 @@ fun TituloLetras(texto: String, estilo: TextStyle, modifier: Modifier = Modifier
 }
 
 /**
- * Cascada: devuelve una función que da el progreso (0..1) de la pieza i; cada pieza entra 90 ms después de la anterior.
+ * Cascada: devuelve una función que da el progreso (0..1) de la pieza i (de 0 a [piezas]); cada una entra 45 ms después de la anterior.
  * Solo la primera vez que se ve [clave] en la sesión.
  */
 @Composable
 fun rememberCascada(clave: String, piezas: Int = 6): (Int) -> Float {
-    val ya = !Fx.activas || clave in TitulosVistos.cascadas
+    val ya = remember(clave) { !Fx.activas || !TitulosVistos.cascadas.add(clave) }
     val a = remember(clave) { Animatable(if (ya) 1f else 0f) }
-    LaunchedEffect(clave) { if (!ya) { a.animateTo(1f, tween(500 + piezas * 90, easing = LinearEasing)); TitulosVistos.cascadas += clave } }
+    LaunchedEffect(clave) { if (!ya) { a.animateTo(1f, tween(320 + piezas * 45, easing = LinearEasing)) } }
     return { i ->
-        val total = 500f + piezas * 90f
-        val ini = i * 90f / total; val fin = (i * 90f + 500f) / total
+        val total = 320f + piezas * 45f
+        val ini = i * 45f / total; val fin = (i * 45f + 320f) / total
         val x = ((a.value - ini) / (fin - ini)).coerceIn(0f, 1f)
         1f - (1f - x) * (1f - x) * (1f - x)
     }
