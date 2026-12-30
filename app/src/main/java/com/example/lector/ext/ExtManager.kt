@@ -469,6 +469,21 @@ class ExtManager private constructor(private val app: Context) {
 
     fun nombreDe(id: Long): String = nombreConocido(id) ?: "Fuente $id"
 
+    // Fuentes que ya no existen: cuál dijiste que la sustituye y cuáles que no son. Vale para todos sus mangas.
+    var sustitutasVersion by mutableStateOf(0); private set
+    fun sustitutaDe(id: Long): Long? = prefs.getLong("sustituta_$id", 0L).takeIf { it != 0L }
+    fun noSonSustitutas(id: Long): Set<String> = prefs.getStringSet("no_sustituta_$id", null).orEmpty()
+    fun elegirSustituta(id: Long, nueva: Long) {
+        if (sustitutaDe(id) == nueva) return
+        prefs.edit().putLong("sustituta_$id", nueva).apply(); sustitutasVersion++
+    }
+    fun descartarSustituta(id: Long, pkg: String, fuente: Long) {
+        val e = prefs.edit().putStringSet("no_sustituta_$id", noSonSustitutas(id) + pkg)
+        if (sustitutaDe(id) == fuente) e.remove("sustituta_$id")
+        e.apply(); sustitutasVersion++
+    }
+    fun olvidarDescartadas(id: Long) { prefs.edit().remove("no_sustituta_$id").apply(); sustitutasVersion++ }
+
     /**
      * Fuentes de una extensión que tienen ajustes propios (ConfigurableSource). Vacío mientras la extensión
      * no esté cargada; al terminar de cargar, las pantallas que lo leen se repintan solas.

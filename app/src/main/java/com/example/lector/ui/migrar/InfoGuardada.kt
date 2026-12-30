@@ -92,6 +92,7 @@ fun InfoGuardada(
     iconoAccion: ImageVector,
     onBack: () -> Unit,
     onAccion: () -> Unit,
+    trasExtension: (@Composable () -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     // Antes se leía en el hilo principal y sin iniciar la caché: si nadie la había iniciado aún, salía «Sin capítulos».
@@ -155,6 +156,7 @@ fun InfoGuardada(
             }
             // En qué extensión estaba (instalada o en tus listados), con Instalar / Confiar.
             item(key = "ext") { TarjetaExtension(ext, fuenteId, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+            if (trasExtension != null) item(key = "parecida") { trasExtension() }
             if (descripcion != null || generos.isNotEmpty()) item(key = "desc") { Descripcion(descripcion, generos) }
             item(key = "caps_cab") {
                 // ChapterHeader de Komikku: «N capítulos» y, aparte, cuántos llevas leídos.

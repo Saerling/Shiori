@@ -82,8 +82,59 @@ fun FuenteNoDisponible(
     // Como Komikku con una fuente que falta: primero se ve el manga con lo que trajo la copia (capítulos, leídos,
     // descripción); buscarlo en otras fuentes o migrar es opcional.
     var verInfo by rememberSaveable(manga.url) { mutableStateOf(true) }
+    // Con el manga en la biblioteca: migrar (lo normal) o solo abrir el encontrado.
+    // [desdeParecida]: se encontró en la fuente que se parece a la que falta, y se recuerda para sus demás mangas.
+    val dialogo: @Composable (Boolean) -> Unit = { desdeParecida ->
+    val sel = elegido
+    if (sel != null && enBiblioteca != null) {
+        val (f, m) = sel
+        DialogoAlerta(
+            onDismissRequest = { if (!migrando) elegido = null },
+            title = { Text("«${m.titulo}» en ${f.nombre}") },
+            text = {
+                Column {
+                    Text(
+                        "Migrar: sustituye en tu biblioteca a «${enBiblioteca.titulo}», con sus categorías y portada, y marca " +
+                            "como leídos los mismos capítulos (por número). Las descargas viejas no se mueven.",
+                    )
+                    if (migrando) {
+                        Spacer(Modifier.height(12.dp))
+                        IndicadorCarga(Modifier.size(22.dp), strokeWidth = 2.dp, estado = null)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !migrando, onClick = {
+                    migrando = true
+                    scope.launch {
+                        val r = runCatching { migrarComic(ext, almacen, enBiblioteca, fuenteId, null, f, m) }
+                        migrando = false
+                        elegido = null
+                        r.onSuccess {
+                            if (desdeParecida) ext.elegirSustituta(fuenteId, f.id)
+                            alRecargar()
+                            Tacto.confirmar()
+                            Avisos.mostrar("Migrado a ${f.nombre}")
+                            onAbrir(f, m)
+                        }.onFailure { Avisos.mostrar(it.message ?: "No se pudo migrar") }
+                    }
+                }) { Text("Migrar aquí") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(enabled = !migrando, onClick = { elegido = null; onAbrir(f, m) }) { Text("Solo abrir") }
+                    TextButton(enabled = !migrando, onClick = { elegido = null }) { Text("Cancelar") }
+                }
+            },
+        )
+    }
+    }
     if (verInfo) {
-        InfoSinFuente(ext, almacen, fuenteId, manga, enBiblioteca, onBack) { verInfo = false }
+        InfoSinFuente(
+            ext, almacen, fuenteId, manga, enBiblioteca, onBack, alBuscar = { verInfo = false },
+            alElegir = { f, m -> if (enBiblioteca != null) elegido = f to m else onAbrir(f, m) },
+        )
+        dialogo(true)
         return
     }
     if (eligiendo) {
@@ -190,50 +241,7 @@ fun FuenteNoDisponible(
             }
         }
     }
-
-    // Con el manga en la biblioteca: migrar (lo normal) o solo abrir el encontrado.
-    val sel = elegido
-    if (sel != null && enBiblioteca != null) {
-        val (f, m) = sel
-        DialogoAlerta(
-            onDismissRequest = { if (!migrando) elegido = null },
-            title = { Text("«${m.titulo}» en ${f.nombre}") },
-            text = {
-                Column {
-                    Text(
-                        "Migrar: sustituye en tu biblioteca a «${enBiblioteca.titulo}», con sus categorías y portada, y marca " +
-                            "como leídos los mismos capítulos (por número). Las descargas viejas no se mueven.",
-                    )
-                    if (migrando) {
-                        Spacer(Modifier.height(12.dp))
-                        IndicadorCarga(Modifier.size(22.dp), strokeWidth = 2.dp, estado = null)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = !migrando, onClick = {
-                    migrando = true
-                    scope.launch {
-                        val r = runCatching { migrarComic(ext, almacen, enBiblioteca, fuenteId, null, f, m) }
-                        migrando = false
-                        elegido = null
-                        r.onSuccess {
-                            alRecargar()
-                            Tacto.confirmar()
-                            Avisos.mostrar("Migrado a ${f.nombre}")
-                            onAbrir(f, m)
-                        }.onFailure { Avisos.mostrar(it.message ?: "No se pudo migrar") }
-                    }
-                }) { Text("Migrar aquí") }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(enabled = !migrando, onClick = { elegido = null; onAbrir(f, m) }) { Text("Solo abrir") }
-                    TextButton(enabled = !migrando, onClick = { elegido = null }) { Text("Cancelar") }
-                }
-            },
-        )
-    }
+    dialogo(false)
 }
 
 
@@ -244,6 +252,7 @@ fun FuenteNoDisponible(
 @Composable
 private fun InfoSinFuente(
     ext: ExtManager, almacen: Almacen, fuenteId: Long, manga: MangaFuente, enBiblioteca: Comic?, onBack: () -> Unit, alBuscar: () -> Unit,
+    alElegir: (FuenteUI, MangaFuente) -> Unit,
 ) {
     val (instalada, disponible) = ext.extensionDeFuente(fuenteId)
     com.example.lector.ui.migrar.InfoGuardada(
@@ -253,5 +262,9 @@ private fun InfoSinFuente(
         accion = if (enBiblioteca != null) "Migrar" else "Buscar en otras fuentes",
         iconoAccion = Icons.Rounded.Refresh,
         onBack = onBack, onAccion = alBuscar,
+        // Ya no está en ninguna parte, pero se sabe cómo se llamaba: puede que haya otra que sea la misma.
+        trasExtension = if (instalada == null && disponible == null && ext.nombres.de(fuenteId) != null) {
+            { com.example.lector.ui.migrar.FuenteParecida(ext, almacen, fuenteId, enBiblioteca?.titulo ?: manga.titulo, alElegir) }
+        } else null,
     )
 }
