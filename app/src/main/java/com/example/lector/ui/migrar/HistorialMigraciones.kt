@@ -88,7 +88,7 @@ object HistorialMigraciones {
     fun nombreFuente(ext: ExtManager, id: Long): String =
         ext.fuente(id)?.let { "${it.nombre} (${it.lang.uppercase()})" }
             ?: ext.extensionDeFuente(id).second?.fuentes?.firstOrNull { it.id == id }?.let { "${it.nombre} (${it.lang.uppercase()})" }
-            ?: "Fuente $id"
+            ?: ext.nombreDe(id)
 
     fun borrar() { lista = emptyList(); guardar() }
 

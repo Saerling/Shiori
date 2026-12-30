@@ -178,7 +178,7 @@ fun BibliotecaScreen(
     val fuentes = ext.fuentes
     // Idioma por fuente, calculado una vez (antes se buscaba en toda la lista por cada manga en cada repintado).
     val idiomaDe = remember(fuentes) { fuentes.associate { it.id to it.lang } }
-    fun nombreFuente(c: Comic) = if (!c.enLinea) "Local" else ext.fuente(c.fuenteId)?.nombre ?: "Fuente ${c.fuenteId}"
+    fun nombreFuente(c: Comic) = if (!c.enLinea) "Local" else ext.nombreDe(c.fuenteId)
     fun descargasDe(c: Comic) = if (!c.enLinea) 0 else descargas["${c.fuenteId}|${c.urlManga}"] ?: 0
 
     // ---- Qué se ve ----
@@ -197,7 +197,7 @@ fun BibliotecaScreen(
     val ordenados = remember(visibles, orden, asc, semilla) { ordenarBiblioteca(visibles, orden, asc, semilla) }
     val filtrados = remember(
         ordenados, q, version, descargas, almacen.fDescargados, almacen.fSinLeer, almacen.fEmpezados,
-        almacen.fTerminados, almacen.fSeguimiento, almacen.fLocales, fuentes,
+        almacen.fTerminados, almacen.fSeguimiento, almacen.fLocales, fuentes, ext.nombres.version,
     ) {
         ordenados.filter { c ->
             (q.vacia || q.coincide(c, nombreFuente(c))) &&
@@ -210,7 +210,7 @@ fun BibliotecaScreen(
         }
     }
     val agrupar = almacen.agrupar
-    val grupos: List<GrupoBiblioteca> = remember(filtrados, agrupar, categorias, asignaciones, mostrarOcultas, fuentes) {
+    val grupos: List<GrupoBiblioteca> = remember(filtrados, agrupar, categorias, asignaciones, mostrarOcultas, fuentes, ext.nombres.version) {
         when (agrupar) {
             Agrupar.CATEGORIA -> {
                 val visiblesCats = categorias.filter { mostrarOcultas || !it.oculta }
@@ -224,7 +224,7 @@ fun BibliotecaScreen(
                 }
             }
             Agrupar.FUENTE -> filtrados.groupBy { if (it.enLinea) it.fuenteId else 0L }.map { (id, l) ->
-                GrupoBiblioteca("f$id", if (id == 0L) "Local" else ext.fuente(id)?.nombre ?: "Fuente $id", l, null, Actualizador.DE_FUENTE + id)
+                GrupoBiblioteca("f$id", if (id == 0L) "Local" else ext.nombreDe(id), l, null, Actualizador.DE_FUENTE + id)
             }.sortedBy { it.nombre.lowercase() }
             Agrupar.ESTADO -> filtrados.groupBy { if (it.enLinea) estadoPublicacion(it.estado) else "Local" }.map { (n, l) ->
                 GrupoBiblioteca("e$n", n, l, null, Actualizador.DE_ESTADO + n)

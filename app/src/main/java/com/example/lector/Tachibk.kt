@@ -146,9 +146,10 @@ object Tachibk {
                 )
             }
             cats.forEachIndexed { i, c -> w.categoria(TachibkFormato.Categoria(c.nombre, i.toLong(), c.oculta)) }
-            val fuentesPorId = ext.fuentes.associateBy { it.id }
-            (comics.map { it.fuenteId } + historial.map { it.fuenteId }).toSet().forEach { id ->
-                w.fuente(TachibkFormato.Fuente(fuentesPorId[id]?.nombre ?: id.toString(), id))
+            val ids = (comics.map { it.fuenteId } + historial.map { it.fuenteId }).toSet()
+            ext.nombres.preparar(ids.filter { ext.fuente(it) == null })
+            ids.forEach { id ->
+                w.fuente(TachibkFormato.Fuente(ext.nombreConocido(id) ?: id.toString(), id))
             }
             avance?.paso(0.97f, "Terminando…")
         } } finally { lectura.shutdownNow() }
@@ -178,6 +179,8 @@ object Tachibk {
         avance?.paso(0.03f, "Leyendo la copia…")
         // Primera pasada (rápida): categorías, fuentes y listados. Los mangas se leen después, de uno en uno.
         val cabecera = TachibkFormato.leerCabecera(bytes)
+        // La copia trae el nombre de cada fuente: se guarda por si su extensión ya no se encuentra.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ext.nombres.anotar(cabecera.fuentes.associate { it.id to com.example.lector.ext.NombresFuente.Nombre(it.nombre, "") }) }
         val errores = ArrayList<String>()
 
         // Categorías: «order» de la copia → id en Lector (se crean las que falten, por nombre).
@@ -335,7 +338,7 @@ object Tachibk {
         val instaladas = ext.fuentes.map { it.id }.toSet()
         val nombres = cabecera.fuentes.associate { it.id to it.nombre }
         val faltan = porFuente.filterKeys { it !in instaladas }.entries.sortedByDescending { it.value }
-            .map { (id, n) -> "${nombres[id]?.takeIf { it.isNotBlank() } ?: "Fuente $id"} ($n)" }
+            .map { (id, n) -> "${nombres[id]?.takeIf { it.isNotBlank() } ?: ext.nombreDe(id)} ($n)" }
 
         return TareaCopia.Informe(
             titulo = "Restaurar copia de Mihon / Komikku",

@@ -159,6 +159,15 @@ class ExtManager private constructor(private val app: Context) {
         val d = disponiblesTodas
         return indiceTodas.let { if (it.de === d) it else Indice(d).also { n -> indiceTodas = n } }.porPkg
     }
+    // Qué extensión de los listados trae cada fuente. Se monta la primera vez que falta una fuente, no al abrir la app.
+    private class IndiceFuentes(val de: List<ExtDisponible>) {
+        val porId = HashMap<Long, ExtDisponible>().also { m -> de.forEach { d -> d.fuentes.forEach { f -> if (f.id !in m) m[f.id] = d } } }
+    }
+    @Volatile private var indiceFuentes = IndiceFuentes(emptyList())
+    private fun disponibleDeFuente(id: Long): ExtDisponible? {
+        val d = disponibles
+        return indiceFuentes.let { if (it.de === d) it else IndiceFuentes(d).also { n -> indiceFuentes = n } }.porId[id]
+    }
     private fun disponiblePorPkg(): Map<String, List<ExtDisponible>> {
         val d = disponibles
         return indiceUna.let { if (it.de === d) it else Indice(d).also { n -> indiceUna = n } }.porPkg
@@ -445,10 +454,20 @@ class ExtManager private constructor(private val app: Context) {
      * listados. Sirve para decir por qué falta una fuente y ofrecer arreglarlo.
      */
     fun extensionDeFuente(id: Long): Pair<ExtInstalada?, ExtDisponible?> {
-        val disp = disponibles.firstOrNull { d -> d.fuentes.any { it.id == id } }
+        val disp = disponibleDeFuente(id)
         val inst = instaladas.firstOrNull { i -> fuentesCargadas[i.pkg]?.any { it.id == id } == true || i.pkg == disp?.pkg }
         return inst to disp
     }
+
+    /** Nombres de las fuentes que ya no están en ninguna parte. */
+    val nombres by lazy { NombresFuente(app, scope) }
+
+    /** Cómo se llama la fuente [id], esté instalada, en tus listados o ya en ningún sitio; null si nunca se supo. */
+    fun nombreConocido(id: Long): String? = fuente(id)?.nombre
+        ?: disponibleDeFuente(id)?.fuentes?.firstOrNull { it.id == id }?.nombre
+        ?: nombres.de(id)?.nombre
+
+    fun nombreDe(id: Long): String = nombreConocido(id) ?: "Fuente $id"
 
     /**
      * Fuentes de una extensión que tienen ajustes propios (ConfigurableSource). Vacío mientras la extensión
@@ -529,7 +548,9 @@ class ExtManager private constructor(private val app: Context) {
     private val enTanda = ThreadLocal<Boolean?>()
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val hiloCarga by lazy { Dispatchers.IO.limitedParallelism(1) }
-    private val guardadas by lazy { FuentesGuardadas(File(app.filesDir, "ext_fuentes.json"), com.example.lector.NuevaVersion.codigoActual(app).toString()) }
+    private val guardadas by lazy { FuentesGuardadas(File(app.filesDir, "ext_fuentes.json"), com.example.lector.NuevaVersion.codigoActual(app).toString()) { l ->
+        scope.launch { nombres.anotar(l.associate { it.id to NombresFuente.Nombre(it.nombre, it.lang) }) }
+    } }
     private fun infoDe(pkg: String, src: List<eu.kanade.tachiyomi.source.Source>) = src.map {
         FuenteInfo(it.id, it.name, it.lang, runCatching { (it as? HttpSource)?.baseUrl }.getOrNull().orEmpty(), pkg)
     }
@@ -954,6 +975,7 @@ class ExtManager private constructor(private val app: Context) {
         if (nueva == null) {
             CargadorExt.olvidar(pkg)
             cambiarFuentesCargadas { it - pkg }
+            guardadas.limpiar(instaladasRaw)
         }
         reducirDisponibles()
         sincronizarIdiomas()

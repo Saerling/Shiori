@@ -170,9 +170,9 @@ fun EstadisticasScreen(comics: List<Comic>, almacen: Almacen, ext: ExtManager, o
     val descargas by produceState<Pair<Int, Long>?>(null, almacen.version) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { almacen.totalDescargas() to almacen.bytesDescargas() }
     }
-    val porFuente = remember(comics, ext.fuentes) {
+    val porFuente = remember(comics, ext.fuentes, ext.nombres.version) {
         comics.filter { it.enLinea }.groupingBy { it.fuenteId }.eachCount().entries.sortedByDescending { it.value }.take(6)
-            .map { (id, n) -> (ext.fuente(id)?.nombre ?: "Fuente $id") to n }
+            .map { (id, n) -> ext.nombreDe(id) to n }
     }
     PaginaAjustes("Estadísticas", onBack) {
         com.example.lector.ui.herramientas.ReplayTarjeta(almacen) { onReplay() }

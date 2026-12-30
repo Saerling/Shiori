@@ -678,8 +678,8 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onWebdav: () -> Unit, 
         if (uri != null) scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    val fuentes = com.example.lector.ext.ExtManager.obtener(contexto).fuentes.associate { it.id to it.nombre }
-                    val texto = almacen.bibliotecaCsv { id -> fuentes[id] ?: "Fuente $id" }
+                    val ext = com.example.lector.ext.ExtManager.obtener(contexto)
+                    val texto = almacen.bibliotecaCsv { id -> ext.nombreDe(id) }
                     contexto.contentResolver.openOutputStream(uri)!!.use { it.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())); it.write(texto.toByteArray()) }
                 }.isSuccess
             }

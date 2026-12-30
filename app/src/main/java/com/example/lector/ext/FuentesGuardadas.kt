@@ -9,7 +9,11 @@ import java.io.File
  * móvil. Así, al abrir la app se sabe qué fuentes hay sin cargar cientos de extensiones; si una cambia de versión, se
  * vuelve a cargar. Al actualizar Shiori ([app] = su versión) también: así se nota si alguna dejó de servir.
  */
-internal class FuentesGuardadas(private val archivo: File, private val app: String) {
+internal class FuentesGuardadas(
+    private val archivo: File, private val app: String,
+    /** Fuentes que dejan de estar (se quitó su extensión o la versión nueva ya no las trae): para no perder su nombre. */
+    private val alPerder: (List<FuenteInfo>) -> Unit = {},
+) {
     private var datos: HashMap<String, List<FuenteInfo>>? = null
     private var cambio = false
 
@@ -41,7 +45,8 @@ internal class FuentesGuardadas(private val archivo: File, private val app: Stri
         val m = abiertas()
         val k = clave(e)
         if (m[k] == fuentes) return false
-        m.keys.removeAll { it.startsWith("${e.pkg}:") }
+        val quedan = fuentes.mapTo(HashSet()) { it.id }
+        quitar({ it.startsWith("${e.pkg}:") }) { it.id !in quedan }
         m[k] = fuentes
         cambio = true
         return true
@@ -51,7 +56,15 @@ internal class FuentesGuardadas(private val archivo: File, private val app: Stri
     @Synchronized fun limpiar(instaladas: List<ExtInstalada>) {
         if (instaladas.isEmpty()) return
         val vivas = instaladas.mapTo(HashSet()) { it.pkg }
-        if (abiertas().keys.removeAll { it.substringBefore(':') !in vivas }) cambio = true
+        if (quitar({ it.substringBefore(':') !in vivas }) { true }) cambio = true
+    }
+
+    private fun quitar(cual: (String) -> Boolean, perdida: (FuenteInfo) -> Boolean): Boolean {
+        val m = abiertas()
+        val claves = m.keys.filter(cual)
+        val perdidas = claves.flatMap { m.remove(it).orEmpty() }.filter(perdida)
+        if (perdidas.isNotEmpty()) alPerder(perdidas)
+        return claves.isNotEmpty()
     }
 
     @Synchronized fun escribir() {

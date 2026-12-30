@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.example.lector.ext.ExtInstalada
 import com.example.lector.ext.ExtManager
 import com.example.lector.ext.Fase
+import com.example.lector.ext.nombreIdioma
 import com.example.lector.ui.Avisos
 import com.example.lector.ui.IconoExt
 import com.example.lector.ui.IndicadorCarga
@@ -67,11 +68,14 @@ fun TarjetaExtension(ext: ExtManager, fuenteId: Long, modifier: Modifier = Modif
     val (inst, disp) = ext.extensionDeFuente(fuenteId)
     val pkg = inst?.pkg ?: disp?.pkg
     val nombreFuente = disp?.fuentes?.firstOrNull { it.id == fuenteId }?.nombre
+    val perdida = if (inst == null && disp == null) ext.nombres.de(fuenteId) else null
     val (titulo, estado) = when {
         inst != null && !inst.confiable -> inst.nombre to "Instalada, pero no es de confianza: sus fuentes no se usan."
         inst?.errorCarga != null -> inst.nombre to "Instalada, pero no carga: ${inst.errorCarga}"
         inst != null -> inst.nombre to "Instalada (v${inst.versionName})" + (if (ext.fuentes.none { it.id == fuenteId }) " · la fuente ya no está en ella" else "")
         disp != null -> disp.nombre to "No instalada · está en tu listado @${disp.repoSigla} (v${disp.versionName})"
+        perdida != null -> perdida.nombre + (if (perdida.lang.isNotEmpty()) " (${nombreIdioma(perdida.lang)})" else "") to
+            "Ninguno de tus listados la ofrece. Pasa el manga a otra fuente para seguir leyéndolo."
         else -> "Extensión desconocida" to "Ninguno de tus listados ofrece esta fuente (id $fuenteId). Añade el listado que la tenía."
     }
     Row(

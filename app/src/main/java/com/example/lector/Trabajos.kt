@@ -190,7 +190,7 @@ object RevisorBiblioteca {
                 throw e
             } catch (e: Exception) {
                 val m = e.message ?: e.javaClass.simpleName
-                avance.errores += ErrorActualizacion(c.titulo, f?.nombre ?: "Fuente ${c.fuenteId}", m)
+                avance.errores += ErrorActualizacion(c.titulo, f?.nombre ?: ext.nombreDe(c.fuenteId), m)
                 responde = !(com.example.lector.ext.sinConexion(e) || "429" in m || "503" in m || "Cloudflare" in m)
             }
             avance.vistos += c.titulo

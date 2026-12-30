@@ -1210,9 +1210,9 @@ private fun MigrarTab(
         Vacio("Aquí puedes mover tus series de una fuente a otra. Añade a la biblioteca algún manga de una fuente.", icono = Icons.Rounded.Share)
         return
     }
-    val grupos = remember(series, ext.fuentes) {
+    val grupos = remember(series, ext.fuentes, ext.nombres.version) {
         val porId = ext.fuentes.associateBy { it.id }
-        series.groupBy { c -> porId[c.fuenteId]?.nombre ?: "Fuente no instalada" }
+        series.groupBy { c -> porId[c.fuenteId]?.nombre ?: ext.nombreConocido(c.fuenteId)?.let { "$it · no instalada" } ?: "Fuente no instalada" }
             .toSortedMap(compareBy { it.lowercase() })
     }
     val abajo = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()

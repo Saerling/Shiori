@@ -707,7 +707,7 @@ fun FichaMangaScreen(
                                     val fid = k.substringBefore('|').toLongOrNull() ?: return@forEach
                                     val url = k.substringAfter('|')
                                     val fu = ext.fuente(fid)
-                                    ChipSel(fu?.nombre ?: "Fuente no instalada", k == esta, onLongClick = {
+                                    ChipSel(fu?.nombre ?: ext.nombreConocido(fid)?.let { "$it · no instalada" } ?: "Fuente no instalada", k == esta, onLongClick = {
                                         if (k != principal) { ext.separar(principal, k); Avisos.mostrar("Separada: vuelve a la biblioteca") }
                                     }) {
                                         val c = almacen.comicEnLinea(fid, url)

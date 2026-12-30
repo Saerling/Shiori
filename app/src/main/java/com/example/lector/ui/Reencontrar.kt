@@ -123,7 +123,7 @@ fun FuenteNoDisponible(
                             instalada?.errorCarga != null ->
                                 "La extensión «${instalada.nombre}» no se pudo cargar: ${instalada.errorCarga}"
                             disponible != null -> "Su extensión, «${disponible.nombre}», no está instalada. Está en tus listados."
-                            else -> "Su extensión no está instalada y no aparece en tus listados de extensiones."
+                            else -> (ext.nombres.de(fuenteId)?.let { "«${it.nombre}» no está instalada" } ?: "Su extensión no está instalada") + " y no aparece en tus listados de extensiones."
                         }
                         LText(motivo, LectorType.Body, color = LectorColors.Muted)
                         Spacer(Modifier.height(10.dp))
@@ -248,7 +248,7 @@ private fun InfoSinFuente(
     val (instalada, disponible) = ext.extensionDeFuente(fuenteId)
     com.example.lector.ui.migrar.InfoGuardada(
         ext, almacen, fuenteId, manga.url, enBiblioteca, manga.titulo, manga.portadaUrl,
-        fuenteTexto = "Fuente no instalada" + ((instalada?.nombre ?: disponible?.nombre)?.let { " · $it" } ?: " · id $fuenteId"),
+        fuenteTexto = "Fuente no instalada" + ((instalada?.nombre ?: disponible?.nombre ?: ext.nombres.de(fuenteId)?.nombre)?.let { " · $it" } ?: " · id $fuenteId"),
         fuenteFalta = true,
         accion = if (enBiblioteca != null) "Migrar" else "Buscar en otras fuentes",
         iconoAccion = Icons.Rounded.Refresh,
