@@ -96,7 +96,7 @@ object Seguidores {
         open val conFechas: Boolean = true
     }
 
-    private val http by lazy { OkHttpClient() }
+    private val http by lazy { OkHttpClient.Builder().soloCifrado("El servicio pidió seguir sin cifrar y se cortó la conexión").build() }
     private val JSON_TIPO = "application/json".toMediaType()
     private val API_TIPO = "application/vnd.api+json".toMediaType()
 

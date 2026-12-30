@@ -89,7 +89,7 @@ object WebDavClient {
         withContext(Dispatchers.IO) {
             runCatching {
                 val target = normalizeUrl(url)
-                require(isConfigured(target)) { "Escribe una dirección http(s) válida" }
+                require(isConfigured(target)) { "Escribe una dirección https:// válida" }
                 http.newCall(propfindRequest(target, "0", username, password)).execute().use { response ->
                     if (response.code !in 200..299 && response.code != 207) {
                         throw WebDavException(mensajeCodigo(response.code))
