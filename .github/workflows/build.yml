@@ -32,7 +32,7 @@ jobs:
 
       - name: Pruebas de datos guardados
         run: |
-          p() { gradle testDebugUnitTest --tests '*DatosGuardadosTest' --tests '*FrenoMemoriaTest' --tests '*NombresFuenteTest' --tests '*ParecidasTest' --stacktrace; }
+          p() { gradle testDebugUnitTest --tests '*DatosGuardadosTest' --tests '*FrenoMemoriaTest' --tests '*NombresFuenteTest' --tests '*ParecidasTest' --tests '*EstadosGlobalesTest' --stacktrace; }
           p || { sleep 20; p; }
 
       - name: Compilar APK (debug)

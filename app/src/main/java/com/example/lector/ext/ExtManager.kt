@@ -124,6 +124,8 @@ class ExtManager private constructor(private val app: Context) {
         kotlinx.coroutines.withTimeoutOrNull(ms) { listo.await() }
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Nombres de las fuentes que ya no están en ninguna parte. (Sin `lazy`: lleva estado de Compose, ver [com.example.lector.crearEstadosGlobales].) */
+    val nombres = NombresFuente(app, scope)
     private val archivoCache = File(app.filesDir, "ext_disponibles.json")
 
     // ---- Estado visible ----
@@ -458,9 +460,6 @@ class ExtManager private constructor(private val app: Context) {
         val inst = instaladas.firstOrNull { i -> fuentesCargadas[i.pkg]?.any { it.id == id } == true || i.pkg == disp?.pkg }
         return inst to disp
     }
-
-    /** Nombres de las fuentes que ya no están en ninguna parte. */
-    val nombres by lazy { NombresFuente(app, scope) }
 
     /** Cómo se llama la fuente [id], esté instalada, en tus listados o ya en ningún sitio; null si nunca se supo. */
     fun nombreConocido(id: Long): String? = fuente(id)?.nombre
