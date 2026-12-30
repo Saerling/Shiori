@@ -24,7 +24,6 @@ jobs:
       - name: Compilar
         run: |
           mkdir -p apk/ext
-          sed -i 's/usesCleartextTraffic="false"/usesCleartextTraffic="true"/' app/src/main/AndroidManifest.xml
           gradle assembleSilencio -Pprueba && cp app/build/outputs/apk/silencio/app-silencio.apk apk/ahora-prueba.apk
       - name: Compilar las extensiones de prueba
         run: |

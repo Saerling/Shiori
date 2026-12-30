@@ -2,6 +2,7 @@
 // se quitan las partes de música (listado de audio, nombres de pista) y se añade GET para bajar copias.
 package com.example.lector.herramientas
 
+import com.example.lector.soloCifrado
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType
@@ -26,6 +27,7 @@ object WebDavClient {
 
     private val http by lazy {
         OkHttpClient.Builder()
+            .soloCifrado("La dirección debe empezar por https:// para que tu contraseña vaya cifrada")
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Las fuentes pueden ser webs sin cifrar (http): servidores propios en tu red y webs viejas, como en Komikku.
+     Donde van tus cuentas, las extensiones y las actualizaciones, solo cifrado. (WebDAV y los listados: ver SoloCifrado.) -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">githubusercontent.com</domain>
+        <domain includeSubdomains="true">jsdelivr.net</domain>
+        <domain includeSubdomains="true">anilist.co</domain>
+        <domain includeSubdomains="true">myanimelist.net</domain>
+        <domain includeSubdomains="true">kitsu.io</domain>
+        <domain includeSubdomains="true">kitsu.app</domain>
+        <domain includeSubdomains="true">mangaupdates.com</domain>
+    </domain-config>
+</network-security-config>

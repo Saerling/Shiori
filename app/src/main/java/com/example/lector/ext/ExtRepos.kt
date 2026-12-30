@@ -1,5 +1,6 @@
 package com.example.lector.ext
 
+import com.example.lector.soloCifrado
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -96,6 +97,7 @@ object ExtRepos {
 
     private val http by lazy {
         okhttp3.OkHttpClient.Builder().dns(eu.kanade.tachiyomi.network.DnsRespaldo)
+            .soloCifrado("los listados y las extensiones solo se aceptan por https://")
             .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build()
     }
