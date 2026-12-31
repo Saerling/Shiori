@@ -243,9 +243,9 @@ fun LectorTheme(
     // Las superficies de Material siguen a LectorColors (grafito en oscuro, negro en negro puro).
     val ta = com.example.lector.ui.TemaActual
     val base = remember(base0, oscuro, puro, ta.oscuro, ta.puro, ta.luz) {
-        // Menús y diálogos de Material tapan lo que tienen debajo: con la luz, las tarjetas translúcidas no les sirven.
-        val fila = if (ta.conLuz) com.example.lector.ui.LectorColors.Hoja else com.example.lector.ui.LectorColors.Card
-        val alta = if (ta.conLuz) com.example.lector.ui.LectorColors.Hoja else com.example.lector.ui.LectorColors.CardHigh
+        // Menús y diálogos de Material van sobre lo demás: el color de las hojas.
+        val fila = com.example.lector.ui.LectorColors.Hoja
+        val alta = com.example.lector.ui.LectorColors.Hoja
         base0.copy(
             background = com.example.lector.ui.LectorColors.Bg, surface = com.example.lector.ui.LectorColors.Bg,
             surfaceContainer = fila, surfaceContainerLow = fila,

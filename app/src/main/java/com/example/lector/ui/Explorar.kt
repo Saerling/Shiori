@@ -185,7 +185,7 @@ fun ExplorarScreen(
             titleBlockHeight = AltoBloqueTitulo,
             trailing = if (sub == 3) null else {
                 {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PastillaCabecera {
                         if (sub == 1) {
                             if (reordenar) {
                                 BotonCabecera(Icons.Rounded.Check, "Terminar", active = true) { reordenar = false }
@@ -197,10 +197,10 @@ fun ExplorarScreen(
                         if (sub == 0) BotonCabecera(Icons.Rounded.Search, "Búsqueda global") { onBuscarGlobal() }
                         if (sub == 0 || sub == 2) {
                             val on = ext.mostrarNsfw
-                            val fondo by animateColorAsState(if (on) Tonos.Primario else Tonos.FilaAlta, Muelles.efectos(), label = "nsfw")
+                            val fondo by animateColorAsState(if (on) Tonos.Primario else Color.Transparent, Muelles.efectos(), label = "nsfw")
                             val color by animateColorAsState(if (on) LectorColors.Bg else Tonos.Secundario, Muelles.efectos(), label = "nsfwTinta")
                             Box(
-                                Modifier.height(TamAvatar).pressable { Tacto.tic(); ext.alternarNsfw() }.clip(CircleShape)
+                                Modifier.height(42.dp).padding(vertical = 3.dp).pressable { Tacto.tic(); ext.alternarNsfw() }.clip(CircleShape)
                                     .background(fondo).padding(horizontal = 10.dp),
                                 Alignment.Center
                             ) { LText("18+", LectorType.Body.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp), color = color) }

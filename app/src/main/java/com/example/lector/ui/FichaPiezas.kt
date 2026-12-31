@@ -68,13 +68,11 @@ fun FondoFicha(
         val e = 1f + 0.22f * estiron().coerceIn(0f, 1.5f)
         if (e > 1f) { transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f); scaleX = e; scaleY = e }
     }) {
-        val conLuz = TemaActual.conLuz
-        // Con la luz la portada se funde con ella; sin ella, con el tono de la portada.
-        Box(if (conLuz) Modifier.matchParentSize().fundir(0f to 0.2f, 0.55f to 0.8f, 0.85f to 1f, 1f to 1f) else Modifier.matchParentSize()) { portadaSuave(
+        Box(Modifier.matchParentSize()) { portadaSuave(
             Modifier.matchParentSize().graphicsLayer { val r = resp.value; alpha = 0.5f + 0.15f * r; scaleX = 1.2f + 0.1f * r; scaleY = scaleX }
                 .then(if (Build.VERSION.SDK_INT >= 31) Modifier.blur(48.dp) else Modifier),
         ) }
-        if (!conLuz) Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to fondo.value.copy(alpha = 0.2f), 0.55f to fondo.value.copy(alpha = 0.8f), 0.85f to fondo.value, 1f to fondo.value)))
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to fondo.value.copy(alpha = 0.2f), 0.55f to fondo.value.copy(alpha = 0.8f), 0.85f to fondo.value, 1f to fondo.value)))
     }
 }
 
@@ -154,7 +152,7 @@ fun BarraFicha(
     val eligiendoAhora = seleccion != null
     val pegada by remember(eligiendoAhora, progreso) { derivedStateOf { eligiendoAhora || progreso() > 0.95f } }
     Box(Modifier.fillMaxWidth()) {
-        Box(Modifier.matchParentSize().graphicsLayer { alpha = if (eligiendoAhora) 1f else progreso() }.then(if (TemaActual.conLuz) Modifier.fondoCabecera() else Modifier.background(fondo.value.copy(alpha = 0.96f))))
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = if (eligiendoAhora) 1f else progreso() }.background(fondo.value.copy(alpha = 0.96f)))
         if (pegada) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(0.6.dp).background(LectorColors.Linea))
         AnimatedContent(seleccion != null, label = "barraFicha") { eligiendo ->
             Row(Modifier.fillMaxWidth().bajoLaHora().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {

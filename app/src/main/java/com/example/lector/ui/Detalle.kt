@@ -61,7 +61,7 @@ fun DetalleScreen(
     val deLaPortada = remember(comic.id, almacen.colorPortada) {
         if (almacen.colorPortada) ColorPortada.de(almacen.portadaDe(comic.id)) else null
     }
-    val acento = remember(deLaPortada, TemaActual.oscuro, TemaActual.luz) { deLaPortada?.let(::legibleSobreLuz) } ?: MaterialTheme.colorScheme.primary
+    val acento = remember(deLaPortada, TemaActual.oscuro, TemaActual.luz) { deLaPortada?.let(::legible) } ?: MaterialTheme.colorScheme.primary
 
     var version by remember { mutableStateOf(0) }
     val propias = remember(comic.id, version) {

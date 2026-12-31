@@ -68,7 +68,7 @@ import java.io.ByteArrayOutputStream
 class CapturasDisenoTest(private val id: String) {
     @get:Rule val rule = createComposeRule()
 
-    @After fun limpiar() { TemaActual.fijar(ModoTema.NOCHE, true); SobreLuz.abajo = false }
+    @After fun limpiar() { TemaActual.fijar(ModoTema.NOCHE, true) }
 
     private fun avanzar(veces: Int = 20) = repeat(veces) { rule.mainClock.advanceTimeBy(100); Thread.sleep(12) }
 
@@ -83,7 +83,7 @@ class CapturasDisenoTest(private val id: String) {
         val comics = datos(almacen, ext)
         ArranqueRevelado.lista = pantalla != "apertura" && !pantalla.startsWith("hojear")
         almacen.ultimoAbierto = "ej0"
-        val acento = legibleSobreLuz(if (TemaActual.oscuro) Luz.Acento else Luz.AcentoClaro)
+        val acento = legible(if (TemaActual.oscuro) Luz.Acento else Luz.AcentoClaro)
         rule.mainClock.autoAdvance = false
         rule.setContent {
             LectorTheme(acento = acento, oscuro = TemaActual.oscuro) {
@@ -92,20 +92,19 @@ class CapturasDisenoTest(private val id: String) {
                         "ajustes" -> AjustesScreen(almacen, {}) {}
                         "aspecto" -> AparienciaScreen(almacen) {}
                         "ficha", "fichaabajo" -> FichaMangaScreen(ext, 101L, manga(0), almacen, {}, {}, { _, _, _ -> })
-                        "apertura" -> AperturaLuz {}
-                        "aviso" -> Portada(DatoPortada("3 nuevos", "La leyenda del faro y otro título", true), 915.dp, { 0f }, {}, {})
-                        "tumbado" -> Box(Modifier.fillMaxSize()) { Portada(DatoPortada("Cap. 113", "sigue en La leyenda"), 380.dp, { 0f }, {}, null, boton = Triple("Añadir cómic", Icons.Rounded.Add) {}) }
+                        "apertura" -> AperturaHojear(conHojas = false) {}
+                        "tumbado" -> Box(Modifier.fillMaxSize()) { Portada(DatoPortada("Cap. 113", "sigue en La leyenda"), 380.dp, boton = Triple("Añadir cómic", Icons.Rounded.Add) {}) }
                         "visorajustes" -> AjustesVisorScreen(almacen) {}
                         "estadisticas" -> EstadisticasScreen(comics, almacen, ext) {}
                         "categorias" -> EditarCategoriasScreen(almacen) {}
                         "visor" -> Visor(almacen, titulos[0], listOf(CapVisor("c1", "Capítulo 113", Paginas)), 0, 3, null, com.example.lector.ModoVisor.DERECHA_IZQUIERDA, { _, _, _ -> }, {}) {}
                         else -> {
-                            var tab by remember { mutableStateOf(when (pantalla) { "portada", "inicio", "hojear0", "hojear230", "hojear330", "hojear420", "hojear505", "hojear600", "hojear700", "hojear1300" -> LectorTab.Home; "novedades" -> LectorTab.Updates; "historial", "historialabajo" -> LectorTab.History; "mas", "masabajo" -> LectorTab.More; "explorar", "extnovedades" -> LectorTab.Search; else -> LectorTab.Library }) }
+                            var tab by remember { mutableStateOf(when (pantalla) { "portada", "inicio" -> LectorTab.Home; "novedades" -> LectorTab.Updates; "historial", "historialabajo" -> LectorTab.History; "mas", "masabajo" -> LectorTab.More; "explorar", "extnovedades" -> LectorTab.Search; else -> if (pantalla.startsWith("hojear")) LectorTab.Home else LectorTab.Library }) }
                             Inicio(tab = tab, onTab = { tab = it }, comics = comics, almacen = almacen, alAnadir = {}, alAnadirCarpeta = {}, alAbrir = {}, alEliminar = {}, alRecargar = {})
                         }
                     }
                     PanelesHost()
-                    if (pantalla.startsWith("hojear")) { var abre by remember { mutableStateOf(true) }; if (abre) AperturaHojear { abre = false } }
+                    if (pantalla.startsWith("hojear")) { var abre by remember { mutableStateOf(true) }; if (abre) AperturaHojear(alTerminar = { abre = false }) }
                 }
             }
         }
@@ -114,11 +113,11 @@ class CapturasDisenoTest(private val id: String) {
             val ms = pantalla.removePrefix("hojear").toFloat()
             rule.mainClock.advanceTimeByFrame(); Thread.sleep(400); rule.mainClock.advanceTimeByFrame()
             var i = 0; while (Hojeo.activo && Hojeo.t < ms && i++ < 200) rule.mainClock.advanceTimeByFrame()
-            if (ms > 1200f) check(!Hojeo.activo) { "«Hojear» no terminó" }
-        } else when (pantalla) { "apertura" -> rule.mainClock.advanceTimeBy(200); "aviso" -> rule.mainClock.advanceTimeBy(1000); else -> avanzar(26) }
+            if (ms > 2500f) check(!Hojeo.activo) { "«Hojear» no terminó" }
+        } else when (pantalla) { "apertura" -> rule.mainClock.advanceTimeBy(700); else -> avanzar(26) }
         if (pantalla.endsWith("abajo")) { rule.onRoot().performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.2f) }; avanzar(16) }
         when (pantalla) {
-            "inicio" -> { androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { SobreLuz.alternar++ }; avanzar(16) }
+            "inicio" -> { rule.onRoot().performTouchInput { swipeUp(startY = height * 0.72f, endY = height * 0.25f) }; avanzar(16) }
             "filtro" -> { rule.onNodeWithContentDescription("Filtrar y ordenar").performClick(); avanzar(10) }
             "extnovedades" -> { rule.onAllNodesWithText("Novedades").onFirst().performClick(); avanzar(16) }
             "visor" -> {
@@ -208,8 +207,8 @@ class CapturasDisenoTest(private val id: String) {
         @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun ids(): List<Array<Any>> = (listOf(
             "portada", "inicio", "biblioteca", "filtro", "explorar", "extnovedades", "novedades", "historial", "historialabajo", "mas", "masabajo",
-            "ficha", "fichaabajo", "visor", "ajustes", "aspecto", "visorajustes", "estadisticas", "categorias", "apertura", "aviso", "tumbado",
-            "hojear0", "hojear230", "hojear330", "hojear420", "hojear505", "hojear600", "hojear700", "hojear1300",
+            "ficha", "fichaabajo", "visor", "ajustes", "aspecto", "visorajustes", "estadisticas", "categorias", "apertura", "tumbado",
+            "hojear0", "hojear230", "hojear330", "hojear420", "hojear505", "hojear600", "hojear900", "hojear1260", "hojear1340", "hojear1440", "hojear1600", "hojear2600",
         ).flatMap { s -> listOf("$s-dia", "$s-noche") } + listOf("portada", "inicio", "ficha", "historial", "mas").map { "$it-negro" }).map { arrayOf<Any>(it) }
     }
 }

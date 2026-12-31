@@ -301,10 +301,10 @@ fun BibliotecaScreen(
                             if (mostrarOcultas) LText(" · ocultas visibles", estiloSub, color = acentoCab, maxLines = 1)
                         }
                     }
+                    PastillaCabecera {
                     BotonCabecera(if (buscando) Icons.Rounded.Close else Icons.Rounded.Search, "Buscar", buscando) {
                         buscando = !buscando; if (!buscando) consulta = ""
                     }
-                    Spacer(Modifier.width(8.dp))
                     Box {
                         BotonCabecera(com.example.lector.ui.actualizaciones.IconoFiltrar, "Filtrar y ordenar", filtrosActivos > 0) { hoja = true }
                         if (filtrosActivos > 0) Box(
@@ -312,7 +312,6 @@ fun BibliotecaScreen(
                             Alignment.Center,
                         ) { LText("$filtrosActivos", LectorType.Label.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onPrimary) }
                     }
-                    Spacer(Modifier.width(8.dp))
                     Box {
                         BotonCabecera(Icons.Rounded.MoreVert, "Más", false) { menu = true }
                         MenuShiori(expanded = menu, onDismissRequest = { menu = false }) {
@@ -338,6 +337,7 @@ fun BibliotecaScreen(
                             DropdownMenuItem(text = { Text("Añadir cómic (.cbz)") }, onClick = { menu = false; alAnadir() })
                             DropdownMenuItem(text = { Text("Añadir carpeta de imágenes") }, onClick = { menu = false; alAnadirCarpeta() })
                         }
+                    }
                     }
                 }
             }

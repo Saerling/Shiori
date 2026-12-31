@@ -93,7 +93,7 @@ fun FilaChips(etiquetas: List<String>, elegida: Int, onElegir: (Int) -> Unit) {
 
 // ───────── Piezas de la hoja de ajustes del visor ─────────
 
-private val FormaBloque = SuaveShape(22.dp)
+private val FormaBloque = SuaveShape(26.dp)
 
 /** Título de sección: icono en círculo tonal de acento + texto grande en negrita. */
 @Composable
@@ -104,11 +104,11 @@ private fun SeccionVisor(texto: String, icono: ImageVector) = TituloSeccion(text
 private fun BloqueVisor(titulo: String, valor: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val acento = MaterialTheme.colorScheme.primary
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp)
-            .clip(FormaBloque).background(LectorColors.Card).bordeSuave(FormaBloque).padding(top = 14.dp, bottom = 12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = MargenLateral, vertical = 3.dp)
+            .clip(FormaBloque).background(rellenoTarjeta()).bordeSuave(FormaBloque).padding(top = 14.dp, bottom = 12.dp),
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            LText(titulo, LectorType.Body.copy(fontSize = 16.sp), Modifier.weight(1f), color = LectorColors.Text)
+            LText(titulo, LectorType.Body.copy(fontSize = 15.5.sp, fontWeight = FontWeight.Medium), Modifier.weight(1f), color = LectorColors.Text)
             if (valor != null) {
                 Spacer(Modifier.width(8.dp))
                 LText(
@@ -217,7 +217,7 @@ fun AjustesVisorContenido(
                 }
             }
         }
-        if (paraSerie) {
+        if (paraSerie) ListaFilas {
             FilaSwitch("Solo para esta serie", "Si lo apagas, el modo elegido pasa a ser el de todas", soloSerie) { soloSerie = it }
         }
 
@@ -228,42 +228,50 @@ fun AjustesVisorContenido(
         BloqueVisor("Invertir zonas de toque") {
             GrupoVisor(InvertirZonas.entries.map { nombreInvertir(it) }, almacen.invertirZonas.ordinal) { almacen.invertirZonas = InvertirZonas.entries[it] }
         }
-        FilaSwitch("Animar el cambio de página", null, almacen.animarPaginas) { almacen.animarPaginas = it }
-        FilaSwitch("Doble toque para ampliar", null, almacen.dobleToqueZoom) { almacen.dobleToqueZoom = it }
-        FilaSwitch("Saltar capítulos leídos", "Al pasar de capítulo no entra en los que ya leíste (se aplica al abrir un capítulo)", almacen.saltarLeidos) { almacen.saltarLeidos = it }
-        FilaSwitch("Saltar capítulos duplicados", "Si varios grupos traducen el mismo capítulo, se lee uno solo (se aplica al abrir un capítulo)", almacen.saltarDuplicados) { almacen.saltarDuplicados = it }
-        FilaSwitch("Teclas de volumen", "Bajar el volumen avanza y subirlo retrocede", almacen.teclasVolumen) { almacen.elegirTeclasVolumen(it) }
-        if (almacen.teclasVolumen) {
-            FilaSwitch("Invertir las teclas de volumen", null, almacen.invertirVolumen) { almacen.invertirVolumen = it }
+        ListaFilas {
+            FilaSwitch("Animar el cambio de página", null, almacen.animarPaginas) { almacen.animarPaginas = it }
+            FilaSwitch("Doble toque para ampliar", null, almacen.dobleToqueZoom) { almacen.dobleToqueZoom = it }
+            FilaSwitch("Saltar capítulos leídos", "Al pasar de capítulo no entra en los que ya leíste (se aplica al abrir un capítulo)", almacen.saltarLeidos) { almacen.saltarLeidos = it }
+            FilaSwitch("Saltar capítulos duplicados", "Si varios grupos traducen el mismo capítulo, se lee uno solo (se aplica al abrir un capítulo)", almacen.saltarDuplicados) { almacen.saltarDuplicados = it }
+            FilaSwitch("Teclas de volumen", "Bajar el volumen avanza y subirlo retrocede", almacen.teclasVolumen) { almacen.elegirTeclasVolumen(it) }
+            if (almacen.teclasVolumen) {
+                FilaSwitch("Invertir las teclas de volumen", null, almacen.invertirVolumen) { almacen.invertirVolumen = it }
+            }
         }
 
         SeccionVisor("Modos paginados", Icons.Rounded.ArrowForward)
         BloqueVisor("Escala de la página") {
             ChipsVisor(EscalaPagina.entries.map { nombreEscala(it) }, almacen.escalaPagina.ordinal) { almacen.escalaPagina = EscalaPagina.entries[it] }
         }
-        FilaSwitch("Recortar bordes", "Quita los márgenes lisos (blancos o negros) de cada página", almacen.recortarBordes) { almacen.elegirRecortarBordes(it) }
-        FilaSwitch("Dividir páginas dobles", "Las páginas apaisadas se parten en dos", almacen.dividirDobles) { almacen.dividirDobles = it }
-        if (!almacen.dividirDobles) FilaSwitch("Girar las páginas anchas", "Las páginas apaisadas se giran para ocupar toda la pantalla", almacen.rotarAnchas) { almacen.rotarAnchas = it }
-        if (almacen.dividirDobles) {
-            FilaSwitch("Invertir el orden de las mitades", null, almacen.invertirDivision) { almacen.invertirDivision = it }
+        ListaFilas {
+            FilaSwitch("Recortar bordes", "Quita los márgenes lisos (blancos o negros) de cada página", almacen.recortarBordes) { almacen.elegirRecortarBordes(it) }
+            FilaSwitch("Dividir páginas dobles", "Las páginas apaisadas se parten en dos", almacen.dividirDobles) { almacen.dividirDobles = it }
+            if (!almacen.dividirDobles) FilaSwitch("Girar las páginas anchas", "Las páginas apaisadas se giran para ocupar toda la pantalla", almacen.rotarAnchas) { almacen.rotarAnchas = it }
+            if (almacen.dividirDobles) {
+                FilaSwitch("Invertir el orden de las mitades", null, almacen.invertirDivision) { almacen.invertirDivision = it }
+            }
         }
 
         SeccionVisor("Webtoon y vertical continuo", Icons.Rounded.KeyboardArrowDown)
         BloqueVisor("Relleno lateral", "${almacen.rellenoLateral}%") {
             GrupoVisor(listOf("0", "5", "10", "15", "20", "25"), almacen.rellenoLateral / 5) { almacen.rellenoLateral = it * 5 }
         }
-        FilaSwitch("Recortar bordes", "En la tira vertical", almacen.recortarWebtoon) { almacen.recortarWebtoon = it }
-        FilaSwitch("Pasar al siguiente capítulo solo", "Al llegar al final de la tira", almacen.pasarCapituloSolo) { almacen.pasarCapituloSolo = it }
+        ListaFilas {
+            FilaSwitch("Recortar bordes", "En la tira vertical", almacen.recortarWebtoon) { almacen.recortarWebtoon = it }
+            FilaSwitch("Pasar al siguiente capítulo solo", "Al llegar al final de la tira", almacen.pasarCapituloSolo) { almacen.pasarCapituloSolo = it }
+        }
 
         SeccionVisor("General", Icons.Rounded.Settings)
-        FilaSwitch("Mostrar las páginas de transición", "Entre capítulos, en los modos paginados", almacen.mostrarTransiciones) { almacen.mostrarTransiciones = it }
-        FilaSwitch("Número de página", "Abajo, cuando el menú está oculto", almacen.mostrarNumeroPagina) { almacen.mostrarNumeroPagina = it }
-        FilaSwitch("Pantalla completa", "Oculta las barras del sistema mientras lees", almacen.pantallaCompleta) { almacen.pantallaCompleta = it }
-        FilaSwitch("Mantener la pantalla encendida", null, almacen.mantenerEncendida) { almacen.elegirMantenerEncendida(it) }
+        ListaFilas {
+            FilaSwitch("Mostrar las páginas de transición", "Entre capítulos, en los modos paginados", almacen.mostrarTransiciones) { almacen.mostrarTransiciones = it }
+            FilaSwitch("Número de página", "Abajo, cuando el menú está oculto", almacen.mostrarNumeroPagina) { almacen.mostrarNumeroPagina = it }
+            FilaSwitch("Pantalla completa", "Oculta las barras del sistema mientras lees", almacen.pantallaCompleta) { almacen.pantallaCompleta = it }
+            FilaSwitch("Mantener la pantalla encendida", null, almacen.mantenerEncendida) { almacen.elegirMantenerEncendida(it) }
+        }
         BloqueVisor("Páginas que se precargan", "${almacen.precargaPaginas}") {
             GrupoVisor(listOf("2", "4", "6", "8", "10"), (almacen.precargaPaginas / 2 - 1).coerceIn(0, 4)) { almacen.precargaPaginas = (it + 1) * 2 }
         }
-        if (alAutodesplazar != null) {
+        if (alAutodesplazar != null) ListaFilas {
             FilaSwitch("Desplazar solo", "Avanza sin tocar la pantalla. Un toque lo detiene", autodesplaza) { alAutodesplazar(it) }
         }
         BloqueVisor("Velocidad del autodesplazamiento", "${almacen.velocidadAuto.roundToInt()}") {
@@ -277,14 +285,18 @@ fun AjustesVisorContenido(
         BloqueVisor("Orientación") {
             GrupoVisor(Orientacion.entries.map { nombreOrientacionVisor(it) }, almacen.orientacion.ordinal) { almacen.elegirOrientacion(Orientacion.entries[it]) }
         }
-        FilaSwitch("Brillo personalizado", "Un brillo propio solo mientras lees", almacen.brilloPersonalizado) { almacen.elegirBrilloPersonalizado(it) }
+        ListaFilas {
+            FilaSwitch("Brillo personalizado", "Un brillo propio solo mientras lees", almacen.brilloPersonalizado) { almacen.elegirBrilloPersonalizado(it) }
+        }
         if (almacen.brilloPersonalizado) BloqueVisor("Brillo", "${(almacen.brillo * 100).roundToInt()}%") {
             DeslizadorVisor(almacen.brillo, 0.01f..1f) { almacen.elegirBrillo(it) }
         }
 
         SeccionVisor("Color", Icons.Rounded.Create)
-        FilaSwitch("Escala de grises", null, almacen.escalaGrises) { almacen.elegirEscalaGrises(it) }
-        FilaSwitch("Invertir colores", "Útil para leer de noche páginas con fondo blanco", almacen.invertirColores) { almacen.elegirInvertirColores(it) }
+        ListaFilas {
+            FilaSwitch("Escala de grises", null, almacen.escalaGrises) { almacen.elegirEscalaGrises(it) }
+            FilaSwitch("Invertir colores", "Útil para leer de noche páginas con fondo blanco", almacen.invertirColores) { almacen.elegirInvertirColores(it) }
+        }
         BloqueVisor("Filtro de color") {
             ChipsVisor(Tinte.entries.map { nombreTinteVisor(it) }, almacen.tinte.ordinal) { almacen.elegirTinte(Tinte.entries[it]) }
         }

@@ -103,54 +103,58 @@ fun WebdavScreen(onBack: () -> Unit) {
             CampoAjuste("Carpeta en el servidor", carpeta, { carpeta = it })
         }
         Spacer(Modifier.height(4.dp))
-        FilaAjuste(
-            Icons.Rounded.Check, if (probando) "Probando…" else "Probar conexión",
-            estado ?: "Comprueba la dirección, el usuario y la contraseña",
-        ) {
-            if (probando) return@FilaAjuste
-            guardar()
-            probando = true
-            scope.launch {
-                val r = WebDavClient.testConnection(url, usuario, clave)
-                probando = false
-                estado = r.fold({ "Conexión correcta" }, { "Error: ${it.message ?: it.javaClass.simpleName}" })
-                Avisos.mostrar(if (r.isSuccess) "Conexión correcta" else "No se pudo conectar")
-                if (r.isSuccess) cargarCopias()
+        ListaFilas {
+            FilaAjuste(
+                Icons.Rounded.Check, if (probando) "Probando…" else "Probar conexión",
+                estado ?: "Comprueba la dirección, el usuario y la contraseña",
+            ) {
+                if (probando) return@FilaAjuste
+                guardar()
+                probando = true
+                scope.launch {
+                    val r = WebDavClient.testConnection(url, usuario, clave)
+                    probando = false
+                    estado = r.fold({ "Conexión correcta" }, { "Error: ${it.message ?: it.javaClass.simpleName}" })
+                    Avisos.mostrar(if (r.isSuccess) "Conexión correcta" else "No se pudo conectar")
+                    if (r.isSuccess) cargarCopias()
+                }
             }
         }
 
         Divisor()
         TituloSeccion("Copias")
-        FilaAjuste(
-            Icons.Rounded.Share, "Subir una copia ahora",
-            if (ultima > 0) "Última subida: ${hace(ultima)}" else "Crea una copia y la sube al servidor",
-        ) {
-            guardar()
-            if (!aj.configurado) { Avisos.mostrar("Escribe primero la dirección del servidor"); return@FilaAjuste }
-            if (!TareaCopia.lanzar(ctx, "Subiendo copia a WebDAV") {
-                    val nombre = WebDavCopias.subir(ctx, this)
-                    TareaCopia.Informe("Copia en WebDAV", listOf("Subida como $nombre", "En ${aj.directorio()}"))
-                }
-            ) ocupado()
-        }
-        FilaAjuste(Icons.Rounded.Refresh, "Restaurar la más reciente", "Baja la última copia del servidor y la restaura") {
-            guardar()
-            if (!aj.configurado) Avisos.mostrar("Escribe primero la dirección del servidor") else pedirUltima = true
-        }
-        FilaSwitch(
-            "Subir las copias automáticas",
-            if (auto && almacen.copiaAutoDias == 0) "Las copias automáticas están apagadas: enciéndelas en Datos → Copias automáticas"
-            else "Cuando se hace una copia automática (Datos → Copias automáticas) también se sube aquí",
-            auto,
-        ) {
-            auto = it; aj.autoSubir = it
-            if (it && almacen.copiaAutoDias == 0) {
-                // Sin copias automáticas no habría nada que subir.
-                almacen.copiaAutoDias = 1
-                com.example.lector.Programador.programar(ctx)
-                Avisos.mostrar("Copias automáticas: cada día")
+        ListaFilas {
+            FilaAjuste(
+                Icons.Rounded.Share, "Subir una copia ahora",
+                if (ultima > 0) "Última subida: ${hace(ultima)}" else "Crea una copia y la sube al servidor",
+            ) {
+                guardar()
+                if (!aj.configurado) { Avisos.mostrar("Escribe primero la dirección del servidor"); return@FilaAjuste }
+                if (!TareaCopia.lanzar(ctx, "Subiendo copia a WebDAV") {
+                        val nombre = WebDavCopias.subir(ctx, this)
+                        TareaCopia.Informe("Copia en WebDAV", listOf("Subida como $nombre", "En ${aj.directorio()}"))
+                    }
+                ) ocupado()
             }
-            guardar()
+            FilaAjuste(Icons.Rounded.Refresh, "Restaurar la más reciente", "Baja la última copia del servidor y la restaura") {
+                guardar()
+                if (!aj.configurado) Avisos.mostrar("Escribe primero la dirección del servidor") else pedirUltima = true
+            }
+            FilaSwitch(
+                "Subir las copias automáticas",
+                if (auto && almacen.copiaAutoDias == 0) "Las copias automáticas están apagadas: enciéndelas en Datos → Copias automáticas"
+                else "Cuando se hace una copia automática (Datos → Copias automáticas) también se sube aquí",
+                auto,
+            ) {
+                auto = it; aj.autoSubir = it
+                if (it && almacen.copiaAutoDias == 0) {
+                    // Sin copias automáticas no habría nada que subir.
+                    almacen.copiaAutoDias = 1
+                    com.example.lector.Programador.programar(ctx)
+                    Avisos.mostrar("Copias automáticas: cada día")
+                }
+                guardar()
+            }
         }
 
         if (cargando || copias != null) {
@@ -164,15 +168,17 @@ fun WebdavScreen(onBack: () -> Unit) {
                 lista.isNullOrEmpty() -> LText("Aún no hay copias", LectorType.Label, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = LectorColors.Muted)
             }
             lista?.take(20)?.forEach { e ->
-                FilaAjuste(
-                    null, e.displayName,
-                    buildString {
-                        if (e.lastModified > 0) append(hace(e.lastModified))
-                        if (e.size > 0) { if (isNotEmpty()) append(" · "); append(android.text.format.Formatter.formatShortFileSize(ctx, e.size)) }
-                        if (isNotEmpty()) append(" · ")
-                        append("Toca para restaurar")
-                    },
-                ) { confirmar = e }
+                ListaFilas {
+                    FilaAjuste(
+                        null, e.displayName,
+                        buildString {
+                            if (e.lastModified > 0) append(hace(e.lastModified))
+                            if (e.size > 0) { if (isNotEmpty()) append(" · "); append(android.text.format.Formatter.formatShortFileSize(ctx, e.size)) }
+                            if (isNotEmpty()) append(" · ")
+                            append("Toca para restaurar")
+                        },
+                    ) { confirmar = e }
+                }
             }
         }
         Spacer(Modifier.height(24.dp))

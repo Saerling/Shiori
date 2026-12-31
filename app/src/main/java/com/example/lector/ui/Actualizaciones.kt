@@ -198,19 +198,17 @@ fun ActualizacionesScreen(
                         "Novedades", "Última revisión: ${hace(almacen.ultimaActualizacion)}", Modifier.weight(1f),
                         subtitleContent = if (!Actualizador.corriendo) null else ({ AvanceRevision() }),
                     )
+                    PastillaCabecera {
                     Box(
-                        Modifier.size(42.dp).clip(CircleShape).background(acento.copy(alpha = 0.22f))
+                        Modifier.size(41.dp, 42.dp).clip(CircleShape)
                             .clickable { if (Actualizador.corriendo) Actualizador.cancelar(ctx) else Actualizador.iniciar(ctx) },
                         Alignment.Center,
                     ) {
                         if (Actualizador.corriendo) IndicadorCarga(Modifier.size(22.dp), strokeWidth = 2.5.dp, estado = null)
                         else Icon(Icons.Rounded.Refresh, "Buscar capítulos nuevos", tint = acento, modifier = Modifier.size(21.dp))
                     }
-                    Spacer(Modifier.width(8.dp))
                     BotonCabecera(Icons.Rounded.DateRange, "Próximos", false) { estadoAct.abrirProximos() }
-                    Spacer(Modifier.width(8.dp))
                     BotonCabecera(com.example.lector.ui.actualizaciones.IconoFiltrar, "Filtrar", filtros.hayFiltros) { verFiltros = true }
-                    Spacer(Modifier.width(8.dp))
                     Box {
                         BotonCabecera(Icons.Rounded.MoreVert, "Más", false) { menu = true }
                         MenuShiori(expanded = menu, onDismissRequest = { menu = false }) {
@@ -232,6 +230,7 @@ fun ActualizacionesScreen(
                                 onClick = { menu = false; if (Actualizador.corriendo) Actualizador.cancelar(ctx) else Actualizador.iniciar(ctx) },
                             )
                         }
+                    }
                     }
                 }
             }

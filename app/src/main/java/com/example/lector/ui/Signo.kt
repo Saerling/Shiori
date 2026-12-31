@@ -28,7 +28,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -41,19 +40,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.example.lector.R
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /*
  * La luz y el signo de Shiori (reglas de diseño de Juan, diciembre 2026).
- *  - La luz: un campo azul con grano. Es el fondo de toda la app (ui/Fondo.kt) y del icono. Es una imagen quieta de 3 KB (res/drawable-nodpi/
- *    luz.webp) estirada, con un grano que se repite encima: no hay sombreador ni animación que gaste en reposo.
+ *  - La luz: un campo azul con grano. Sale al abrir la app (ui/Hojear.kt), se encoge hasta la portada de lo que lees y se suelta; también
+ *    es el icono. Es una imagen quieta de 3 KB (res/drawable-nodpi/luz.webp) estirada, con un grano que se repite encima.
  *  - El signo: una cinta de lectura cortada en tres, siempre de una tinta. En reposo está cortada; cuando pasa algo se
  *    cierra, abre los ojos y mira.
  */
@@ -84,35 +80,24 @@ object Luz {
     private var pincel: PincelLuz? = null
     private var pincelNoche = false
 
-    /** La luz del tema en uso, decodificada una sola vez para todas las pantallas y cabeceras. */
+    /** La luz del tema en uso, decodificada una sola vez por apertura. */
     internal fun pincel(noche: Boolean, densidad: Float, recursos: android.content.res.Resources): PincelLuz {
         pincel?.let { if (pincelNoche == noche) return it }
         val imagen = ImageBitmap.imageResource(recursos, if (noche) R.drawable.luz_noche else R.drawable.luz)
         val lado = (densidad / 2f).roundToInt().coerceAtLeast(1)
         val grande = if (lado > 1) Bitmap.createScaledBitmap(teja, teja.width * lado, teja.height * lado, false) else teja
         val brocha = ShaderBrush(ImageShader(grande.asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
-        return PincelLuz(imagen, teja, brocha, if (noche) 0.45f else 1f).also { pincel = it; pincelNoche = noche }
+        return PincelLuz(imagen, brocha, if (noche) 0.45f else 1f).also { pincel = it; pincelNoche = noche }
     }
+
+    /** Al acabar la apertura ya no hace falta: se suelta la memoria. */
+    internal fun soltar() { pincel = null }
 }
 
-/**
- * La luz lista para pintar: la imagen y su grano. Son dos pasadas a toda la pantalla; como es el fondo de toda la app, en cuanto
- * se sabe el tamaño de la pantalla se funden en segundo plano en una sola imagen opaca (a media resolución, unos 2,5 MB) y desde
- * entonces es una pasada.
- */
-@Stable
-class PincelLuz(private val imagen: ImageBitmap, private val teja: Bitmap, private val brocha: ShaderBrush, private val fuerzaGrano: Float) {
-    private class Hecha(val tam: IntSize, val imagen: ImageBitmap)
-    private var hecha by mutableStateOf<Hecha?>(null)
-    private var pedida = IntSize.Zero
-
+/** La luz lista para pintar: la imagen y, encima, su grano. */
+class PincelLuz(private val imagen: ImageBitmap, private val brocha: ShaderBrush, private val fuerzaGrano: Float) {
     /** Cubre [tam] sin deformarse; [zoom] ≥ 1 la acerca. */
     fun DrawScope.pintar(tam: Size = size, zoom: Float = 1f, alfa: Float = 1f) {
-        val entero = IntSize(tam.width.roundToInt(), tam.height.roundToInt())
-        if (zoom == 1f) {
-            hecha?.takeIf { it.tam == entero }?.let { drawImage(it.imagen, dstSize = entero, alpha = alfa); return }
-            fundir(entero)
-        }
         val e = max(tam.width / imagen.width, tam.height / imagen.height) * zoom
         val w = (imagen.width * e).roundToInt(); val h = (imagen.height * e).roundToInt()
         // Recortada a [tam]: al cubrir, la imagen se sale por los lados o por arriba y abajo.
@@ -123,29 +108,6 @@ class PincelLuz(private val imagen: ImageBitmap, private val teja: Bitmap, priva
             )
         }
         drawRect(brocha, size = tam, alpha = alfa * fuerzaGrano)
-    }
-
-    /** Solo para el tamaño mayor (la pantalla): si dos tamaños se turnaran, se rehacería sin parar. */
-    private fun fundir(tam: IntSize) {
-        if (tam == pedida || tam.width < 2 || tam.height < 2 || tam.width.toLong() * tam.height < pedida.width.toLong() * pedida.height) return
-        pedida = tam
-        CoroutineScope(Dispatchers.Default).launch {
-            val w = tam.width / 2; val h = tam.height / 2
-            val b = runCatching { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return@launch
-            val lienzo = android.graphics.Canvas(b)
-            val e = max(w.toFloat() / imagen.width, h.toFloat() / imagen.height)
-            val iw = imagen.width * e; val ih = imagen.height * e
-            lienzo.drawBitmap(
-                imagen.asAndroidBitmap(), null, android.graphics.RectF((w - iw) / 2f, (h - ih) / 2f, (w + iw) / 2f, (h + ih) / 2f),
-                android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
-            )
-            lienzo.drawPaint(android.graphics.Paint().apply {
-                shader = android.graphics.BitmapShader(teja, android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT)
-                alpha = (255 * fuerzaGrano).roundToInt()
-            })
-            b.setHasAlpha(false); b.prepareToDraw()
-            withContext(Dispatchers.Main) { if (pedida == tam) hecha = Hecha(tam, b.asImageBitmap()) }
-        }
     }
 }
 
@@ -239,13 +201,10 @@ fun IconoShiori(tam: Dp, modifier: Modifier = Modifier) {
     }
 }
 
-/** La barra y el mini lector pasan a tinta mientras tienen debajo la portada de Inicio. */
-object SobreLuz {
-    /** La portada de Inicio llega hasta la barra de pestañas. */
-    var abajo by mutableStateOf(false)
-    /** Hay algo encima de Inicio (ficha, lector…). */
+/** Lo que el resto de la app necesita saber de Inicio. */
+object EnInicio {
+    /** Hay algo encima de Inicio (ficha, lector…) o estás en otra pestaña. */
     var tapada by mutableStateOf(false)
-    val cromo: Boolean get() = abajo && !tapada
-    /** Se toca «Inicio» estando en Inicio: de la portada al contenido, o del contenido a la portada. */
-    var alternar by mutableIntStateOf(0)
+    /** Se toca «Inicio» estando en Inicio: vuelve arriba. */
+    var subir by mutableIntStateOf(0)
 }

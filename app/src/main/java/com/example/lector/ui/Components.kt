@@ -163,7 +163,7 @@ fun MiniReader(comic: Comic, almacen: Almacen, onClick: () -> Unit, modifier: Mo
     MiniReaderGenerico(
         comic.titulo, comic.textoPagina(), onClick, modifier,
         progreso = if (comic.paginas > 0) ((comic.ultimaPagina + if (comic.enLinea) 0 else 1).toFloat() / comic.paginas).coerceIn(0f, 1f) else null,
-    ) { m -> ComicCover(comic, almacen, m, SuaveShape(10.dp)) }
+    ) { m -> ComicCover(comic, almacen, m, CircleShape) }
 
 @Composable
 fun MiniReaderGenerico(

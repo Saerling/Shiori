@@ -1,6 +1,16 @@
 package com.example.lector.ui
 
 import android.graphics.Bitmap
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,37 +60,45 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /*
- * Apertura «Hojear» (la de siempre desde la 0.87, elegida por Juan): el signo sube como un marcapáginas, pasan debajo las
- * páginas de un manga, el número corre con ellas y se detiene en el capítulo donde quedaste. Empieza en el fotograma de la
- * pantalla de inicio del sistema y termina en la portada, sin fundido: a los [LIBRE] ms la capa se quita y son la propia
- * portada y la barra las que acaban de asentarse, con las mismas fórmulas.
+ * Apertura «Hojear» (elegida por Juan): el signo sube como un marcapáginas, pasan debajo las páginas de un manga, el número corre
+ * con ellas y se detiene en el capítulo donde quedaste. Detrás de la última hoja está la luz; el signo abre los ojos y la luz se
+ * encoge hasta la portada de lo que lees, en Inicio. Es la única vez que se ve: dentro el fondo es casi blanco (o negro).
+ * Un toque la termina ya.
  *
- * Todo depende de un solo reloj ([Hojeo.t]), que se lee al dibujar: no se recompone nada por fotograma.
+ * Todo depende de un solo reloj ([Hojeo.t]), que se lee al dibujar: no se recompone nada por fotograma. Al acabar se suelta todo.
  */
 
-/** Cuándo se puede tocar Inicio y cuándo queda todo quieto (ms). */
-private const val LIBRE = 680f
-private const val FIN = 1150f
+/** Cuándo empieza la luz a encogerse (ms); si llegaron capítulos, un poco después, para poder leerlo. */
+private const val SALE = 1180f
+private const val SALE_AVISO = 1750f
+/** Lo que tarda en encogerse y lo que tarda Inicio en asentarse, desde ese momento. */
+private const val ENCOGE = 620f
+private const val ASIENTA = 900f
+/** Cuándo abre los ojos el signo. */
+private const val MIRA = 640f
 
 /** Cuándo empieza y acaba de pasar cada hoja. La primera es la pantalla de inicio del sistema. */
 private val DESDE = floatArrayOf(60f, 190f, 285f, 365f)
 private val HASTA = floatArrayOf(330f, 420f, 500f, 590f)
 /** Lo que tarda el número en cambiar desde que su hoja empieza a pasar. */
 private const val CAMBIO = 95f
-private const val ENTRA_BARRA = 520f
 
 object Hojeo {
-    /** Ms desde que empezó. En reposo, [FIN]. */
-    var t by mutableFloatStateOf(FIN); internal set
+    /** Ms desde que empezó. */
+    var t by mutableFloatStateOf(0f); internal set
+    /** Cuándo empieza a encogerse la luz: un toque la adelanta. */
+    var sale by mutableFloatStateOf(SALE); internal set
     var activo by mutableStateOf(false); internal set
-    /** Lo que dice la portada que hay debajo (null si no está a la vista). */
+    /** Lo que dirá el número (null si Inicio no está a la vista). */
     var debajo by mutableStateOf<DebajoDeHojear?>(null)
-    /** Lo que ocupa el riel de pestañas a la izquierda en pantallas anchas: la portada se centra en lo que queda. */
+    /** Dónde está la portada en la que cae la luz y el radio de sus esquinas (null: la luz se funde donde está). */
+    var destino by mutableStateOf<Pair<Rect, Dp>?>(null)
+    /** Lo que ocupa el riel de pestañas a la izquierda en pantallas anchas: el signo se centra en lo que queda. */
     var margen by mutableStateOf(0.dp)
     /** Quién lleva el reloj: si la pantalla se rehace a mitad, la apertura vieja no apaga la nueva. */
     internal var turno = 0
-    /** La capa de las hojas está puesta y pinta ella el signo y el número. */
-    val tapa: Boolean get() = activo && t < LIBRE
+    /** La luz cubre la pantalla entera. */
+    val tapa: Boolean get() = activo && t < sale
 }
 
 class DebajoDeHojear(val dato: DatoPortada, val alto: Dp) {
@@ -102,13 +120,11 @@ private fun empujon(ms: Float, v: Float, freno: Float, rigidez: Float): Float {
     return v / d * exp(-freno * w * t) * sin(d * t)
 }
 
-private fun seVaEn(t: Float) = 1f - tramo(t, 560f, LIBRE)
-
 private val Paso = androidx.compose.animation.core.CubicBezierEasing(0.45f, 0.05f, 0.75f, 0.7f)
 private fun avance(hoja: Int, t: Float) = Paso.transform(tramo(t, DESDE[hoja], HASTA[hoja]))
 private fun vuelta(t: Float) = DESDE.count { t > it + CAMBIO }
 
-/** El signo a los [t] ms: del centro de la pantalla a su sitio en la portada; se cierra al salir y se corta al llegar. */
+/** El signo a los [t] ms: del centro de la pantalla a su sitio; se cierra al salir y se corta al llegar. */
 internal fun DrawScope.signoHojeando(signo: EstadoSigno, t: Float, alto: Float, xIni: Float, xFin: Float, yFin: Float, rFin: Float) {
     val s = resorte(t - 20f, 0.62f, 190f)
     val r0 = RADIO_SISTEMA.dp.toPx()
@@ -131,12 +147,12 @@ internal fun GraphicsLayerScope.datoHojeando(t: Float, primera: Int = 1) {
     transformOrigin = TransformOrigin(0.5f, if (size.height > 0f) 116f * density / size.height else 1f)
 }
 
-/** La barra y el mini lector suben cuando sale la última hoja. En reposo no añade nada. */
+/** Las piezas de Inicio, la barra y el mini lector suben una tras otra ([orden]) mientras la luz se encoge. En reposo no añade nada. */
 @Composable
-fun Modifier.entraConHojear(): Modifier = if (!Hojeo.activo) this else graphicsLayer {
-    val t = Hojeo.t - ENTRA_BARRA
-    alpha = tramo(t, 0f, 110f)
-    translationY = 60f * density * (1f - resorte(t, 0.68f, 260f))
+fun Modifier.entraConHojear(orden: Int = 5): Modifier = if (!Hojeo.activo) this else graphicsLayer {
+    val u = Hojeo.t - Hojeo.sale - 70f - orden * 38f
+    alpha = tramo(u, 0f, 170f)
+    translationY = 28f * density * (1f - resorte(u, 0.82f, 210f))
 }
 
 /** Lo que va marcando el número con cada hoja: «Cap. 1», «Cap. 38», «Cap. 79», «Cap. 113». Sin número que correr, solo el final. */
@@ -150,70 +166,107 @@ internal fun pasosCifra(cifra: String): List<String?> {
     return listOf(1, dos, tres).map { "$antes$it$luego" } + cifra
 }
 
+/** [conHojas] = false es la apertura «Portada»: la luz se enciende, el signo sube y todo acaba igual. */
 @Composable
-fun AperturaHojear(alTerminar: () -> Unit) {
+fun AperturaHojear(conHojas: Boolean = true, alTerminar: () -> Unit) {
     val signo = remember { EstadoSigno() }
+    val luz = rememberLuz()
+    val recorte = remember { Path() }
     var hojas by remember { mutableStateOf<HojasManga?>(null) }
     var lista by remember { mutableStateOf(false) }
+    val vista = androidx.compose.ui.platform.LocalView.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val ancho = constraints.maxWidth; val alto = constraints.maxHeight; val anchoDp = maxWidth
         LaunchedEffect(Unit) {
             ArranqueRevelado.valor = 1f // Inicio ya está en su sitio debajo: no «emerge»
             val turno = ++Hojeo.turno
-            Hojeo.t = 0f; Hojeo.activo = true
+            Hojeo.t = 0f; Hojeo.sale = if (Hojeo.debajo?.dato?.aviso == true) SALE_AVISO else SALE; Hojeo.activo = true
+            HoraClara.aplicar(vista)
+            val gesto = launch {
+                snapshotFlow { Hojeo.t >= MIRA }.first { it }
+                signo.despertar(0f, 0.7f); delay(560); signo.parpadear()
+            }
             try {
                 val noche = TemaActual.oscuro
                 // En IO y con un tope: al arrancar, las extensiones llenan Default. Si no llegan a tiempo, la hoja lisa se funde y ya.
-                val pintadas = CoroutineScope(Dispatchers.IO).async { runCatching { HojasManga(ancho, alto, noche) }.getOrNull() }
-                hojas = withTimeoutOrNull(350) { pintadas.await() }
+                if (conHojas) {
+                    val pintadas = CoroutineScope(Dispatchers.IO).async { runCatching { HojasManga(ancho, alto, noche) }.getOrNull() }
+                    hojas = withTimeoutOrNull(350) { pintadas.await() }
+                }
                 lista = true
                 val escala = (currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f).coerceAtLeast(0.05f)
                 val inicio = withFrameNanos { it }
                 var antes = inicio
-                while (Hojeo.t < FIN) withFrameNanos { ahora ->
-                    // Al arrancar se pierden fotogramas: el reloj no salta más de 50 ms, para que las hojas se vean pasar. Con un
-                    // tope: si el móvil va muy apurado, a los 1,5 s se sigue al ritmo real y no se retiene la app.
-                    val dt = (ahora - antes) / 1_000_000f; antes = ahora
-                    Hojeo.t = min(FIN, Hojeo.t + (if (ahora - inicio < 1_500_000_000L) min(dt, 50f) else dt) / escala)
+                var fuera = false
+                while (Hojeo.t < Hojeo.sale + ASIENTA) {
+                    withFrameNanos { ahora ->
+                        // Al arrancar se pierden fotogramas: el reloj no salta más de 50 ms, para que las hojas se vean pasar. Con un
+                        // tope: si el móvil va muy apurado, a los 1,5 s se sigue al ritmo real y no se retiene la app.
+                        val dt = (ahora - antes) / 1_000_000f; antes = ahora
+                        Hojeo.t += (if (ahora - inicio < 1_500_000_000L) min(dt, 50f) else dt) / escala
+                    }
+                    if (!fuera && !Hojeo.tapa) { fuera = true; HoraClara.aplicar(vista) }
                 }
-            } finally { if (turno == Hojeo.turno) { Hojeo.t = FIN; Hojeo.activo = false } }
+            } finally {
+                gesto.cancel()
+                if (turno == Hojeo.turno) { Hojeo.activo = false; Luz.soltar(); HoraClara.aplicar(vista) }
+            }
             alTerminar()
         }
         // Antes del primer latido Hojeo aún no está activo: la capa ya tiene que tapar.
-        val tapa by remember { derivedStateOf { Hojeo.tapa || !lista } }
-        if (!tapa) return@BoxWithConstraints
+        val puesta by remember { derivedStateOf { !lista || Hojeo.t < Hojeo.sale + ENCOGE } }
+        if (!puesta) return@BoxWithConstraints
+        val saliendo by remember { derivedStateOf { lista && Hojeo.t >= Hojeo.sale } }
         val debajo = Hojeo.debajo
-        // Con otra pantalla debajo (un aviso, «Ver animación»), el signo y el número no tienen dónde quedarse: se van al final.
-        val seVa = debajo == null || SobreLuz.tapada
         val margen = Hojeo.margen
-        Canvas(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
+        // Mientras cubre, un toque entra ya; cuando se encoge, los toques son de la app.
+        Canvas(Modifier.fillMaxSize().then(if (saliendo) Modifier else Modifier.pointerInput(Unit) { detectTapGestures { if (Hojeo.activo) Hojeo.sale = min(Hojeo.sale, Hojeo.t) } })) {
             val t = if (Hojeo.activo) Hojeo.t else 0f
-            val h = hojas
-            if (h == null) drawRect(Luz.Media, alpha = 1f - tramo(t, 365f, 590f))
-            else for (k in DESDE.indices.reversed()) {
-                val p = avance(k, t)
-                if (p >= 1f || (k > 0 && avance(k - 1, t) <= 0f)) continue
-                with(h) { pinta(k, p) }
+            val u = t - Hojeo.sale
+            val k = resorte(u, 0.96f, 120f).coerceIn(0f, 1f)
+            val destino = Hojeo.destino.takeIf { !EnInicio.tapada }
+            val alfa = if (destino == null) 1f - tramo(u, 0f, 260f) else 1f - tramo(u, ENCOGE - 230f, ENCOGE)
+            val hoja = conHojas && t < HASTA.last()
+            fun pintar() {
+                val h = hojas
+                if (!hoja || h == null || avance(DESDE.lastIndex, t) > 0f) with(luz) { pintar(zoom = 1f + 0.16f * (1f - tramo(t, 0f, 900f).let { it * (2f - it) }), alfa = alfa) }
+                if (h == null) { val a = 1f - (if (conHojas) tramo(t, 365f, 590f) else tramo(t, 0f, 460f)); if (a > 0f) drawRect(Luz.Media, alpha = a) }
+                else if (hoja) for (i in DESDE.indices.reversed()) {
+                    val p = avance(i, t)
+                    if (p >= 1f || (i > 0 && avance(i - 1, t) <= 0f)) continue
+                    with(h) { pinta(i, p) }
+                }
             }
-            val altoP = debajo?.alto?.toPx() ?: size.height
-            val m = if (seVa) 0f else margen.toPx()
-            val (y, r) = sitioSigno(size.width - m, altoP)
-            val queda = if (seVa) seVaEn(t) else 1f
-            if (queda < 1f) drawContext.canvas.nativeCanvas.saveLayerAlpha(null, (queda * 255).roundToInt())
-            signoHojeando(signo, t, size.height, size.width / 2f, (size.width + m) / 2f, y, r)
-            if (queda < 1f) drawContext.canvas.restore()
+            if (destino == null || u <= 0f) pintar()
+            else {
+                val (d, radio) = destino
+                val l = d.left * k; val a = d.top * k; val dr = size.width + (d.right - size.width) * k; val ab = size.height + (d.bottom - size.height) * k
+                if (radio <= 0.dp) clipRect(l, a, dr, ab) { pintar() }
+                else {
+                    recorte.rewind(); recorte.addRoundRect(RoundRect(l, a, dr, ab, CornerRadius(radio.toPx() * k)))
+                    clipPath(recorte) { pintar() }
+                }
+            }
+            val queda = 1f - tramo(u, 0f, 190f)
+            if (queda > 0f) {
+                val m = margen.toPx()
+                val (y, r) = sitioSigno(size.width - m, debajo?.alto?.toPx() ?: size.height)
+                if (queda < 1f) drawContext.canvas.nativeCanvas.saveLayerAlpha(null, (queda * 255).roundToInt())
+                signoHojeando(signo, t, size.height, size.width / 2f, (size.width + m) / 2f, y, r)
+                if (queda < 1f) drawContext.canvas.restore()
+            }
         }
         if (debajo != null) {
-            val pasos = remember(debajo.dato.cifra) { pasosCifra(debajo.dato.cifra) }
+            val pasos = remember(debajo.dato.cifra) { if (conHojas) pasosCifra(debajo.dato.cifra) else listOf(null, null, null, debajo.dato.cifra) }
             val primera = pasos.indexOfFirst { it != null } + 1
-            val n by remember { derivedStateOf { vuelta(Hojeo.t.takeIf { Hojeo.activo } ?: 0f) } }
+            val n by remember { derivedStateOf { vuelta(if (Hojeo.activo) Hojeo.t else 0f) } }
             val cifra = pasos.getOrNull(n - 1)
             if (cifra != null) Column(
-                Modifier.fillMaxWidth().padding(start = if (seVa) 0.dp else margen).offset(y = alturaDato(debajo.alto)).padding(horizontal = 28.dp)
-                    .graphicsLayer { datoHojeando(Hojeo.t, primera); if (seVa) alpha *= seVaEn(Hojeo.t) }.clearAndSetSemantics { },
+                Modifier.fillMaxWidth().padding(start = margen).offset(y = alturaDato(debajo.alto)).padding(horizontal = 28.dp)
+                    .graphicsLayer { datoHojeando(Hojeo.t, primera); alpha *= 1f - tramo(Hojeo.t - Hojeo.sale, 0f, 190f) }.clearAndSetSemantics { },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                CifraYFrase(cifra, debajo.dato.frase, tamFigura(debajo.alto, if (seVa) anchoDp else anchoDp - margen, debajo.dato.cifra.length), esBaja(debajo.alto)) { tramo(Hojeo.t, 560f, LIBRE) }
+                CifraYFrase(cifra, debajo.dato.frase, tamFigura(debajo.alto, anchoDp - margen, debajo.dato.cifra.length), esBaja(debajo.alto), Luz.Tinta) { tramo(Hojeo.t, 560f, 700f) }
             }
         }
     }
@@ -320,7 +373,7 @@ private class HojasManga(ancho: Int, alto: Int, private val noche: Boolean) {
     }
 }
 
-/** Para la portada: dónde cae el signo, en un sitio con [alto] px. */
+/** Dónde cae el signo, en un sitio con [alto] px. */
 internal fun Density.sitioSigno(ancho: Float, alto: Float): Pair<Float, Float> {
     val baja = esBaja(alto.toDp())
     return alto * alturaSigno(baja) to radioSigno(ancho, alto, baja)

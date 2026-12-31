@@ -44,7 +44,7 @@ private fun LogoAgujero(modifier: Modifier = Modifier) {
 private val Caida = CubicBezierEasing(0.55f, 0f, 0.8f, 0.2f)
 
 /**
- * Animación de arranque. Por defecto, «Hojear» ([AperturaHojear]); como «Portada» ([AperturaLuz]), empieza en el mismo fotograma
+ * Animación de arranque. Por defecto, «Hojear» ([AperturaHojear]); como «Portada» (la misma, sin hojas), empieza en el mismo fotograma
  * que la pantalla de inicio del sistema. Las demás empiezan en negro: el color del sistema se les funde encima ([FundidoDesdeLuz]). En
  * «Agujero negro», el agujero «inspira» un instante y se abre: el icono crece acelerando y por dentro del horizonte aparece la
  * app, como si se cayera dentro. El halo y el disco se apagan mientras pasan de largo.
@@ -59,8 +59,8 @@ fun ArranqueOverlay(alTerminar: () -> Unit) {
         return
     }
     when (cual) {
-        AnimArranque.HOJEAR -> { AperturaHojear(alTerminar); return }
-        AnimArranque.PORTADA -> { AperturaLuz(alTerminar); return }
+        AnimArranque.HOJEAR -> { AperturaHojear(alTerminar = alTerminar); return }
+        AnimArranque.PORTADA -> { AperturaHojear(conHojas = false, alTerminar = alTerminar); return }
         AnimArranque.PUNTOS -> { Box(Modifier.fillMaxSize()) { AperturaOrbitas(alTerminar); FundidoDesdeLuz() }; return }
         else -> Unit
     }
@@ -124,7 +124,7 @@ fun ArranqueOverlay(alTerminar: () -> Unit) {
 object ArranqueRevelado {
     var valor by androidx.compose.runtime.mutableFloatStateOf(0f)
     var repetir by androidx.compose.runtime.mutableIntStateOf(0)
-    /** La animación de arranque ya no está encima: la portada puede hablar. */
+    /** La animación de arranque ya no está encima. */
     var lista by androidx.compose.runtime.mutableStateOf(false)
 }
 

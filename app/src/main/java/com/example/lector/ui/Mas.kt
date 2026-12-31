@@ -68,6 +68,7 @@ fun MasScreen(almacen: Almacen, onRuta: (Ruta) -> Unit, onAdd: () -> Unit, onAdd
         Column(Modifier.anchoLectura()) {
         var i = 2
         GrupoMas("Lectura", Modifier.entrada(i++))
+        ListaFilas {
         BurbujaMas(
             if (almacen.incognito) Iconos.OjoTachado else Iconos.Ojo, "Modo incógnito", "No se anota el historial de lectura",
             Modifier.entrada(i++), destacado = almacen.incognito, onClick = { almacen.incognito = !almacen.incognito },
@@ -93,13 +94,16 @@ fun MasScreen(almacen: Almacen, onRuta: (Ruta) -> Unit, onAdd: () -> Unit, onAdd
                 Modifier.entrada(i++), destacado = nsfw, onClick = { com.example.lector.ModoContenido.fijar(if (nsfw) com.example.lector.ModoContenido.Modo.NORMAL else com.example.lector.ModoContenido.Modo.NSFW) },
             ) { Interruptor(nsfw, { com.example.lector.ModoContenido.fijar(if (it) com.example.lector.ModoContenido.Modo.NSFW else com.example.lector.ModoContenido.Modo.NORMAL) }) }
         }
-
+        }
 
         GrupoMas("Añadir", Modifier.entrada(i++))
+        ListaFilas {
         BurbujaMas(Icons.Rounded.Add, "Añadir cómic", "Archivo .cbz, .zip o .pdf de tu móvil", Modifier.entrada(i++), onClick = onAdd)
         BurbujaMas(Icons.Rounded.AddCircle, "Añadir carpeta", "Una carpeta de imágenes (o con capítulos)", Modifier.entrada(i++), onClick = onAddFolder)
+        }
 
         GrupoMas("Biblioteca", Modifier.entrada(i++))
+        ListaFilas {
         val pendientes = Descargas.pendientes
         val fallidas = Descargas.fallidas
         BurbujaMas(
@@ -119,11 +123,14 @@ fun MasScreen(almacen: Almacen, onRuta: (Ruta) -> Unit, onAdd: () -> Unit, onAdd
         BurbujaMas(Icons.Rounded.Info, "Estadísticas", null, Modifier.entrada(i++), onClick = { onRuta(Ruta.Estadisticas) })
         BurbujaMas(Icons.Rounded.Refresh, "Migraciones recientes", "Lo que has movido de una fuente a otra", Modifier.entrada(i++), onClick = { onRuta(Ruta.MigracionesRecientes) })
         BurbujaMas(Icons.Rounded.Share, "Datos y almacenamiento", null, Modifier.entrada(i++), onClick = { onRuta(Ruta.Datos) })
+        }
 
         GrupoMas("App", Modifier.entrada(i++))
+        ListaFilas {
         // Biblioteca de animaciones: Command Menu (blocks.so) para saltar a cualquier pantalla escribiendo.
         BurbujaMas(Icons.Rounded.Settings, "Ajustes", null, Modifier.entrada(i++), onClick = { onRuta(Ruta.Ajustes) })
         BurbujaMas(Icons.Rounded.Face, "Acerca de", null, Modifier.entrada(i), onClick = { onRuta(Ruta.AcercaDe) })
+        }
     } }
     VeloEstado({ scroll.value.toFloat() })
     }

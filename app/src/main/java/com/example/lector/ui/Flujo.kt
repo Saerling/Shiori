@@ -14,9 +14,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
@@ -40,25 +38,29 @@ fun Modifier.bordeLuminoso(forma: Shape, fuerza: Float = 1f): Modifier = compose
 }
 
 /** Superficie flotante (barra, mini lector): tinte casi opaco según «Intensidad del vidrio», línea finísima y sombra suave. */
-fun Modifier.vidrioFlotante(forma: Shape, elevacion: Dp = 16.dp, sobreLuz: (() -> Float)? = null): Modifier = composed {
+fun Modifier.vidrioFlotante(forma: Shape, elevacion: Dp = 16.dp): Modifier = composed {
     // Más opaco que antes: lo que pasa por detrás ensuciaba la barra (comentario de un diseñador sobre otra app de manga).
-    val a = if (TemaActual.conLuz) 0.98f - 0.05f * Aspecto.vidrio else 0.97f - 0.17f * Aspecto.vidrio
-    val linea = if (TemaActual.oscuro) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.08f)
-    // [sobreLuz] se lee al dibujar: cruzar la portada no recompone la barra en cada fotograma.
-    val conSombra by remember(sobreLuz) { derivedStateOf { sobreLuz == null || sobreLuz() < 0.5f } }
+    val a = 0.97f - 0.17f * Aspecto.vidrio
+    val linea = if (TemaActual.oscuro) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
     val cristal = LectorColors.Cristal.copy(alpha = a)
-    (if (elevacion > 0.dp && conSombra) this.shadow(elevacion, forma, clip = false, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)) else this)
+    (if (elevacion > 0.dp) this.shadow(elevacion, forma, clip = false, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)) else this)
         .clip(forma)
-        .then(if (sobreLuz == null) Modifier.background(cristal) else Modifier.drawBehind { drawRect(androidx.compose.ui.graphics.lerp(cristal, Luz.Tinta.copy(alpha = 0.13f), sobreLuz())) })
+        .background(cristal)
         .then(if (Aspecto.luminoso) Modifier.bordeLuminoso(forma) else Modifier.border(0.5.dp, linea, forma))
 }
 
+/** Canto finísimo de lo que va suelto sobre el fondo: blanco sobre casi blanco no se despega solo. */
+fun Modifier.contorno(forma: Shape): Modifier = composed {
+    if (TemaActual.oscuro) { if (TemaActual.luz) border(0.7.dp, Color.White.copy(alpha = 0.07f), forma) else this }
+    else border(0.7.dp, Color.Black.copy(alpha = 0.06f), forma)
+}
+
 /**
- * Esfera / cápsula minimalista (como Mochy): relleno plano, sin degradado ni sombra. Solo con «Efecto luminoso»
- * activado lleva además un borde de luz muy fino.
+ * Esfera / cápsula minimalista (como Mochy): relleno plano, sin degradado. Con [sombra] (va suelta sobre el fondo) lleva su canto
+ * finísimo; con «Efecto luminoso» activado, un borde de luz.
  */
 fun Modifier.esfera(forma: Shape = CircleShape, relleno: Color, sombra: Boolean = true): Modifier = composed {
-    this.clip(forma).background(relleno).then(if (Aspecto.luminoso) Modifier.bordeLuminoso(forma, 0.6f) else Modifier)
+    this.clip(forma).background(relleno).then(if (Aspecto.luminoso) Modifier.bordeLuminoso(forma, 0.6f) else if (sombra) Modifier.contorno(forma) else Modifier)
 }
 
 /** Respuesta flexible: al pulsar se encoge con un muelle y se ilumina un poco. */
@@ -90,5 +92,5 @@ fun BarraLuminosa(progreso: Float, modifier: Modifier = Modifier, color: Color =
     })
 }
 
-/** Borde solo si «Efecto luminoso» está activado; si no, nada (superficies planas como Mochy). */
-fun Modifier.bordeSuave(forma: Shape): Modifier = composed { if (Aspecto.luminoso) this.bordeLuminoso(forma, 0.5f) else this }
+/** El canto de una tarjeta o un campo: de luz con «Efecto luminoso»; si no, el finísimo de siempre. */
+fun Modifier.bordeSuave(forma: Shape): Modifier = composed { if (Aspecto.luminoso) this.bordeLuminoso(forma, 0.5f) else contorno(forma) }

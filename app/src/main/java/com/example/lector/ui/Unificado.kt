@@ -149,12 +149,12 @@ fun MenuShiori(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Modifi
     // SemiBold. Antes era una hoja propia en otra ventana y daba fallos al tocar/desplazar.
     androidx.compose.material3.MaterialTheme(
         colorScheme = MaterialTheme.colorScheme.copy(onSurface = LectorColors.Text, onSurfaceVariant = LectorColors.Text),
-        typography = MaterialTheme.typography.copy(labelLarge = MaterialTheme.typography.bodyLarge.copy(fontSize = androidx.compose.ui.unit.TextUnit(15f, androidx.compose.ui.unit.TextUnitType.Sp), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)),
+        typography = MaterialTheme.typography.copy(labelLarge = MaterialTheme.typography.bodyLarge.copy(fontSize = androidx.compose.ui.unit.TextUnit(15f, androidx.compose.ui.unit.TextUnitType.Sp), fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)),
     ) {
         androidx.compose.material3.DropdownMenu(
             expanded = expanded, onDismissRequest = onDismissRequest,
             modifier = modifier.widthIn(min = 200.dp).padding(horizontal = 6.dp),
-            shape = SuaveShape(20.dp),
+            shape = SuaveShape(24.dp),
             containerColor = LectorColors.Hoja,
             tonalElevation = 0.dp, shadowElevation = 12.dp,
             border = androidx.compose.foundation.BorderStroke(0.8.dp, LectorColors.Linea),

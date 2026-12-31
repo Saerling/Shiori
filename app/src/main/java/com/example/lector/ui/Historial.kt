@@ -120,12 +120,13 @@ fun HistorialScreen(
                     LText(if (entradas.size == 1) " lectura" else " lecturas", estiloSub, color = Tonos.Secundario, maxLines = 1)
                 }
             }
+            PastillaCabecera {
             BotonCabecera(if (buscando) Icons.Rounded.Close else Icons.Rounded.Search, "Buscar", buscando) {
                 buscando = !buscando; if (!buscando) consulta = ""
             }
             if (entradas.isNotEmpty()) {
-                Spacer(Modifier.width(8.dp))
                 BotonCabecera(Icons.Rounded.Delete, "Borrar el historial", false) { confirmarTodo = true }
+            }
             }
         }
         if (almacen.incognito) {

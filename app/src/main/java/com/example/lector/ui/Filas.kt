@@ -151,7 +151,7 @@ fun FilaSwitch(titulo: String, detalle: String? = null, activado: Boolean, onCha
 @Composable
 fun FilaRadio(etiqueta: String, marcada: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().resaltable(onClick = onClick).padding(horizontal = 24.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().resaltable(onClick = onClick).padding(horizontal = if (LocalEnLista.current) 12.dp else 24.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Marca(marcada)
@@ -180,8 +180,8 @@ fun Interruptor(activado: Boolean, onChange: ((Boolean) -> Unit)?, modifier: Mod
 /** Título de un grupo de ajustes, como el de SettingsGroup  (labelLarge en el color de acento). */
 @Composable
 fun TituloSeccion(texto: String) {
-    LText(texto, EstiloDatos.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = LectorColors.Muted,
-        modifier = Modifier.padding(start = MargenLateral, end = MargenLateral, top = 26.dp, bottom = 6.dp))
+    LText(texto, EstiloDatos.copy(fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = LectorColors.Muted,
+        modifier = Modifier.padding(start = MargenLateral, end = MargenLateral, top = 20.dp, bottom = 7.dp))
 }
 
 @Composable

@@ -220,7 +220,7 @@ private fun HojaAbajo(onCerrar: () -> Unit, content: @Composable ColumnScope.() 
         scrimColor = Color.Black.copy(alpha = 0.5f),
         dragHandle = { Box(Modifier.padding(vertical = 14.dp).size(36.dp, 4.dp).clip(CircleShape).background(LectorColors.Muted.copy(alpha = 0.5f))) },
     ) {
-        CompositionLocalProvider(LocalContentColor provides LectorColors.Text) {
+        CompositionLocalProvider(LocalContentColor provides LectorColors.Text, LocalEnHoja provides true) {
             Column(Modifier.fillMaxWidth().heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.85f).dp)) { content() }
         }
         Spacer(Modifier.navigationBarsPadding())

@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.currentCoroutineContext
@@ -59,7 +60,7 @@ import kotlinx.coroutines.ensureActive
 /** Vidrio dentro de las pantallas (barras de arriba): translúcido, con la intensidad elegida. */
 @Composable
 private fun FondoVidrio(modifier: Modifier = Modifier) =
-    Box(modifier.fondoCabecera(if (TemaActual.conLuz) 1f else 0.99f - 0.14f * Aspecto.vidrio))
+    Box(modifier.fondoCabecera(0.99f - 0.14f * Aspecto.vidrio))
 
 /**
  * Barra de pestañas flotante (el «dock» de ColorOS 17): una cápsula de vidrio con las cinco pestañas y, aparte, la
@@ -77,8 +78,6 @@ fun BarraSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit, modifier: 
     val compacta = BarraCompacta.activa
     // El pliegue y la luz se leen al medir y al dibujar: abrir o cerrar la barra no la recompone en cada fotograma.
     val abierta = animateFloatAsState(if (compacta) 0f else 1f, spring(dampingRatio = 0.82f, stiffness = 420f), label = "barraAbierta")
-    val luzEstado = rememberSobreLuz()
-    val luz: () -> Float = remember(luzEstado) { { luzEstado.value } }
     val plegada: () -> Float = remember(abierta) { { abierta.value } }
     // Cuánto necesita la elegida para su nombre entero (22 del icono + 7 + el texto + 8 a cada lado). La letra crece como mucho un 15 %:
     // más ya no cabe junto a las otras cuatro.
@@ -91,15 +90,15 @@ fun BarraSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit, modifier: 
     val elegida = pestanas.map { t -> animateFloatAsState(if (t == selected) 1f else 0f, spring(dampingRatio = 0.9f, stiffness = 500f), label = "pesoPestana") }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         val forma = CircleShape
-        Box(Modifier.weight(1f).height(62.dp)) {
-            Box(Modifier.fillMaxHeight().anchoFraccion(62.dp, plegada).vidrioFlotante(forma, sobreLuz = luz).destelloToque()) {
+        Box(Modifier.weight(1f).height(56.dp)) {
+            Box(Modifier.fillMaxHeight().anchoFraccion(56.dp, plegada).vidrioFlotante(forma).destelloToque()) {
                 // La pestaña elegida se ensancha y enseña su nombre AL LADO del icono, dentro de su cápsula de luz
                 // (antes: cinco nombres de 9 sp debajo de los iconos, apretados). El ancho fluye con un muelle.
                 androidx.compose.ui.layout.Layout(
                     modifier = Modifier.fillMaxSize().padding(5.dp),
                     content = {
                         pestanas.forEachIndexed { i, t ->
-                            PestanaBarra(t, t == selected, i == indice, plegada, compacta, luz, estiloNombre) {
+                            PestanaBarra(t, t == selected, i == indice, plegada, compacta, estiloNombre) {
                                 if (compacta) { Tacto.tic(); BarraCompacta.activa = false } else onSelect(t)
                             }
                         }
@@ -126,25 +125,20 @@ fun BarraSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit, modifier: 
                 }
             }
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(8.dp))
         // La búsqueda (Explorar) va aparte, en su propia esfera, como en Apple Music.
         val activa = selected == LectorTab.Search
         val fuente = remember { MutableInteractionSource() }
         Box(
-            Modifier.size(62.dp).respuestaFlexible(fuente, 0.88f).vidrioFlotante(CircleShape, sobreLuz = luz).destelloToque()
+            Modifier.size(56.dp).respuestaFlexible(fuente, 0.88f).vidrioFlotante(CircleShape).destelloToque()
                 .selectable(selected = activa, interactionSource = fuente, indication = null, role = Role.Tab) { Tacto.tic(); onSelect(LectorTab.Search) },
             contentAlignment = Alignment.Center,
         ) {
             if (activa) Box(Modifier.matchParentSize().padding(5.dp).clip(CircleShape).background(LectorColors.Text.copy(alpha = 0.12f)))
-            IconoTinta(Icons.Rounded.Search, "Explorar", 25.dp) { tintaCromo(luz()).copy(alpha = if (activa) 1f else 0.75f) }
+            IconoTinta(Icons.Rounded.Search, "Explorar", 25.dp) { LectorColors.Text }
         }
     }
 }
-
-/** Lo que flota cuando tiene la luz de la portada debajo: 0 = vidrio de siempre, 1 = tinta sobre luz. */
-@Composable
-private fun rememberSobreLuz(): androidx.compose.runtime.State<Float> =
-    animateFloatAsState(if (SobreLuz.cromo) 1f else 0f, tween(220), label = "sobreLuz")
 
 /** Un icono cuyo color se lee al dibujar (Icon recompone con cada cambio de tinte). */
 @Composable
@@ -157,8 +151,6 @@ private fun IconoTinta(icono: androidx.compose.ui.graphics.vector.ImageVector, d
 }
 
 private fun nombrePestana(t: LectorTab) = when (t) { LectorTab.Updates -> "Novedades"; LectorTab.Library -> "Biblioteca"; else -> t.label }
-
-private fun tintaCromo(luz: Float): Color = androidx.compose.ui.graphics.lerp(LectorColors.Text, Luz.Tinta, luz)
 
 /** Ancho del riel de tablet. */
 val AnchoRiel = 96.dp
@@ -196,15 +188,11 @@ fun RielSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit) {
 
 @Composable
 private fun PestanaBarra(
-    t: LectorTab, activa: Boolean, ancla: Boolean, abierta: () -> Float, compacta: Boolean, sobreLuz: () -> Float,
+    t: LectorTab, activa: Boolean, ancla: Boolean, abierta: () -> Float, compacta: Boolean,
     estilo: androidx.compose.ui.text.TextStyle, onClick: () -> Unit,
 ) {
     val luz by animateFloatAsState(if (activa) 1f else 0f, spring(stiffness = 700f), label = "luzPestana")
-    val tinta: () -> Color = {
-        val l = sobreLuz()
-        val apagada = if (TemaActual.conLuz) 0.72f else 0.55f + 0.17f * l
-        tintaCromo(l).copy(alpha = apagada + (1f - apagada) * luz.coerceIn(0f, 1f))
-    }
+    val tinta: () -> Color = { LectorColors.Text }
     val fuente = remember { MutableInteractionSource() }
     val pulsada by fuente.collectIsPressedAsState()
     val escala by animateFloatAsState(if (pulsada) 0.92f else 1f, spring(dampingRatio = 0.9f, stiffness = 900f), label = "pulsaPestana")
@@ -213,7 +201,7 @@ private fun PestanaBarra(
         Modifier.fillMaxSize()
             .graphicsLayer { scaleX = escala; scaleY = escala; if (!ancla) alpha = abierta().coerceIn(0f, 1f) }
             .clip(CircleShape)
-            .drawBehind { if (luz > 0f) drawRoundRect(androidx.compose.ui.graphics.lerp(if (TemaActual.oscuro) Color.White else Color.Black, Luz.Tinta, sobreLuz()).copy(alpha = 0.11f * luz), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)) }
+            .drawBehind { if (luz > 0f) drawRoundRect(LectorColors.Text.copy(alpha = (if (TemaActual.oscuro) 0.13f else 0.08f) * luz), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)) }
             .selectable(selected = activa, interactionSource = fuente, indication = null, role = Role.Tab, onClick = { Tacto.tic(); onClick() })
             .then(if (compacta && ancla) Modifier.semantics { stateDescription = "Barra recogida: toca para ver las pestañas" } else Modifier),
         contentAlignment = Alignment.Center,
@@ -241,10 +229,7 @@ private fun TextoTinta(texto: String, estilo: androidx.compose.ui.text.TextStyle
 
 @Composable
 private fun PestanaSilencio(t: LectorTab, activa: Boolean, modifier: Modifier, lupa: Float = 1f, conNombre: Boolean = true, alPulsar: (Boolean) -> Unit = {}, onClick: () -> Unit) {
-    val tinta by animateColorAsState(
-        if (activa) LectorColors.Text else LectorColors.Text.copy(alpha = if (TemaActual.conLuz) 0.72f else 0.55f),
-        spring(stiffness = Spring.StiffnessMediumLow), label = "tinta",
-    )
+    val tinta = LectorColors.Text
     val fuente = remember { MutableInteractionSource() }
     val pulsadaAhora by fuente.collectIsPressedAsState()
     androidx.compose.runtime.LaunchedEffect(pulsadaAhora) { alPulsar(pulsadaAhora) }
@@ -271,31 +256,21 @@ fun MiniSilencio(
     progreso: Float? = null,
     portada: @Composable (Modifier) -> Unit,
 ) {
-    val luzEstado = rememberSobreLuz()
-    val luz: () -> Float = remember(luzEstado) { { luzEstado.value } }
-    Box(modifier.fillMaxWidth().height(60.dp).vidrioFlotante(CircleShape, sobreLuz = luz).clickable(onClickLabel = "Seguir leyendo", onClick = onClick)) {
-        Row(Modifier.fillMaxSize().padding(start = 9.dp, end = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            portada(Modifier.size(42.dp).clip(SuaveShape(10.dp)))
+    Box(modifier.fillMaxWidth().height(56.dp).vidrioFlotante(CircleShape).clickable(onClickLabel = "Seguir leyendo", onClick = onClick)) {
+        Row(Modifier.fillMaxSize().padding(start = 7.dp, end = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            portada(Modifier.size(42.dp).clip(CircleShape))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                TextoTinta(titulo, LectorType.Body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)) { tintaCromo(luz()) }
-                TextoTinta(subtitulo, LectorType.Label) { androidx.compose.ui.graphics.lerp(LectorColors.Muted, Luz.Tinta.copy(alpha = 0.92f), luz()) }
+                TextoTinta(titulo, LectorType.Body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)) { LectorColors.Text }
+                TextoTinta(subtitulo, LectorType.Label) { LectorColors.Muted }
             }
-            Box(Modifier.size(42.dp).esfera(CircleShape, Color.Transparent).drawBehind { drawRect(tintaCromo(luz())) }.clickable(onClickLabel = "Seguir leyendo", onClick = onClick), contentAlignment = Alignment.Center) {
-                IconoTinta(Icons.Rounded.PlayArrow, "Seguir leyendo", 24.dp) { androidx.compose.ui.graphics.lerp(LectorColors.Bg, Luz.SobreTinta, luz()) }
+            Box(Modifier.size(42.dp).esfera(CircleShape, Color.Transparent).background(LectorColors.Text).clickable(onClickLabel = "Seguir leyendo", onClick = onClick), contentAlignment = Alignment.Center) {
+                IconoTinta(Icons.Rounded.PlayArrow, "Seguir leyendo", 24.dp) { LectorColors.Bg }
             }
         }
-        if (progreso != null) ProgresoMini(progreso, luz, Modifier.align(Alignment.BottomCenter).padding(horizontal = 30.dp))
+        if (progreso != null) BarraLuminosa(progreso, Modifier.align(Alignment.BottomCenter).padding(horizontal = 30.dp), alto = 2.dp)
     }
 }
-
-/** Aparte: solo esto se recompone al cruzar la portada. */
-@Composable
-private fun ProgresoMini(progreso: Float, luz: () -> Float, modifier: Modifier) = BarraLuminosa(
-    progreso, modifier, alto = 2.dp,
-    color = androidx.compose.ui.graphics.lerp(androidx.compose.material3.MaterialTheme.colorScheme.primary, Luz.Tinta, luz()),
-    pista = androidx.compose.ui.graphics.lerp(LectorColors.PillFill, Luz.Tinta.copy(alpha = 0.16f), luz()),
-)
 
 // ───────────── Piezas de página (Silencio) ─────────────
 
@@ -363,25 +338,27 @@ fun FilaSilencio(
 ) {
     val forma = SuaveShape(20.dp)
     val fuente = remember { MutableInteractionSource() }
-    Box(Modifier.padding(horizontal = 12.dp, vertical = 3.dp)) {
+    // Dentro de una [ListaFilas] la tarjeta es de todas; suelta, lleva la suya.
+    val enLista = LocalEnLista.current
+    Box(if (enLista) Modifier else Modifier.padding(horizontal = MargenLateral, vertical = 3.dp)) {
         Row(
             Modifier.fillMaxWidth()
-                .clip(forma).background(LectorColors.Card).bordeSuave(forma).respuestaFlexible(fuente, 0.97f)
+                .clip(forma).then(if (enLista) Modifier else Modifier.background(rellenoTarjeta()).bordeSuave(forma)).respuestaFlexible(fuente, 0.97f)
                 .then(
                     if (interruptor != null && onClick != null) Modifier.toggleable(value = interruptor, interactionSource = fuente, indication = null, role = Role.Switch) { onClick() }
                     else if (onClick != null) Modifier.clickable(fuente, null, onClick = onClick) else Modifier
                 )
-                .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                .heightIn(min = 60.dp).padding(horizontal = if (enLista) 8.dp else 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) {
-                Box(Modifier.size(32.dp).esfera(CircleShape, LectorColors.CardHigh, sombra = false), contentAlignment = Alignment.Center) {
-                    Icon(icon, null, tint = LectorColors.Text, modifier = Modifier.size(17.dp))
+                Box(Modifier.size(38.dp).esfera(CircleShape, LectorColors.CardHigh, sombra = false), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = LectorColors.Text, modifier = Modifier.size(19.dp))
                 }
-                Spacer(Modifier.width(13.dp))
+                Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
-                LText(titulo, LectorType.Body.copy(fontSize = 16.sp))
+                LText(titulo, LectorType.Body.copy(fontSize = 15.5.sp, fontWeight = FontWeight.Medium))
                 if (!detalle.isNullOrBlank()) LText(detalle, LectorType.Label.copy(fontSize = 13.sp, fontWeight = FontWeight.Normal), color = LectorColors.Muted, maxLines = 3)
             }
             if (final != null) { Spacer(Modifier.width(12.dp)); final() }
@@ -402,37 +379,30 @@ fun InterruptorSilencio(activado: Boolean, onChange: ((Boolean) -> Unit)?, modif
     )
 }
 
-/** Tarjeta grande de «Seguir leyendo» (como las de Inicio en Apple Music): portada a sangre y franja de vidrio abajo. */
+/** Tarjeta de «Seguir leyendo»: la portada con su nombre y por dónde vas; el botón sigue leyendo sin pasar por la ficha. */
 @Composable
 fun TarjetaSeguir(
-    comic: com.example.lector.Comic, almacen: com.example.lector.Almacen, etiqueta: String,
-    onOpen: () -> Unit, onRead: () -> Unit, onLong: () -> Unit,
+    comic: com.example.lector.Comic, almacen: com.example.lector.Almacen,
+    onOpen: () -> Unit, onRead: () -> Unit, onLong: () -> Unit, elegido: Boolean = false, modifier: Modifier = Modifier,
 ) {
-    val forma = SuaveShape(24.dp)
+    val forma = SuaveShape(22.dp)
     Box(
-        Modifier.width(260.dp).height(360.dp).shadow(12.dp, forma, clip = false).inclinarAlTocar(6f, 0.98f).clip(forma)
+        modifier.width(188.dp).height(256.dp).inclinarAlTocar(6f, 0.98f).clip(forma)
             .hazDeBorde(forma).origenTransicion().combinedClickableSilencio(onOpen, onLong),
     ) {
         ComicCover(comic, almacen, Modifier.fillMaxSize(), RoundedCornerShape(0.dp))
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))))
-        Row(
-            Modifier.align(Alignment.BottomCenter).padding(8.dp).fillMaxWidth().clip(SuaveShape(18.dp))
-                .background(Color.Black.copy(alpha = 0.35f)).padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(120.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.74f)))))
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 13.dp, end = 10.dp, bottom = 11.dp), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
-                LText(comic.titulo, LectorType.Body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1)
-                LText(etiqueta + " · " + comic.textoPagina(), LectorType.Label, color = Color.White.copy(alpha = 0.75f), maxLines = 1)
-                Spacer(Modifier.height(6.dp))
-                Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))) {
-                    Box(Modifier.fillMaxWidth(comic.progresoLectura().coerceIn(0f, 1f)).fillMaxHeight().background(Color.White))
-                }
+                LText(comic.titulo, LectorType.Body.copy(fontSize = 15.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em), color = Color.White, maxLines = 2)
+                LText(comic.textoPagina(), LectorType.Label.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Normal), color = Color.White.copy(alpha = 0.88f), maxLines = 1)
             }
-            Spacer(Modifier.width(10.dp))
-            Box(Modifier.size(38.dp).clip(CircleShape).background(Color.White).clickable(onClickLabel = "Leer", onClick = onRead), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.PlayArrow, "Leer", tint = Color.Black, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.size(34.dp).clip(CircleShape).background(Color.White).clickable(onClickLabel = "Leer", onClick = onRead), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.PlayArrow, "Leer", tint = Color.Black, modifier = Modifier.size(20.dp))
             }
         }
+        if (elegido) MarcaSeleccion(true, Modifier.align(Alignment.TopEnd).padding(8.dp))
     }
 }
 
@@ -477,65 +447,13 @@ fun ChipNativo(texto: String, seleccionado: Boolean, modifier: Modifier = Modifi
     val tinta by animateColorAsState(if (seleccionado) LectorColors.Bg else LectorColors.Text, spring(stiffness = 700f), label = "pildoraTinta")
     val fuente = remember { MutableInteractionSource() }
     Box(
-        modifier.height(36.dp).respuestaFlexible(fuente, 0.92f).esfera(CircleShape, fondo, sombra = seleccionado)
+        modifier.height(38.dp).respuestaFlexible(fuente, 0.92f).esfera(CircleShape, fondo, sombra = !seleccionado)
             .selectable(selected = seleccionado, interactionSource = fuente, indication = null, role = Role.Tab) { Tacto.tic(); onClick() }
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
-    ) { LText(texto, LectorType.Body.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), color = tinta, maxLines = 1) }
+    ) { LText(texto, LectorType.Body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium), color = tinta, maxLines = 1) }
 }
 
-
-// ───────────── Ficha (Silencio): como la página de un álbum ─────────────
-
-/** Cabecera de la ficha: título y autores centrados, datos, «Leer» en blanco y las acciones en círculos de vidrio. */
-@Composable
-fun CabeceraFicha(
-    title: String,
-    creators: List<String>,
-    stats: String,
-    playLabel: String,
-    playEnabled: Boolean,
-    onPlayClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    description: String? = null,
-    onDescriptionLongClick: () -> Unit = {},
-    onCoverClick: () -> Unit = {},
-    onTitleClick: () -> Unit = {},
-    onTitleLongClick: () -> Unit = {},
-    actions: @Composable RowScope.() -> Unit = {},
-) {
-    val alto = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.55f).dp
-    Box(modifier.fillMaxWidth().heightIn(min = alto * 0.975f), contentAlignment = Alignment.BottomCenter) {
-        Box(Modifier.matchParentSize().clickable(interactionSource = null, indication = null, onClick = onCoverClick))
-        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.combinedClickableSilencio(onTitleClick, onTitleLongClick)) {
-                LText(title, LectorType.Display.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center), maxLines = 2)
-            }
-            if (creators.isNotEmpty()) LText(creators.joinToString(", "), LectorType.Body.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center), color = LectorColors.Text.copy(alpha = 0.78f), maxLines = 1)
-            if (stats.isNotEmpty()) LText(stats, LectorType.Label.copy(fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center), color = LectorColors.Text.copy(alpha = 0.6f), maxLines = 1)
-            Spacer(Modifier.height(14.dp))
-            Box(
-                Modifier.fillMaxWidth().height(50.dp).clip(CircleShape).background(if (playEnabled) LectorColors.Text else LectorColors.Text.copy(alpha = 0.3f))
-                    .clickable(enabled = playEnabled, onClickLabel = playLabel) { Tacto.tic(); onPlayClick() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.PlayArrow, null, tint = LectorColors.Bg, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(6.dp))
-                    LText(playLabel, LectorType.Body.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = LectorColors.Bg, maxLines = 1)
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) { actions() }
-            if (!description.isNullOrBlank()) {
-                Spacer(Modifier.height(12.dp))
-                Box(Modifier.fillMaxWidth().clickable(onClick = onDescriptionLongClick)) {
-                    LText(description, LectorType.Body.copy(fontSize = 14.sp, lineHeight = 20.sp), color = LectorColors.Text.copy(alpha = 0.75f), maxLines = 3)
-                }
-            }
-        }
-    }
-}
 
 /** Acción redonda de vidrio de la ficha (biblioteca, categorías, web, descargar). */
 @Composable
@@ -544,4 +462,23 @@ fun AccionRedonda(
     spinOnClick: Boolean = false, tint: Color? = null, active: Boolean = false,
 ) {
     BotonCirculo(icon, contentDescription, onClick, Modifier.padding(start = 6.dp), tam = 48.dp, tinte = tint, activo = active)
+}
+
+/** Las filas de [ListaFilas] no llevan tarjeta propia. */
+val LocalEnLista = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** Dentro de una hoja o un panel, que ya son del color de las tarjetas. */
+val LocalEnHoja = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** El color de una tarjeta, según lo que tenga debajo: la página o una hoja. */
+@Composable
+fun rellenoTarjeta(): Color = if (LocalEnHoja.current) LectorColors.HojaFila else LectorColors.Card
+
+/** Filas de un mismo asunto, juntas en una sola tarjeta. */
+@Composable
+fun ListaFilas(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val forma = SuaveShape(26.dp)
+    androidx.compose.runtime.CompositionLocalProvider(LocalEnLista provides true) {
+        Column(modifier.padding(horizontal = MargenLateral, vertical = 3.dp).fillMaxWidth().clip(forma).background(rellenoTarjeta()).contorno(forma).padding(6.dp), content = content)
+    }
 }

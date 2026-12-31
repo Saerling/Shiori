@@ -357,9 +357,9 @@ fun Inicio(
         if (destino != null) alConsumirDestino()
     }
     val hayCapa = ruta != null || detalleId != null
-    SideEffect { SobreLuz.tapada = hayCapa || !activo || tab != LectorTab.Home }
-    // Tocar «Inicio» estando en Inicio: baja de la portada al contenido o vuelve a la portada.
-    val elegirPestana: (LectorTab) -> Unit = { t -> if (t == LectorTab.Home && tab == LectorTab.Home) SobreLuz.alternar++; onTab(t) }
+    SideEffect { EnInicio.tapada = hayCapa || !activo || tab != LectorTab.Home }
+    // Tocar «Inicio» estando en Inicio: vuelve arriba.
+    val elegirPestana: (LectorTab) -> Unit = { t -> if (t == LectorTab.Home && tab == LectorTab.Home) EnInicio.subir++; onTab(t) }
     // Tablet en horizontal (≥ 840 dp): la barra pasa a un riel vertical a la izquierda.
     val riel = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
     SideEffect { Hojeo.margen = if (riel) AnchoRiel else 0.dp }
@@ -550,8 +550,7 @@ fun Inicio(
             estadoPestanas.SaveableStateProvider(t.name) { when (t) {
                 LectorTab.Home -> HomeScreen(
                     visibles, almacen, onOpen = abrirDetalle, onRead = leerComic, onAdd = alAnadir, ext = ext, onEliminar = alEliminar,
-                    onNovedades = { onTab(LectorTab.Updates) },
-                    onSeguir = { e -> abrirEnLinea(e.fuenteId, e.urlManga, e.titulo, e.portadaUrl, null) },
+                    onNovedades = { onTab(LectorTab.Updates) }, onBiblioteca = { onTab(LectorTab.Library) },
                 )
                 LectorTab.Search -> ExplorarScreen(
                     ext = ext,
@@ -843,7 +842,7 @@ fun Inicio(
         ) {
             Column(
                 // En tablet la barra y el mini lector no se estiran de lado a lado: píldora centrada de ancho máximo.
-                Modifier.entraConHojear().navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 8.dp).widthIn(max = AnchoCromoMax)
+                Modifier.entraConHojear().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 8.dp).widthIn(max = AnchoCromoMax)
             ) {
                 // El botón de reanudar abre la ficha del último manga leído (no el capítulo).
                 // Solo donde tiene sentido seguir leyendo (Inicio e Historial): en Biblioteca, Explorar, Actualizaciones y

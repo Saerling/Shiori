@@ -83,17 +83,19 @@ fun AjustesScreen(almacen: Almacen, onBack: () -> Unit, onRuta: (Ruta) -> Unit) 
         if (texto.isNotEmpty()) {
             if (hallados.isEmpty()) LText("Ningún ajuste coincide con «$texto».", EstiloCuerpo, Modifier.padding(MargenLateral, 16.dp), color = LectorColors.Muted)
             if (hallados.isNotEmpty()) Column {
-                hallados.forEach { (t, _, r) ->
-                    val ap = APARTADOS_AJUSTES.firstOrNull { it.ruta == r }
-                    FilaSilencio(ap?.icono ?: Icons.Rounded.Settings, t, ap?.titulo, { onRuta(r) })
+                ListaFilas {
+                    hallados.forEach { (t, _, r) ->
+                        val ap = APARTADOS_AJUSTES.firstOrNull { it.ruta == r }
+                        FilaSilencio(ap?.icono ?: Icons.Rounded.Settings, t, ap?.titulo, { onRuta(r) })
+                    }
                 }
             }
             return@PaginaSilencio
         }
         // Tarjeta de la app: logo, nombre y versión.
         Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 10.dp).fillMaxWidth().clip(SuaveShape(20.dp))
-                .background(LectorColors.Card).clickable { onRuta(Ruta.AcercaDe) }.padding(14.dp),
+            Modifier.padding(horizontal = MargenLateral, vertical = 10.dp).fillMaxWidth().clip(SuaveShape(26.dp))
+                .background(LectorColors.Card).contorno(SuaveShape(26.dp)).clickable { onRuta(Ruta.AcercaDe) }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconoShiori(44.dp)
@@ -105,7 +107,7 @@ fun AjustesScreen(almacen: Almacen, onBack: () -> Unit, onRuta: (Ruta) -> Unit) 
             LText("›", LectorType.Body.copy(fontSize = 20.sp), color = LectorColors.Muted)
         }
         TituloSeccion("General")
-        Column(Modifier.entrada(1)) { APARTADOS_AJUSTES.forEach { a -> FilaSilencio(a.icono, a.titulo, a.detalle, { onRuta(a.ruta) }) } }
+        ListaFilas(Modifier.entrada(1)) { APARTADOS_AJUSTES.forEach { a -> FilaSilencio(a.icono, a.titulo, a.detalle, { onRuta(a.ruta) }) } }
     }
 }
 
@@ -222,8 +224,8 @@ fun AparienciaScreen(almacen: Almacen, onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(horizontal = MargenLateral), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ModoTema.entries.forEach { m ->
                 val (fondo, tarjeta, texto) = when (m) {
-                    ModoTema.CLARO -> Triple(Color(0xFFC9DAFD), Color(0xFFEDF3FF), Color(0xFF0B0B0C))
-                    ModoTema.NOCHE -> Triple(Color(0xFF15204A), Color(0xFF2B3763), Color(0xFFF5F7FF))
+                    ModoTema.CLARO -> Triple(Color(0xFFF4F5F8), Color(0xFFDFE2EA), Color(0xFF0B0B0C))
+                    ModoTema.NOCHE -> Triple(Color.Black, Color(0xFF232327), Color(0xFFF6F6F8))
                     ModoTema.OSCURO -> Triple(Color(0xFF1E1E1E), Color(0xFF262626), Color(0xFFDCDDDE))
                     ModoTema.OSCURO_PURO -> Triple(Color.Black, Color(0xFF141414), Color.White)
                     ModoTema.SISTEMA -> Triple(Color(0xFF6B6B73), Color(0xFFB0B0B8), Color.White)
@@ -231,7 +233,7 @@ fun AparienciaScreen(almacen: Almacen, onBack: () -> Unit) {
                 TarjetaTema(nombreTema(m), acento, almacen.modoTema == m, fondo, tarjeta, texto, Modifier.weight(1f, fill = false)) { almacen.modoTema = m }
             }
         }
-        LText("«Día» y «Noche» llevan la luz de la portada en toda la app. «Negro» y «Grafito» van sin ella; «Negro» ahorra batería en pantallas OLED.", LectorType.Label, Modifier.padding(MargenLateral, 10.dp), color = LectorColors.Muted)
+        LText("La luz azul sale solo al abrir la app. «Noche» y «Negro» son negros de verdad y ahorran batería en pantallas OLED; en «Negro» las fichas se tiñen con su portada.", LectorType.Label, Modifier.padding(MargenLateral, 10.dp), color = LectorColors.Muted)
         TituloSeccion("Acento")
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = MargenLateral, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             opciones.forEach { (nombre, color) ->
@@ -247,42 +249,58 @@ fun AparienciaScreen(almacen: Almacen, onBack: () -> Unit) {
                 }
             }
         }
-        FilaSwitch("Color de la portada", "La ficha y el lector toman el color de la portada.", almacen.colorPortada) { almacen.elegirColorPortada(it) }
+        ListaFilas {
+            FilaSwitch("Color de la portada", "La ficha y el lector toman el color de la portada.", almacen.colorPortada) { almacen.elegirColorPortada(it) }
+        }
         TituloSeccion("Vidrio y luz")
-        FilaSilencio(null, "Intensidad del vidrio", when { Aspecto.vidrio < 0.25f -> "Tintado"; Aspecto.vidrio > 0.75f -> "Claro"; else -> "Normal" }, null)
+        ListaFilas {
+            FilaSilencio(null, "Intensidad del vidrio", when { Aspecto.vidrio < 0.25f -> "Tintado"; Aspecto.vidrio > 0.75f -> "Claro"; else -> "Normal" }, null)
+        }
         Box(Modifier.padding(horizontal = MargenLateral)) {
             DeslizadorExpresivo(Aspecto.vidrio, 0f..1f, { Aspecto.elegirVidrio(it) })
         }
         LText("Cuánto deja ver la barra, el mini lector y las barras de arriba lo que hay detrás.", LectorType.Label, Modifier.padding(MargenLateral, 6.dp), color = LectorColors.Muted)
-        FilaSwitch("Efecto luminoso", "Bordes de luz en esferas y cápsulas, halo en el progreso y en la pestaña activa.", Aspecto.luminoso) { Aspecto.elegirLuminoso(it) }
-        FilaSwitch("Ahorro de batería", "Apaga lo que se repite sin parar: el haz de luz, los brillos y la cinta de etiquetas.", Aspecto.ahorroFx) { Aspecto.elegirAhorroFx(it) }
+        ListaFilas {
+            FilaSwitch("Efecto luminoso", "Bordes de luz en esferas y cápsulas, halo en el progreso y en la pestaña activa.", Aspecto.luminoso) { Aspecto.elegirLuminoso(it) }
+            FilaSwitch("Ahorro de batería", "Apaga lo que se repite sin parar: el haz de luz, los brillos y la cinta de etiquetas.", Aspecto.ahorroFx) { Aspecto.elegirAhorroFx(it) }
+        }
         TituloSeccion("Portadas")
-        FilaSilencio(null, "Redondeo", "${Aspecto.radioPortada.toInt()} dp", null, final = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(26.dp, 38.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape((Aspecto.radioPortada / 3f).dp)).background(acento.copy(alpha = 0.5f)))
-            }
-        })
+        ListaFilas {
+            FilaSilencio(null, "Redondeo", "${Aspecto.radioPortada.toInt()} dp", null, final = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(26.dp, 38.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape((Aspecto.radioPortada / 3f).dp)).background(acento.copy(alpha = 0.5f)))
+                }
+            })
+        }
         Box(Modifier.padding(horizontal = MargenLateral)) {
             DeslizadorExpresivo(Aspecto.radioPortada, 0f..28f, { Aspecto.elegirRadioPortada(it.roundToInt().toFloat()) })
         }
-        FilaSwitch("Portadas panorámicas", "En Historial y Novedades, las portadas apaisadas se ven a lo ancho.", Aspecto.panoramica) { Aspecto.elegirPanoramica(it) }
+        ListaFilas {
+            FilaSwitch("Portadas panorámicas", "En Historial y Novedades, las portadas apaisadas se ven a lo ancho.", Aspecto.panoramica) { Aspecto.elegirPanoramica(it) }
+        }
         TituloSeccion("Biblioteca")
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = MargenLateral, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(Vista.CUADRICULA_COMODA to "Cómoda", Vista.CUADRICULA_COMPACTA to "Compacta", Vista.SOLO_PORTADA to "Portadas", Vista.LISTA to "Lista").forEach { (v, n) ->
                 ChipSel(n, almacen.vista == v) { almacen.elegirVista(v) }
             }
         }
-        FilaSilencio(null, "Mantener pulsada una portada", "Tarjeta: el menú flota donde tocas · Elevado: la portada se levanta y el fondo se desenfoca · Directo: añade o quita sin menú", null)
+        ListaFilas {
+            FilaSilencio(null, "Mantener pulsada una portada", "Tarjeta: el menú flota donde tocas · Elevado: la portada se levanta y el fondo se desenfoca · Directo: añade o quita sin menú", null)
+        }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = MargenLateral, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Aspecto.Mantener.entries.forEach { m -> ChipSel(m.nombre, Aspecto.mantener == m) { Aspecto.elegir(m) } }
         }
         TituloSeccion("Gestos de capítulos")
         val ctx = LocalContext.current
         LaunchedEffect(Unit) { GestosCapitulos.iniciar(ctx) }
-        FilaGesto("Deslizar a la derecha", GestosCapitulos.derecha) { GestosCapitulos.elegirDerecha(it) }
-        FilaGesto("Deslizar a la izquierda", GestosCapitulos.izquierda) { GestosCapitulos.elegirIzquierda(it) }
+        ListaFilas {
+            FilaGesto("Deslizar a la derecha", GestosCapitulos.derecha) { GestosCapitulos.elegirDerecha(it) }
+            FilaGesto("Deslizar a la izquierda", GestosCapitulos.izquierda) { GestosCapitulos.elegirIzquierda(it) }
+        }
         TituloSeccion("Movimiento")
-        FilaSwitch("Animaciones", "Apagadas, todo cambia al instante (también ahorra batería).", MovimientoApp.activado) { MovimientoApp.elegirActivado(it) }
+        ListaFilas {
+            FilaSwitch("Animaciones", "Apagadas, todo cambia al instante (también ahorra batería).", MovimientoApp.activado) { MovimientoApp.elegirActivado(it) }
+        }
         if (MovimientoApp.activado) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = MargenLateral, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             VelocidadesAnimacion.forEach { v -> ChipSel(textoVelocidad(v), MovimientoApp.velocidad == v) { MovimientoApp.elegirVelocidad(v) } }
         }
@@ -299,8 +317,7 @@ fun AparienciaScreen(almacen: Almacen, onBack: () -> Unit) {
 @Composable
 private fun FilaGesto(titulo: String, actual: AccionGesto, alElegir: (AccionGesto) -> Unit) {
     var abierto by remember { mutableStateOf(false) }
-    Box {
-        FilaSilencio(actual.icono, titulo, actual.titulo, { abierto = true })
+    Box { FilaSilencio(actual.icono, titulo, actual.titulo, { abierto = true })
         MenuShiori(expanded = abierto, onDismissRequest = { abierto = false }) {
             AccionGesto.entries.forEach { a ->
                 androidx.compose.material3.DropdownMenuItem(
@@ -347,20 +364,24 @@ fun AjBibliotecaScreen(almacen: Almacen, onBack: () -> Unit, onRuta: (Ruta) -> U
     fun reprogramar() = Programador.programar(ctx)
     PaginaAjustes("Biblioteca", onBack) {
         TituloSeccion("Vista")
-        Vista.entries.forEach { v -> FilaRadio(nombreVista(v), almacen.vista == v) { almacen.elegirVista(v) } }
+        ListaFilas {
+            Vista.entries.forEach { v -> FilaRadio(nombreVista(v), almacen.vista == v) { almacen.elegirVista(v) } }
+        }
         if (almacen.vista != Vista.LISTA) {
             TituloSeccion("Columnas")
             FilaChips(listOf("Auto", "2", "3", "4", "5", "6"), listOf(0, 2, 3, 4, 5, 6).indexOf(almacen.columnas).coerceAtLeast(0)) {
                 almacen.elegirColumnas(listOf(0, 2, 3, 4, 5, 6)[it])
             }
         }
-        FilaAjuste(Icons.Rounded.Menu, "Categorías", "Crear, ordenar, ocultar y renombrar") { onRuta(Ruta.Categorias) }
-        run {
-            val cats = almacen.categorias()
-            val opciones = listOf("" to "Preguntar siempre", "-" to "Ninguna, sin preguntar") + cats.map { it.id to it.nombre }
-            val i = opciones.indexOfFirst { it.first == almacen.catDefecto }.coerceAtLeast(0)
-            FilaAjuste(Icons.Rounded.Add, "Categoría por defecto al añadir", opciones[i].second + " · toca para cambiar") {
-                almacen.catDefecto = opciones[(i + 1) % opciones.size].first
+        ListaFilas {
+            FilaAjuste(Icons.Rounded.Menu, "Categorías", "Crear, ordenar, ocultar y renombrar") { onRuta(Ruta.Categorias) }
+            run {
+                val cats = almacen.categorias()
+                val opciones = listOf("" to "Preguntar siempre", "-" to "Ninguna, sin preguntar") + cats.map { it.id to it.nombre }
+                val i = opciones.indexOfFirst { it.first == almacen.catDefecto }.coerceAtLeast(0)
+                FilaAjuste(Icons.Rounded.Add, "Categoría por defecto al añadir", opciones[i].second + " · toca para cambiar") {
+                    almacen.catDefecto = opciones[(i + 1) % opciones.size].first
+                }
             }
         }
 
@@ -370,18 +391,20 @@ fun AjBibliotecaScreen(almacen: Almacen, onBack: () -> Unit, onRuta: (Ruta) -> U
         FilaChips(listOf("A mano", "Cada 6 h", "Cada 12 h", "Diario", "Cada 2 días", "Semanal"), horas.indexOf(almacen.intervaloActualizacion).coerceAtLeast(0)) {
             almacen.intervaloActualizacion = horas[it]; reprogramar()
         }
-        if (almacen.intervaloActualizacion > 0) {
-            FilaSwitch("Solo con Wi‑Fi", null, almacen.actSoloWifi) { almacen.actSoloWifi = it; reprogramar() }
-            FilaSwitch("Solo cargando", null, almacen.actSoloCargando) { almacen.actSoloCargando = it; reprogramar() }
+        ListaFilas {
+            if (almacen.intervaloActualizacion > 0) {
+                FilaSwitch("Solo con Wi‑Fi", null, almacen.actSoloWifi) { almacen.actSoloWifi = it; reprogramar() }
+                FilaSwitch("Solo cargando", null, almacen.actSoloCargando) { almacen.actSoloCargando = it; reprogramar() }
+            }
+            FilaSwitch("Saltar los completados", "No revisa los mangas terminados y sin capítulos por leer", almacen.actSaltarTerminados) { almacen.actSaltarTerminados = it }
+            FilaSwitch("Saltar los que tienen capítulos sin leer", "Solo revisa los mangas que llevas al día", almacen.actSaltarSinLeer) { almacen.actSaltarSinLeer = it }
+            FilaSwitch("Revisión inteligente", "Solo revisa los mangas que esperan capítulo hoy, según su ritmo de publicación (como Komikku). Los parados se revisan cada vez menos", almacen.actInteligente) { almacen.actInteligente = it }
+            FilaSwitch("Saltar los no empezados", "No revisa los mangas de los que aún no has leído nada", almacen.actSaltarNoEmpezados) { almacen.actSaltarNoEmpezados = it }
+            FilaCategoriasExcluidas(almacen, "Categorías que no se revisan", almacen.actCatExcluidas) { almacen.actCatExcluidas = it }
+            FilaSwitch("Marcar leído el capítulo repetido", "Si sale otra versión de un capítulo cuyo número ya leíste, queda leída", almacen.marcarDuplicadosNuevos) { almacen.marcarDuplicadosNuevos = it }
+            FilaSwitch("Descargar los capítulos nuevos", "Los pone en la cola de descargas al encontrarlos", almacen.descargarNuevos) { almacen.descargarNuevos = it }
+            if (almacen.descargarNuevos) FilaCategoriasExcluidas(almacen, "Categorías que no se descargan solas", almacen.descCatExcluidas) { almacen.descCatExcluidas = it }
         }
-        FilaSwitch("Saltar los completados", "No revisa los mangas terminados y sin capítulos por leer", almacen.actSaltarTerminados) { almacen.actSaltarTerminados = it }
-        FilaSwitch("Saltar los que tienen capítulos sin leer", "Solo revisa los mangas que llevas al día", almacen.actSaltarSinLeer) { almacen.actSaltarSinLeer = it }
-        FilaSwitch("Revisión inteligente", "Solo revisa los mangas que esperan capítulo hoy, según su ritmo de publicación (como Komikku). Los parados se revisan cada vez menos", almacen.actInteligente) { almacen.actInteligente = it }
-        FilaSwitch("Saltar los no empezados", "No revisa los mangas de los que aún no has leído nada", almacen.actSaltarNoEmpezados) { almacen.actSaltarNoEmpezados = it }
-        FilaCategoriasExcluidas(almacen, "Categorías que no se revisan", almacen.actCatExcluidas) { almacen.actCatExcluidas = it }
-        FilaSwitch("Marcar leído el capítulo repetido", "Si sale otra versión de un capítulo cuyo número ya leíste, queda leída", almacen.marcarDuplicadosNuevos) { almacen.marcarDuplicadosNuevos = it }
-        FilaSwitch("Descargar los capítulos nuevos", "Los pone en la cola de descargas al encontrarlos", almacen.descargarNuevos) { almacen.descargarNuevos = it }
-        if (almacen.descargarNuevos) FilaCategoriasExcluidas(almacen, "Categorías que no se descargan solas", almacen.descCatExcluidas) { almacen.descCatExcluidas = it }
         LText(
             "Las revisiones automáticas avisan con una notificación de los capítulos nuevos. Android puede retrasarlas para ahorrar batería.",
             LectorType.Label.copy(fontSize = 13.sp), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = LectorColors.Muted,
@@ -402,16 +425,20 @@ fun AjDescargasScreen(almacen: Almacen, onBack: () -> Unit, onRuta: (Ruta) -> Un
         value = withContext(Dispatchers.IO) { Formatter.formatShortFileSize(ctx, almacen.bytesDescargas()) }
     }
     PaginaAjustes("Descargas", onBack) {
-        FilaAjuste(Iconos.Descargar, "Cola de descargas", com.example.lector.Descargas.let { d ->
-            listOfNotNull(
-                plural(d.pendientes, "pendiente", "pendientes"),
-                if (d.fallidas > 0) "${d.fallidas} con error" else null,
-            ).joinToString(" · ")
-        }) { onRuta(Ruta.Descargas) }
+        ListaFilas {
+            FilaAjuste(Iconos.Descargar, "Cola de descargas", com.example.lector.Descargas.let { d ->
+                listOfNotNull(
+                    plural(d.pendientes, "pendiente", "pendientes"),
+                    if (d.fallidas > 0) "${d.fallidas} con error" else null,
+                ).joinToString(" · ")
+            }) { onRuta(Ruta.Descargas) }
+        }
         Divisor()
-        FilaSwitch("Solo con Wi‑Fi", "Las descargas esperan a tener Wi‑Fi", almacen.descSoloWifi) {
-            almacen.descSoloWifi = it
-            com.example.lector.Descargas.arrancar(ctx, reiniciar = true) // la cola en marcha pasa ya a la nueva condición
+        ListaFilas {
+            FilaSwitch("Solo con Wi‑Fi", "Las descargas esperan a tener Wi‑Fi", almacen.descSoloWifi) {
+                almacen.descSoloWifi = it
+                com.example.lector.Descargas.arrancar(ctx, reiniciar = true) // la cola en marcha pasa ya a la nueva condición
+            }
         }
         TituloSeccion("Fuentes a la vez")
         FilaChips(listOf("1", "2", "3", "4"), (almacen.descParalelas - 1).coerceIn(0, 3)) { almacen.descParalelas = it + 1 }
@@ -421,9 +448,11 @@ fun AjDescargasScreen(almacen: Almacen, onBack: () -> Unit, onRuta: (Ruta) -> Un
         )
         Divisor()
         TituloSeccion("Al leer")
-        FilaSwitch("Borrar al terminar de leer", "Borra el capítulo descargado cuando lo terminas", almacen.borrarAlLeer) { almacen.borrarAlLeer = it }
-        FilaSwitch("Borrar al marcar como leído", "También cuando lo marcas a mano", almacen.borrarAlMarcar) { almacen.borrarAlMarcar = it }
-        if (almacen.borrarAlLeer || almacen.borrarAlMarcar) FilaSwitch("Borrar también los capítulos con marcador", null, almacen.borrarMarcados) { almacen.borrarMarcados = it }
+        ListaFilas {
+            FilaSwitch("Borrar al terminar de leer", "Borra el capítulo descargado cuando lo terminas", almacen.borrarAlLeer) { almacen.borrarAlLeer = it }
+            FilaSwitch("Borrar al marcar como leído", "También cuando lo marcas a mano", almacen.borrarAlMarcar) { almacen.borrarAlMarcar = it }
+            if (almacen.borrarAlLeer || almacen.borrarAlMarcar) FilaSwitch("Borrar también los capítulos con marcador", null, almacen.borrarMarcados) { almacen.borrarMarcados = it }
+        }
         LText("Descargar por adelantado (mangas de la biblioteca)", LectorType.Body.copy(fontSize = 15.sp), Modifier.padding(start = 24.dp, top = 10.dp))
         val opciones = listOf(0, 1, 2, 3, 5, 10)
         FilaChips(listOf("No", "1", "2", "3", "5", "10"), opciones.indexOf(almacen.descargarAdelante).coerceAtLeast(0)) {
@@ -431,7 +460,9 @@ fun AjDescargasScreen(almacen: Almacen, onBack: () -> Unit, onRuta: (Ruta) -> Un
         }
         Divisor()
         TituloSeccion("Almacenamiento")
-        FilaAjuste(Icons.Rounded.Delete, "Borrar todas las descargas", espacio?.let { "Ocupan $it" } ?: "Calculando…") { confirmar = true }
+        ListaFilas {
+            FilaAjuste(Icons.Rounded.Delete, "Borrar todas las descargas", espacio?.let { "Ocupan $it" } ?: "Calculando…") { confirmar = true }
+        }
     }
     if (confirmar) {
         DialogoAlerta(
@@ -461,15 +492,19 @@ fun AjSeguimientoScreen(almacen: Almacen, onBack: () -> Unit) {
     val contexto = LocalContext.current
     var clientId by remember { mutableStateOf(almacen.anilistClientId) }
     PaginaAjustes("Seguimiento", onBack) {
-        FilaSwitch("Subir el progreso al marcar como leído", "También al marcar capítulos a mano, no solo al leerlos", almacen.segAlMarcar) { almacen.segAlMarcar = it }
-        FilaSwitch("Traer el progreso al abrir la ficha", "Si un servicio va más adelante que la app, marca esos capítulos como leídos (sincronización en dos sentidos)", almacen.segTraerAlAbrir) { almacen.segTraerAlAbrir = it }
+        ListaFilas {
+            FilaSwitch("Subir el progreso al marcar como leído", "También al marcar capítulos a mano, no solo al leerlos", almacen.segAlMarcar) { almacen.segAlMarcar = it }
+            FilaSwitch("Traer el progreso al abrir la ficha", "Si un servicio va más adelante que la app, marca esos capítulos como leídos (sincronización en dos sentidos)", almacen.segTraerAlAbrir) { almacen.segTraerAlAbrir = it }
+        }
         Divisor()
         TituloSeccion("Otros servicios")
         CuentasSeguimiento()
         Divisor()
         TituloSeccion("AniList")
         if (almacen.anilistToken != null) {
-            FilaAjuste(Icons.Rounded.Person, "Conectado como ${almacen.anilistUsuario ?: "…"}", "AniList") {}
+            ListaFilas {
+                FilaAjuste(Icons.Rounded.Person, "Conectado como ${almacen.anilistUsuario ?: "…"}", "AniList") {}
+            }
             LText(
                 "En la ficha de un cómic o de un manga de tu biblioteca, toca «Seguimiento» para vincularlo con su serie. " +
                     "Los cómics suben el progreso al llegar a la última página; los mangas en línea, al terminar cada capítulo.",
@@ -520,31 +555,37 @@ fun AjExplorarScreen(almacen: Almacen, ext: ExtManager, onBack: () -> Unit, onRu
         }
     }
     PaginaAjustes("Explorar", onBack) {
-        FilaAjuste(Icons.Rounded.List, "Listados de extensiones", plural(ext.repos.size, "listado", "listados")) { onRuta(Ruta.ListadosExt) }
-        FilaAjuste(Icons.Rounded.Place, "Idiomas", resumenIdiomas(ext.idiomas)) { idiomas = true }
-        FilaSwitch("Mostrar contenido +18", "Fuentes y extensiones para adultos", ext.mostrarNsfw) { ext.alternarNsfw() }
+        ListaFilas {
+            FilaAjuste(Icons.Rounded.List, "Listados de extensiones", plural(ext.repos.size, "listado", "listados")) { onRuta(Ruta.ListadosExt) }
+            FilaAjuste(Icons.Rounded.Place, "Idiomas", resumenIdiomas(ext.idiomas)) { idiomas = true }
+            FilaSwitch("Mostrar contenido +18", "Fuentes y extensiones para adultos", ext.mostrarNsfw) { ext.alternarNsfw() }
+        }
         Divisor()
         TituloSeccion("Navegar una fuente")
         FilaChips(listOf("Cuadrícula", "Lista", "Compacta", "Solo portadas"), almacen.vistaExplorar.ordinal) { almacen.vistaExplorar = VistaExplorar.entries[it] }
-        FilaSwitch("Esconder lo que ya está en la biblioteca", null, almacen.explorarEnBiblioteca == com.example.lector.Tri.EXCLUIR) {
-            almacen.explorarEnBiblioteca = if (it) com.example.lector.Tri.EXCLUIR else com.example.lector.Tri.IGNORAR
+        ListaFilas {
+            FilaSwitch("Esconder lo que ya está en la biblioteca", null, almacen.explorarEnBiblioteca == com.example.lector.Tri.EXCLUIR) {
+                almacen.explorarEnBiblioteca = if (it) com.example.lector.Tri.EXCLUIR else com.example.lector.Tri.IGNORAR
+            }
+            FilaSwitch("Búsqueda global solo en fuentes ancladas", "Más rápida si tienes muchas fuentes", almacen.globalSoloAncladas) { almacen.globalSoloAncladas = it }
         }
-        FilaSwitch("Búsqueda global solo en fuentes ancladas", "Más rápida si tienes muchas fuentes", almacen.globalSoloAncladas) { almacen.globalSoloAncladas = it }
         Divisor()
         TituloSeccion("Extensiones")
-        FilaSwitch("Avisar de actualizaciones de extensiones", "Revisa cada 12 horas", almacen.revisarExtensiones) {
-            almacen.revisarExtensiones = it; Programador.programar(ctx)
-        }
-        FilaSwitch("Extensiones privadas", "Se guardan dentro de Shiori sin instalarse en Android: sin permisos ni confirmaciones", ext.extPrivadas) { ext.cambiarExtPrivadas(it) }
-        FilaAjuste(Icons.Rounded.Add, "Instalar una extensión desde un archivo", "Un .apk de extensión; se instala como privada") { elegirApk.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }
-        FilaAjuste(Icons.Rounded.Refresh, if (revisando) "Revisando…" else "Buscar actualizaciones ahora", null) {
-            if (!revisando) {
-                revisando = true
-                scope.launch {
-                    withContext(Dispatchers.IO) { runCatching { ext.actualizarListaAhora() } }
-                    val n = ext.conActualizacion().size
-                    Avisos.mostrar(if (n == 0) "Todas las extensiones están al día" else plural(n, "extensión con actualización", "extensiones con actualización"))
-                    revisando = false
+        ListaFilas {
+            FilaSwitch("Avisar de actualizaciones de extensiones", "Revisa cada 12 horas", almacen.revisarExtensiones) {
+                almacen.revisarExtensiones = it; Programador.programar(ctx)
+            }
+            FilaSwitch("Extensiones privadas", "Se guardan dentro de Shiori sin instalarse en Android: sin permisos ni confirmaciones", ext.extPrivadas) { ext.cambiarExtPrivadas(it) }
+            FilaAjuste(Icons.Rounded.Add, "Instalar una extensión desde un archivo", "Un .apk de extensión; se instala como privada") { elegirApk.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }
+            FilaAjuste(Icons.Rounded.Refresh, if (revisando) "Revisando…" else "Buscar actualizaciones ahora", null) {
+                if (!revisando) {
+                    revisando = true
+                    scope.launch {
+                        withContext(Dispatchers.IO) { runCatching { ext.actualizarListaAhora() } }
+                        val n = ext.conActualizacion().size
+                        Avisos.mostrar(if (n == 0) "Todas las extensiones están al día" else plural(n, "extensión con actualización", "extensiones con actualización"))
+                        revisando = false
+                    }
                 }
             }
         }
@@ -712,21 +753,23 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onWebdav: () -> Unit, 
         TarjetaEspacio(almacen)
         TituloSeccion("Carpeta de la app")
         val permiso = com.example.lector.CarpetaApp.hayPermiso(contexto)
-        FilaAjuste(
-            Icons.Rounded.Add,
-            if (rutaCarpeta == null) "Elegir carpeta" else rutaCarpeta.substringAfterLast('/').ifBlank { rutaCarpeta },
-            when {
-                rutaCarpeta == null -> "Ahora se guarda dentro de la app (no se ve). Elige o crea una carpeta para las descargas y las copias."
-                !permiso -> "Falta el permiso de acceso a archivos: toca para darlo"
-                else -> "$rutaCarpeta · dentro: descargas y copias"
-            },
-        ) {
-            if (!com.example.lector.CarpetaApp.hayPermiso(contexto)) {
-                Avisos.mostrar("Activa «Permitir acceso para gestionar todos los archivos» y vuelve")
-                com.example.lector.CarpetaApp.pedirPermiso(contexto)
-            } else elegirCarpetaApp.launch(null)
+        ListaFilas {
+            FilaAjuste(
+                Icons.Rounded.Add,
+                if (rutaCarpeta == null) "Elegir carpeta" else rutaCarpeta.substringAfterLast('/').ifBlank { rutaCarpeta },
+                when {
+                    rutaCarpeta == null -> "Ahora se guarda dentro de la app (no se ve). Elige o crea una carpeta para las descargas y las copias."
+                    !permiso -> "Falta el permiso de acceso a archivos: toca para darlo"
+                    else -> "$rutaCarpeta · dentro: descargas y copias"
+                },
+            ) {
+                if (!com.example.lector.CarpetaApp.hayPermiso(contexto)) {
+                    Avisos.mostrar("Activa «Permitir acceso para gestionar todos los archivos» y vuelve")
+                    com.example.lector.CarpetaApp.pedirPermiso(contexto)
+                } else elegirCarpetaApp.launch(null)
+            }
+            if (rutaCarpeta != null && permiso) FilaAjuste(Icons.Rounded.Home, "Volver a la carpeta de fábrica", "Trae las descargas de vuelta dentro de la app. Las copias ya hechas se quedan donde están.") { usarCarpeta(null) }
         }
-        if (rutaCarpeta != null && permiso) FilaAjuste(Icons.Rounded.Home, "Volver a la carpeta de fábrica", "Trae las descargas de vuelta dentro de la app. Las copias ya hechas se quedan donde están.") { usarCarpeta(null) }
         Divisor()
         TituloSeccion("Copia de seguridad")
         LText(
@@ -736,19 +779,21 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onWebdav: () -> Unit, 
             LectorType.Label.copy(fontSize = 13.sp), Modifier.padding(horizontal = 24.dp), color = LectorColors.Muted,
         )
         Spacer(Modifier.height(8.dp))
-        FilaTareaCopia(Icons.Rounded.Share, "Crear copia", "Guardar en un archivo .json", "Creando copia") { crear.launch(CopiaSeguridad.nombreArchivo()) }
-        FilaTareaCopia(Icons.Rounded.Refresh, "Restaurar copia", "De Shiori (.json) o de Mihon, Komikku, TachiyomiSY… (.tachibk)", "Restaurando copia") { restaurar.launch(arrayOf("*/*")) }
-        FilaAjuste(Icons.Rounded.List, "Exportar la lista de la biblioteca", "Archivo .csv con título, autor, fuente y progreso") { crearCsv.launch("biblioteca-shiori.csv") }
-        FilaTareaCopia(Icons.Rounded.Share, "Exportar para Mihon / Komikku", "Archivo .tachibk con tus mangas de fuentes, capítulos leídos, categorías e historial", "Creando copia .tachibk") {
-            crearTachibk.launch(com.example.lector.Tachibk.nombreArchivo())
+        ListaFilas {
+            FilaTareaCopia(Icons.Rounded.Share, "Crear copia", "Guardar en un archivo .json", "Creando copia") { crear.launch(CopiaSeguridad.nombreArchivo()) }
+            FilaTareaCopia(Icons.Rounded.Refresh, "Restaurar copia", "De Shiori (.json) o de Mihon, Komikku, TachiyomiSY… (.tachibk)", "Restaurando copia") { restaurar.launch(arrayOf("*/*")) }
+            FilaAjuste(Icons.Rounded.List, "Exportar la lista de la biblioteca", "Archivo .csv con título, autor, fuente y progreso") { crearCsv.launch("biblioteca-shiori.csv") }
+            FilaTareaCopia(Icons.Rounded.Share, "Exportar para Mihon / Komikku", "Archivo .tachibk con tus mangas de fuentes, capítulos leídos, categorías e historial", "Creando copia .tachibk") {
+                crearTachibk.launch(com.example.lector.Tachibk.nombreArchivo())
+            }
+            FilaAjuste(
+                Icons.Rounded.Refresh, "Copias en WebDAV",
+                com.example.lector.herramientas.WebDavAjustes(contexto).let { w ->
+                    if (w.configurado) "${com.example.lector.herramientas.WebDavClient.hostOf(w.url)}${if (w.autoSubir) " · sube las automáticas" else ""}"
+                    else "Nextcloud, ownCloud, NAS…: subir y restaurar copias"
+                },
+            ) { onWebdav() }
         }
-        FilaAjuste(
-            Icons.Rounded.Refresh, "Copias en WebDAV",
-            com.example.lector.herramientas.WebDavAjustes(contexto).let { w ->
-                if (w.configurado) "${com.example.lector.herramientas.WebDavClient.hostOf(w.url)}${if (w.autoSubir) " · sube las automáticas" else ""}"
-                else "Nextcloud, ownCloud, NAS…: subir y restaurar copias"
-            },
-        ) { onWebdav() }
 
         Divisor()
         TituloSeccion("Copias automáticas")
@@ -757,56 +802,62 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onWebdav: () -> Unit, 
             almacen.copiaAutoDias = dias[it]; Programador.programar(contexto)
         }
         if (almacen.copiaAutoDias > 0) {
-            FilaAjuste(
-                Icons.Rounded.Home, "Carpeta de las copias",
-                when {
-                    almacen.copiaCarpeta.isNotBlank() && almacen.copiaError.isNotBlank() -> "No se pudo guardar en tu carpeta: tócala para elegirla otra vez"
-                    almacen.copiaError.isNotBlank() -> "No se pudo guardar la última copia: ${almacen.copiaError}"
-                    almacen.copiaCarpeta.isNotBlank() -> "Una carpeta que elegiste"
-                    else -> CopiaSeguridad.carpetaInterna(contexto).path.let { if (rutaCarpeta != null && it.startsWith(rutaCarpeta)) "En la carpeta de la app: $it" else "Interna: $it" }
-                },
-            ) { elegirCarpeta.launch(null) }
-            if (almacen.copiaCarpeta.isNotBlank()) FilaAjuste(Icons.Rounded.Refresh, "Volver a la carpeta de la app", "Las copias nuevas se guardan otra vez ahí") {
-                almacen.copiaCarpeta = ""; almacen.copiaError = ""
+            ListaFilas {
+                FilaAjuste(
+                    Icons.Rounded.Home, "Carpeta de las copias",
+                    when {
+                        almacen.copiaCarpeta.isNotBlank() && almacen.copiaError.isNotBlank() -> "No se pudo guardar en tu carpeta: tócala para elegirla otra vez"
+                        almacen.copiaError.isNotBlank() -> "No se pudo guardar la última copia: ${almacen.copiaError}"
+                        almacen.copiaCarpeta.isNotBlank() -> "Una carpeta que elegiste"
+                        else -> CopiaSeguridad.carpetaInterna(contexto).path.let { if (rutaCarpeta != null && it.startsWith(rutaCarpeta)) "En la carpeta de la app: $it" else "Interna: $it" }
+                    },
+                ) { elegirCarpeta.launch(null) }
+                if (almacen.copiaCarpeta.isNotBlank()) FilaAjuste(Icons.Rounded.Refresh, "Volver a la carpeta de la app", "Las copias nuevas se guardan otra vez ahí") {
+                    almacen.copiaCarpeta = ""; almacen.copiaError = ""
+                }
             }
             LText("Copias que se guardan", LectorType.Body.copy(fontSize = 15.sp), Modifier.padding(start = 24.dp, top = 10.dp))
             val maximos = listOf(2, 5, 10, 20)
             FilaChips(maximos.map { "$it" }, maximos.indexOf(almacen.copiasMax).let { if (it < 0) 1 else it }) { almacen.copiasMax = maximos[it] }
         }
-        FilaTareaCopia(
-            Icons.Rounded.Check, "Hacer una copia ahora",
-            if (almacen.ultimaCopia > 0) "Última automática: ${hace(almacen.ultimaCopia)}" else "En la carpeta de las copias automáticas",
-            "Haciendo la copia",
-        ) {
-            if (!TareaCopia.lanzar(contexto, "Haciendo la copia") {
-                    paso(0.2f, "Reuniendo la biblioteca…")
-                    val donde = CopiaSeguridad.guardarAutomatica(contexto)
-                    TareaCopia.Informe(
-                        "Copia de seguridad", listOf("Copia guardada en $donde"),
-                        avisos = if (almacen.copiaError.isBlank()) emptyList() else listOf("No se pudo guardar en la carpeta que elegiste (${almacen.copiaError}): elígela otra vez en «Carpeta de las copias»"),
-                    )
-                }
-            ) ocupado()
+        ListaFilas {
+            FilaTareaCopia(
+                Icons.Rounded.Check, "Hacer una copia ahora",
+                if (almacen.ultimaCopia > 0) "Última automática: ${hace(almacen.ultimaCopia)}" else "En la carpeta de las copias automáticas",
+                "Haciendo la copia",
+            ) {
+                if (!TareaCopia.lanzar(contexto, "Haciendo la copia") {
+                        paso(0.2f, "Reuniendo la biblioteca…")
+                        val donde = CopiaSeguridad.guardarAutomatica(contexto)
+                        TareaCopia.Informe(
+                            "Copia de seguridad", listOf("Copia guardada en $donde"),
+                            avisos = if (almacen.copiaError.isBlank()) emptyList() else listOf("No se pudo guardar en la carpeta que elegiste (${almacen.copiaError}): elígela otra vez en «Carpeta de las copias»"),
+                        )
+                    }
+                ) ocupado()
+            }
         }
 
         Divisor()
         TituloSeccion("Almacenamiento")
-        FilaAjuste(Icons.Rounded.Delete, "Limpiar datos de mangas que no tienes", "Fichas y listas de capítulos guardadas de mangas que no están en la biblioteca ni en el historial") {
-            scope.launch {
-                val n = withContext(Dispatchers.IO) { almacen.limpiarHuerfanos() }
-                Avisos.mostrar(if (n == 0) "No había nada que limpiar" else plural(n, "archivo borrado", "archivos borrados"))
+        ListaFilas {
+            FilaAjuste(Icons.Rounded.Delete, "Limpiar datos de mangas que no tienes", "Fichas y listas de capítulos guardadas de mangas que no están en la biblioteca ni en el historial") {
+                scope.launch {
+                    val n = withContext(Dispatchers.IO) { almacen.limpiarHuerfanos() }
+                    Avisos.mostrar(if (n == 0) "No había nada que limpiar" else plural(n, "archivo borrado", "archivos borrados"))
+                }
             }
-        }
-        FilaAjuste(Icons.Rounded.Delete, "Vaciar la caché de imágenes", "Portadas guardadas: $tamImagenes") {
-            scope.launch {
-                withContext(Dispatchers.IO) { Imagenes.vaciar() }
-                CacheVisor.vaciar()
-                version++
-                Avisos.mostrar("Caché vaciada")
+            FilaAjuste(Icons.Rounded.Delete, "Vaciar la caché de imágenes", "Portadas guardadas: $tamImagenes") {
+                scope.launch {
+                    withContext(Dispatchers.IO) { Imagenes.vaciar() }
+                    CacheVisor.vaciar()
+                    version++
+                    Avisos.mostrar("Caché vaciada")
+                }
             }
-        }
-        FilaAjuste(Icons.Rounded.Delete, "Vaciar la caché de páginas del visor", "Las páginas leídas que siguen en memoria") {
-            CacheVisor.vaciar(); Avisos.mostrar("Caché del visor vaciada")
+            FilaAjuste(Icons.Rounded.Delete, "Vaciar la caché de páginas del visor", "Las páginas leídas que siguen en memoria") {
+                CacheVisor.vaciar(); Avisos.mostrar("Caché del visor vaciada")
+            }
         }
     }
     resultado?.let {
@@ -827,11 +878,13 @@ fun AjSeguridadScreen(almacen: Almacen, onBack: () -> Unit) {
     val seguro = remember { (ctx.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isDeviceSecure == true }
     PaginaAjustes("Seguridad y privacidad", onBack) {
         TituloSeccion("Bloqueo")
-        FilaSwitch(
-            "Pedir desbloqueo",
-            if (seguro) "Con el PIN, patrón, contraseña o huella del teléfono" else "Primero configura un bloqueo de pantalla en Android",
-            almacen.bloqueo && seguro,
-        ) { if (seguro) almacen.bloqueo = it else Avisos.mostrar("Configura un bloqueo de pantalla en los ajustes de Android") }
+        ListaFilas {
+            FilaSwitch(
+                "Pedir desbloqueo",
+                if (seguro) "Con el PIN, patrón, contraseña o huella del teléfono" else "Primero configura un bloqueo de pantalla en Android",
+                almacen.bloqueo && seguro,
+            ) { if (seguro) almacen.bloqueo = it else Avisos.mostrar("Configura un bloqueo de pantalla en los ajustes de Android") }
+        }
         if (almacen.bloqueo) {
             LText("Pedirlo al volver a la app", LectorType.Body.copy(fontSize = 15.sp), Modifier.padding(start = 24.dp, top = 10.dp))
             val minutos = listOf(0, 1, 2, 5, 10, 30)
@@ -841,15 +894,17 @@ fun AjSeguridadScreen(almacen: Almacen, onBack: () -> Unit) {
         }
         Divisor()
         TituloSeccion("Privacidad")
-        FilaSwitch("Ocultar el contenido de las notificaciones", "No se ven en la pantalla de bloqueo", almacen.ocultarNotificaciones) { almacen.ocultarNotificaciones = it }
-        FilaSwitch("Pantalla segura", "Oculta la app en la lista de recientes e impide capturas", almacen.pantallaSegura) { almacen.pantallaSegura = it }
-        FilaSwitch("Modo incógnito", "No se anota nada en el historial mientras esté activo", almacen.incognito) { almacen.incognito = it }
         val modoC = com.example.lector.ModoContenido.modo
-        FilaSwitch("Modo SFW", "Oculta todo lo +18: extensiones, fuentes y mangas de adultos en toda la app", modoC == com.example.lector.ModoContenido.Modo.SFW) {
-            com.example.lector.ModoContenido.fijar(if (it) com.example.lector.ModoContenido.Modo.SFW else com.example.lector.ModoContenido.Modo.NORMAL)
-        }
-        FilaSwitch("Modo NSFW", "Muestra solo contenido +18", modoC == com.example.lector.ModoContenido.Modo.NSFW) {
-            com.example.lector.ModoContenido.fijar(if (it) com.example.lector.ModoContenido.Modo.NSFW else com.example.lector.ModoContenido.Modo.NORMAL)
+        ListaFilas {
+            FilaSwitch("Ocultar el contenido de las notificaciones", "No se ven en la pantalla de bloqueo", almacen.ocultarNotificaciones) { almacen.ocultarNotificaciones = it }
+            FilaSwitch("Pantalla segura", "Oculta la app en la lista de recientes e impide capturas", almacen.pantallaSegura) { almacen.pantallaSegura = it }
+            FilaSwitch("Modo incógnito", "No se anota nada en el historial mientras esté activo", almacen.incognito) { almacen.incognito = it }
+            FilaSwitch("Modo SFW", "Oculta todo lo +18: extensiones, fuentes y mangas de adultos en toda la app", modoC == com.example.lector.ModoContenido.Modo.SFW) {
+                com.example.lector.ModoContenido.fijar(if (it) com.example.lector.ModoContenido.Modo.SFW else com.example.lector.ModoContenido.Modo.NORMAL)
+            }
+            FilaSwitch("Modo NSFW", "Muestra solo contenido +18", modoC == com.example.lector.ModoContenido.Modo.NSFW) {
+                com.example.lector.ModoContenido.fijar(if (it) com.example.lector.ModoContenido.Modo.NSFW else com.example.lector.ModoContenido.Modo.NORMAL)
+            }
         }
     }
 }
@@ -890,24 +945,30 @@ fun AjAvanzadoScreen(almacen: Almacen, onBack: () -> Unit) {
     }
     PaginaAjustes("Avanzado", onBack) {
         TituloSeccion("Extensiones")
-        FilaAjuste(Icons.Rounded.Delete, "Revocar la confianza en extensiones desconocidas", "Las que no vienen de tus listados vuelven a pedir «Confiar»") {
-            com.example.lector.ext.ExtManager.obtener(ctx).revocarConfianza(); Avisos.mostrar("Confianza revocada")
-        }
-        FilaAjuste(Icons.Rounded.Refresh, "Diagnóstico de extensiones", "Escanea las extensiones instaladas y dice por qué falta alguna. Se puede copiar para enviarlo.") {
-            Avisos.mostrar("Escaneando extensiones…")
-            escanear()
+        ListaFilas {
+            FilaAjuste(Icons.Rounded.Delete, "Revocar la confianza en extensiones desconocidas", "Las que no vienen de tus listados vuelven a pedir «Confiar»") {
+                com.example.lector.ext.ExtManager.obtener(ctx).revocarConfianza(); Avisos.mostrar("Confianza revocada")
+            }
+            FilaAjuste(Icons.Rounded.Refresh, "Diagnóstico de extensiones", "Escanea las extensiones instaladas y dice por qué falta alguna. Se puede copiar para enviarlo.") {
+                Avisos.mostrar("Escaneando extensiones…")
+                escanear()
+            }
         }
         Divisor()
         TituloSeccion("Red")
         var ahorro by remember { mutableStateOf(ctx.getSharedPreferences("lector", android.content.Context.MODE_PRIVATE).getBoolean("ahorro_datos", false)) }
-        FilaSwitch("Ahorro de datos", "Las páginas se piden recomprimidas (WebP, 1080 px) a wsrv.nl, como en Komikku. Si una web no lo permite, se usa la imagen normal.", ahorro) {
-            ahorro = it
-            ctx.getSharedPreferences("lector", android.content.Context.MODE_PRIVATE).edit().putBoolean("ahorro_datos", it).apply()
+        ListaFilas {
+            FilaSwitch("Ahorro de datos", "Las páginas se piden recomprimidas (WebP, 1080 px) a wsrv.nl, como en Komikku. Si una web no lo permite, se usa la imagen normal.", ahorro) {
+                ahorro = it
+                ctx.getSharedPreferences("lector", android.content.Context.MODE_PRIVATE).edit().putBoolean("ahorro_datos", it).apply()
+            }
         }
         var uaAbierto by remember { mutableStateOf(false) }
         val prefsUa = remember { ctx.getSharedPreferences("lector", android.content.Context.MODE_PRIVATE) }
         var ua by remember { mutableStateOf(prefsUa.getString("user_agent", "").orEmpty()) }
-        FilaAjuste(Icons.Rounded.Edit, "Agente de usuario", if (ua.isBlank()) "El de fábrica (Chrome en Android)" else ua) { uaAbierto = true }
+        ListaFilas {
+            FilaAjuste(Icons.Rounded.Edit, "Agente de usuario", if (ua.isBlank()) "El de fábrica (Chrome en Android)" else ua) { uaAbierto = true }
+        }
         if (uaAbierto) {
             var texto by remember { mutableStateOf(ua) }
             DialogoAlerta(
@@ -933,44 +994,48 @@ fun AjAvanzadoScreen(almacen: Almacen, onBack: () -> Unit) {
             almacen.doh = it
             Avisos.mostrar("Se aplicará al volver a abrir la app")
         }
-        FilaAjuste(Icons.Rounded.Delete, "Borrar las cookies", "Cierra las sesiones iniciadas en los sitios de las fuentes") {
-            CookieManager.getInstance().removeAllCookies { Avisos.mostrar("Cookies borradas") }
-        }
-        FilaAjuste(Icons.Rounded.Refresh, "Restablecer el modo de lectura de cada serie", "Todas vuelven al modo general") {
-            Avisos.mostrar(plural(almacen.restablecerModosDeSerie(), "serie restablecida", "series restablecidas"))
-        }
-        FilaAjuste(Icons.Rounded.Delete, "Borrar los datos de WebView", "Caché y almacenamiento del navegador interno (Cloudflare, inicios de sesión)") {
-            runCatching {
-                android.webkit.WebStorage.getInstance().deleteAllData()
-                android.webkit.WebView(ctx).apply { clearCache(true); clearHistory(); destroy() }
+        ListaFilas {
+            FilaAjuste(Icons.Rounded.Delete, "Borrar las cookies", "Cierra las sesiones iniciadas en los sitios de las fuentes") {
+                CookieManager.getInstance().removeAllCookies { Avisos.mostrar("Cookies borradas") }
             }
-            Avisos.mostrar("Datos de WebView borrados")
-        }
-        FilaAjuste(Icons.Rounded.Delete, "Vaciar la caché de red", null) {
-            File(ctx.cacheDir, "network_cache").deleteRecursively()
-            Avisos.mostrar("Caché de red vaciada")
+            FilaAjuste(Icons.Rounded.Refresh, "Restablecer el modo de lectura de cada serie", "Todas vuelven al modo general") {
+                Avisos.mostrar(plural(almacen.restablecerModosDeSerie(), "serie restablecida", "series restablecidas"))
+            }
+            FilaAjuste(Icons.Rounded.Delete, "Borrar los datos de WebView", "Caché y almacenamiento del navegador interno (Cloudflare, inicios de sesión)") {
+                runCatching {
+                    android.webkit.WebStorage.getInstance().deleteAllData()
+                    android.webkit.WebView(ctx).apply { clearCache(true); clearHistory(); destroy() }
+                }
+                Avisos.mostrar("Datos de WebView borrados")
+            }
+            FilaAjuste(Icons.Rounded.Delete, "Vaciar la caché de red", null) {
+                File(ctx.cacheDir, "network_cache").deleteRecursively()
+                Avisos.mostrar("Caché de red vaciada")
+            }
         }
         Divisor()
         TituloSeccion("Sistema")
-        FilaAjuste(Icons.Rounded.Notifications, "Notificaciones", "Permiso y canales de la app") {
-            runCatching {
-                ctx.startActivity(
-                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
+        ListaFilas {
+            FilaAjuste(Icons.Rounded.Notifications, "Notificaciones", "Permiso y canales de la app") {
+                runCatching {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
             }
-        }
-        FilaAjuste(Icons.Rounded.Build, "Optimización de batería", "Desactívala para que las revisiones automáticas no se retrasen") {
-            runCatching {
-                ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            FilaAjuste(Icons.Rounded.Build, "Optimización de batería", "Desactívala para que las revisiones automáticas no se retrasen") {
+                runCatching {
+                    ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
             }
-        }
-        FilaAjuste(Icons.Rounded.Info, "Información de la app", null) {
-            runCatching {
-                ctx.startActivity(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
+            FilaAjuste(Icons.Rounded.Info, "Información de la app", null) {
+                runCatching {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
             }
         }
     }
@@ -1002,25 +1067,29 @@ fun AcercaDeScreen(onBack: () -> Unit) {
             )
         }
         val hay = com.example.lector.NuevaVersion.disponible
-        FilaAjuste(
-            Icons.Rounded.Refresh,
-            when {
-                com.example.lector.NuevaVersion.comprobando -> "Buscando actualizaciones…"
-                hay != null -> "Actualizar a la ${hay.nombre}"
-                else -> "Buscar actualizaciones"
-            },
-            "Las versiones nuevas se publican en GitHub (Saerling/Shiori) y se instalan encima de esta",
-        ) {
-            if (hay != null) com.example.lector.NuevaVersion.verDialogo = true
-            else com.example.lector.NuevaVersion.buscarAhora(ctx)
+        ListaFilas {
+            FilaAjuste(
+                Icons.Rounded.Refresh,
+                when {
+                    com.example.lector.NuevaVersion.comprobando -> "Buscando actualizaciones…"
+                    hay != null -> "Actualizar a la ${hay.nombre}"
+                    else -> "Buscar actualizaciones"
+                },
+                "Las versiones nuevas se publican en GitHub (Saerling/Shiori) y se instalan encima de esta",
+            ) {
+                if (hay != null) com.example.lector.NuevaVersion.verDialogo = true
+                else com.example.lector.NuevaVersion.buscarAhora(ctx)
+            }
         }
         LText(
             "Lector de cómics y manga para Android, inspirado en Komikku (fork de Mihon/Tachiyomi). " +
                 "Usa las extensiones de Mihon/Komikku (source-api y red copiados de Komikku, licencia Apache 2.0).",
             LectorType.Body, Modifier.padding(24.dp), color = LectorColors.Muted,
         )
-        FilaAjuste(Icons.Rounded.Share, "Komikku en GitHub", "github.com/komikku-app/komikku") {
-            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/komikku-app/komikku")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        ListaFilas {
+            FilaAjuste(Icons.Rounded.Share, "Komikku en GitHub", "github.com/komikku-app/komikku") {
+                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/komikku-app/komikku")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
         }
         LText(
             "Fuentes tipográficas: Inter, © The Inter Project Authors, e Instrument Serif, © The Instrument Serif Project Authors. Las dos con licencia SIL Open Font License 1.1.",

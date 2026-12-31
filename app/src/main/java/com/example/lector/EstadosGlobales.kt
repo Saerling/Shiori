@@ -20,6 +20,6 @@ import com.example.lector.ui.migrar.OpcionesMigrar
 internal fun crearEstadosGlobales(): Int = listOf<Any>(
     Descargas, ModoContenido, NuevaVersion, TareaCopia, Actualizador, ReplayRegistro,
     ArranqueRevelado, Aspecto, MovimientoApp, GestosCapitulos, FuentesOmitidas, Hojas, Duplicados, NovedadesGuardadas, Hojeo,
-    BusquedasRecientes, SobreLuz, MovimientoReducido, TemaActual, GestoAtras, BarraCompacta,
+    BusquedasRecientes, EnInicio, HoraClara, MovimientoReducido, TemaActual, GestoAtras, BarraCompacta,
     EstadoActualizaciones, FiltrosActualizaciones, SeleccionInicio, OpcionesMigrar, HistorialMigraciones,
 ).size

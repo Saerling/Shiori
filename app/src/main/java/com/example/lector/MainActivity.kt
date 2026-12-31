@@ -321,7 +321,7 @@ fun App(
         (ctxTema as? android.app.Activity)?.window?.setFlags(if (almacen.pantallaSegura) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
     }
     LaunchedEffect(arranque, bloqueada) { com.example.lector.ui.ArranqueRevelado.lista = !arranque && !bloqueada }
-    LectorTheme(acento = colorDePaleta(almacen.paleta, oscuro).let { c -> remember(c, TemaActual.oscuro, TemaActual.luz) { com.example.lector.ui.legibleSobreLuz(c) } }, oscuro = oscuro, puro = puro) {
+    LectorTheme(acento = colorDePaleta(almacen.paleta, oscuro).let { c -> remember(c, TemaActual.oscuro, TemaActual.luz) { com.example.lector.ui.legible(c) } }, oscuro = oscuro, puro = puro) {
       // Sin ripple de Material en toda la app: cada componente da su propia
       // respuesta al toque (pressable, resaltable, pressBounce).
       @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)

@@ -1943,7 +1943,7 @@ fun PantallaCompleta(oculta: Boolean, fondoClaro: Boolean, tapada: Boolean) {
         val control = (vista.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, vista) }
         control?.isAppearanceLightStatusBars = tapada && temaClaro
         control?.isAppearanceLightNavigationBars = if (tapada) temaClaro else fondoClaro
-        onDispose { control?.isAppearanceLightStatusBars = temaClaro; control?.isAppearanceLightNavigationBars = temaClaro }
+        onDispose { control?.isAppearanceLightNavigationBars = temaClaro; HoraClara.aplicar(vista) }
     }
     DisposableEffect(oculta) {
         val ventana = (vista.context as? Activity)?.window
