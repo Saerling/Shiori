@@ -152,9 +152,10 @@ fun Portada(dato: DatoPortada, alto: Dp, modifier: Modifier = Modifier, boton: T
     ) {
         val anchoPx = constraints.maxWidth.toFloat()
         val tinta = LectorColors.Text
+        val figura = tamFigura(alto, maxWidth, dato.cifra.length)
         Canvas(Modifier.fillMaxWidth().height(alto)) { with(signo) { pintar(size.width / 2f, size.height * alturaSigno(baja), radioSigno(anchoPx, altoPx, baja), tinta) } }
         Column(Modifier.fillMaxWidth().offset(y = alturaDato(alto)).padding(horizontal = 28.dp).align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
-            CifraYFrase(dato.cifra, dato.frase, tamFigura(alto, maxWidth, dato.cifra.length), baja, tinta)
+            CifraYFrase(dato.cifra, dato.frase, figura, baja, tinta)
         }
         if (boton != null) BotonLeer(boton.first, boton.third, Modifier.align(Alignment.TopCenter).offset(y = alto * if (baja) 0.565f else 0.75f).entraConHojear(), icono = boton.second)
     }
