@@ -95,7 +95,7 @@ fun CabeceraFichaS(
     val alto = altoPortadaFicha()
     val cas = cascada ?: rememberCascada(title)
     Column(Modifier.fillMaxWidth().bajoLaHora().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        val forma = SuaveShape(12.dp)
+        val forma = SuaveShape(20.dp)
         portada(
             // Visible desde el primer fotograma: es lo que se tocó y de donde crece la página.
             Modifier.graphicsLayer {
@@ -117,18 +117,17 @@ fun CabeceraFichaS(
         Box(Modifier.entradaSuave { cas(1) }.padding(horizontal = MargenFicha).tocar(onTitleLongClick, onTitleClick)) {
             LText(title, LectorType.Hero.copy(textAlign = TextAlign.Center), maxLines = 3)
         }
-        if (creators.isNotEmpty()) LText(creators.joinToString(", "), LectorType.Body.copy(fontSize = 16.sp, textAlign = TextAlign.Center), Modifier.entradaSuave { cas(2) }.padding(horizontal = MargenFicha, vertical = 2.dp), color = acento, maxLines = 1)
+        if (creators.isNotEmpty()) LText(creators.joinToString(", "), LectorType.Body.copy(fontSize = 15.sp, textAlign = TextAlign.Center), Modifier.entradaSuave { cas(2) }.padding(horizontal = MargenFicha, vertical = 2.dp), color = acento, maxLines = 2)
         if (stats.isNotEmpty()) LText(stats, EstiloDatos.copy(textAlign = TextAlign.Center), Modifier.entradaSuave { cas(3) }.padding(horizontal = MargenFicha), color = LectorColors.Muted, maxLines = 1)
         Spacer(Modifier.height(16.dp))
-        // Una sola acción principal, a lo ancho y sin cortar su texto («Continuar · Cap. 260»); las secundarias,
-        // en una fila tranquila debajo (antes compartían fila y el botón quedaba en «Continu…»).
-        BotonLeer(playLabel, onPlayClick, Modifier.entradaSuave { cas(4) }.padding(horizontal = MargenFicha).fillMaxWidth(), habilitado = playEnabled)
-        Spacer(Modifier.height(10.dp))
+        // Una acción principal, con todo el ancho que dejan una o dos redondas: así su texto no se corta («Continuar cap. 260»).
         Row(
             Modifier.entradaSuave { cas(4) }.padding(horizontal = MargenFicha).fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) { actions() }
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BotonLeer(playLabel, onPlayClick, Modifier.weight(1f), habilitado = playEnabled)
+            actions()
+        }
         if (!description.isNullOrBlank()) {
             Spacer(Modifier.height(16.dp))
             Box(Modifier.entradaSuave { cas(5) }.fillMaxWidth().padding(horizontal = MargenFicha).clickable(onClick = onDescriptionLongClick)) {
@@ -164,7 +163,7 @@ fun BarraFicha(
                     Spacer(Modifier.width(8.dp))
                     BotonCirculo(Icons.Rounded.Check, "Elegir todos", seleccion.alternarTodo, activo = seleccion.todo)
                 } else {
-                    BotonCirculo(Icons.Rounded.ArrowBack, "Atrás", onBack, relleno = LectorColors.Bg.copy(alpha = 0.6f))
+                    BotonCirculo(Icons.Rounded.ArrowBack, "Atrás", onBack, tam = 42.dp, relleno = LectorColors.Card.copy(alpha = 0.78f))
                     Spacer(Modifier.width(12.dp))
                     LText(titulo, EstiloFilaTitulo.copy(fontSize = 17.sp), Modifier.weight(1f).graphicsLayer { alpha = progreso() }, maxLines = 1)
                     trailing()
@@ -177,4 +176,18 @@ fun BarraFicha(
 /** Botón redondo de la barra de la ficha (sobre la portada lleva fondo translúcido). */
 @Composable
 fun BotonBarraFicha(icono: androidx.compose.ui.graphics.vector.ImageVector, descripcion: String, onClick: () -> Unit, modifier: Modifier = Modifier, lleno: Boolean = false) =
-    BotonCirculo(icono, descripcion, onClick, modifier, activo = lleno, relleno = LectorColors.Bg.copy(alpha = 0.6f))
+    BotonCirculo(icono, descripcion, onClick, modifier, tam = 42.dp, activo = lleno, relleno = LectorColors.Card.copy(alpha = 0.78f))
+
+/** Tres datos de un vistazo, en una sola tarjeta. */
+@Composable
+fun DatosFicha(datos: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+    val forma = SuaveShape(26.dp)
+    Row(modifier.fillMaxWidth().clip(forma).background(LectorColors.Card).contorno(forma).padding(horizontal = 8.dp, vertical = 14.dp)) {
+        datos.forEach { (etiqueta, valor) ->
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                LText(valor, EstiloFilaTitulo.copy(fontSize = 17.sp, textAlign = TextAlign.Center), maxLines = 1)
+                LText(etiqueta, EstiloDatos.copy(textAlign = TextAlign.Center), color = LectorColors.Muted, maxLines = 1)
+            }
+        }
+    }
+}

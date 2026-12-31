@@ -612,9 +612,9 @@ val LocalEnPastilla = androidx.compose.runtime.staticCompositionLocalOf { false 
 
 /** Los botones de la cabecera de una pantalla, juntos en una sola píldora. */
 @Composable
-fun PastillaCabecera(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =
+fun PastillaCabecera(modifier: Modifier = Modifier, relleno: Color = RellenoPildora, content: @Composable RowScope.() -> Unit) =
     androidx.compose.runtime.CompositionLocalProvider(LocalEnPastilla provides true) {
-        Row(modifier.height(42.dp).clip(CircleShape).background(RellenoPildora).contorno(CircleShape), verticalAlignment = Alignment.CenterVertically, content = content)
+        Row(modifier.height(42.dp).clip(CircleShape).background(relleno).contorno(CircleShape), verticalAlignment = Alignment.CenterVertically, content = content)
     }
 
 /** Progreso 0..1 de plegado de una cabecera según cuánto se desplazó la lista. */

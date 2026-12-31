@@ -599,22 +599,15 @@ fun FichaMangaScreen(
                     onTitleClick = { alBuscarGlobal(tituloFicha) },
                     onTitleLongClick = { copiarTexto(ctx, tituloFicha) },
                 ) {
-                    AccionRedonda(
+                    BotonCirculo(
                         if (enBiblioteca != null) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         if (enBiblioteca != null) "Quitar de la biblioteca" else "Añadir a la biblioteca",
-                        onClick = { alternarBiblioteca() }, tint = if (enBiblioteca != null) acento else null,
+                        onClick = { alternarBiblioteca() }, tam = 46.dp, tinte = if (enBiblioteca != null) acento else null,
                     )
-                    if (enBiblioteca != null) {
-                        Spacer(Modifier.width(4.dp))
-                        AccionRedonda(Icons.Rounded.List, "Categorías", onClick = { dialogoCats = true })
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    AccionRedonda(Iconos.Globo, "Abrir la web", onClick = abrirNavegador)
                     if (fi != null && fi.capitulos.isNotEmpty()) {
-                        Spacer(Modifier.width(4.dp))
                         // Menú de descargas en lote (como Komikku): siguiente, siguientes N, no leídos o todos.
                         Box {
-                            AccionRedonda(Iconos.Descargar, "Descargar capítulos", onClick = { menuDescarga = true })
+                            BotonCirculo(Iconos.Descargar, "Descargar capítulos", onClick = { menuDescarga = true }, tam = 46.dp)
                             MenuShiori(expanded = menuDescarga, onDismissRequest = { menuDescarga = false }) {
                                 // La lista llega con lo más nuevo primero: "siguientes" = desde el primero sin leer hacia los nuevos.
                                 val opciones = listOf(
@@ -639,49 +632,33 @@ fun FichaMangaScreen(
             }
             if (fi != null) {
                 if (info) {
-                item(key = "si_propiedades", contentType = "si_propiedades") {
-                    run {
-                        val leidos = fi.capitulos.count { ext.esLeido(f.id, manga.url, it.url) }
-                        PropiedadesFicha(
-                            listOf(
-                                "Estado" to estadoPub?.let { estadoTexto(it) },
-                                "Autor" to autor,
-                                "Fuente" to f.nombre,
-                                "Capítulos" to "${fi.capitulos.size} · " + plural(leidos, "leído", "leídos"),
-                                "Actualizado" to fi.capitulos.maxOfOrNull { it.fecha }?.takeIf { it > 0 }?.let { fechaTexto(it) },
-                            ),
-                            Modifier.entradaSuave { cas(6) }.padding(horizontal = MargenFicha, vertical = 6.dp),
-                        )
-                    }
-                }
                 if (generos.isNotEmpty()) {
                     item(key = "generos", contentType = "generos") {
                         FilaEtiquetas(generos, Modifier.entradaSuave { cas(6) }.padding(horizontal = MargenFicha, vertical = 6.dp)) { alGenero(it) }
                     }
                 }
-                // (La tarjeta «Último capítulo» se quitó: repetía el botón principal y la primera fila de la lista.)
-                // Acciones: seguimiento, editar, migrar, compartir y buscar en otras fuentes.
-                item {
-                    Row(
-                        Modifier.entradaSuave { cas(6) }.horizontalScroll(rememberScrollState()).padding(horizontal = MargenFicha - 8.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ConAcento(acento) {
-                            if (comic != null) {
-                                val vinculado = remember(almacen.version) { almacen.seguimientoDe(comic.id) != null }
-                                val vinculos = remember(almacen.version, otrosSeguimientos) {
-                                    com.example.lector.Seguidores.todos.count { it.conectado(ctx) && com.example.lector.Seguidores.vinculo(ctx, it, comic.id) != null } +
-                                        (if (vinculado && almacen.anilistToken != null) 1 else 0)
-                                }
-                                ChipSel(if (vinculos > 0) "Seguimiento · $vinculos" else "Seguimiento", vinculos > 0) { otrosSeguimientos = true }
-                                ChipSel(if (vinculado) "AniList" else "Vincular AniList", vinculado) { seguimiento = true }
-                                ChipSel("Editar información", editado) { editarInfo = true }
-                                ChipSel("Migrar", false) { migrando = true }
-                            }
-                            if (urlWeb != null) ChipSel("Compartir", false) { compartirTexto(ctx, "$tituloFicha\n$urlWeb") }
-                            ChipSel("Buscar en otras fuentes", false) { alBuscarGlobal(tituloFicha) }
-                            if (enBiblioteca != null) ChipSel("Combinar", false) { combinando = true }
-                        }
+                item(key = "si_propiedades", contentType = "si_propiedades") {
+                    val leidos = remember(fi, leidosAhora) { fi.capitulos.count { ext.esLeido(f.id, manga.url, it.url) } }
+                    val ultima = remember(fi) { fi.capitulos.maxOfOrNull { it.fecha }?.takeIf { it > 0 }?.let { fechaTexto(it) } }
+                    DatosFicha(
+                        listOfNotNull("Capítulos" to "${fi.capitulos.size}", "Leídos" to "$leidos", ultima?.let { "Actualizado" to it }),
+                        Modifier.entradaSuave { cas(6) }.padding(horizontal = MargenFicha, vertical = 6.dp),
+                    )
+                }
+                // Lo que depende de tenerlo en la biblioteca. Editar, migrar, unir, compartir y buscar en otras fuentes van en «Más».
+                if (comic != null) item(key = "ajustesManga", contentType = "ajustesManga") {
+                    val vinculado = remember(almacen.version) { almacen.seguimientoDe(comic.id) }
+                    val vinculos = remember(almacen.version, otrosSeguimientos) {
+                        com.example.lector.Seguidores.todos.count { it.conectado(ctx) && com.example.lector.Seguidores.vinculo(ctx, it, comic.id) != null } +
+                            (if (vinculado != null && almacen.anilistToken != null) 1 else 0)
+                    }
+                    val categorias = remember(almacen.version, comic.id, dialogoCats) {
+                        val ids = almacen.asignaciones()[comic.id].orEmpty(); almacen.categorias().filter { it.id in ids }.joinToString(", ") { it.nombre }
+                    }
+                    ListaFilas(Modifier.entradaSuave { cas(6) }) {
+                        FilaSilencio(Icons.Rounded.Refresh, "Seguimiento", if (vinculos > 0) plural(vinculos, "servicio vinculado", "servicios vinculados") else "Sin vincular", { otrosSeguimientos = true })
+                        FilaSilencio(Icons.Rounded.CheckCircle, "AniList", vinculado?.titulo ?: "Vincular con su serie", { seguimiento = true })
+                        FilaSilencio(Icons.Rounded.Menu, "Categorías", categorias.ifEmpty { "Sin categoría" }, { dialogoCats = true })
                     }
                 }
                 if (notas.isNotBlank()) item {
@@ -717,23 +694,10 @@ fun FichaMangaScreen(
                         }
                     }
                 }
-                // Vista previa de las primeras páginas del primer capítulo (se cargan al pedirlas: no gasta datos sin querer).
-                if (fi.capitulos.isNotEmpty()) item {
-                    Column(Modifier.entradaSuave { cas(6) }.animateContentSize(Muelles.efectosLento())) {
-                        TituloSeccionS("Vista previa", trailing = {
-                            if (vistaPrevia == null && !cargandoVista) PillButton("Ver páginas", Icons.Rounded.ArrowForward, {
-                                cargandoVista = true
-                                scope.launch {
-                                    val primero = fi.capitulos.last()
-                                    val origen = OrigenFuente(almacen, motor, f, CacheFichas.conMemo(f.id, manga.url, primero), manga.url)
-                                    vistaPrevia = withContext(Dispatchers.IO) {
-                                        val n = runCatching { origen.total() }.getOrDefault(0).coerceAtMost(8)
-                                        (0 until n).map { i -> runCatching { miniatura(origen.bytes(i)) }.getOrNull() }
-                                    }
-                                    cargandoVista = false
-                                }
-                            })
-                        })
+                // Vista previa de las primeras páginas del primer capítulo: se pide en «Más» (no gasta datos sin querer).
+                if (fi.capitulos.isNotEmpty() && (cargandoVista || vistaPrevia != null)) item(key = "vistaPrevia") {
+                    Column(Modifier.animateContentSize(Muelles.efectosLento())) {
+                        TituloSeccionS("Vista previa")
                         val vp = vistaPrevia
                         when {
                             cargandoVista -> BonesPortadas(ancho = 92.dp, alto = 138.dp, altoTexto = 0.dp)
@@ -753,66 +717,18 @@ fun FichaMangaScreen(
                         }
                     }
                 }
-                // Parecidos de la propia fuente: SIEMPRE hay un apartado (lo que dé la extensión o, si no, su mismo género).
-                item {
-                    val lista = parecidos
-                    LaunchedEffect(Unit) { pedirExtras = true }
-                    Column(Modifier.entradaSuave { cas(6) }.animateContentSize(Muelles.efectosLento())) {
-                        TituloSeccionS("Parecidos en ${f.nombre}")
-                        when {
-                            lista == null -> BonesPortadas()
-                            lista.isEmpty() -> Text("Esta fuente no da parecidos para este manga.", Modifier.padding(horizontal = MargenFicha), style = EstiloDatos.copy(fontSize = 12.sp), color = LectorColors.Muted)
-                            else -> LazyRow(contentPadding = PaddingValues(horizontal = MargenFicha), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                items(lista, key = { it.url }) { m ->
-                                    Column(Modifier.width(96.dp).press3D().pressable { alAbrirOtro(f, m) }) {
-                                        ImagenRemota(m.portadaUrl, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(formaPortada(0.75f)), motor.cabeceras(f), fuenteId = f.id)
-                                        Spacer(Modifier.height(6.dp))
-                                        Text(m.titulo, style = EstiloFilaSub.copy(fontWeight = FontWeight.SemiBold), color = LectorColors.Text.copy(alpha = 0.86f), minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                // Recomendaciones (AniList): tocar una la busca en la fuente de esta ficha y abre su ficha.
-                // Mientras llegan guarda el sitio con sus medidas; si no hay, se cierra sin salto.
-                val recs = recomendaciones
-                item(key = "recs") {
-                    Column(Modifier.fillMaxWidth().animateContentSize(Muelles.efectosLento())) {
-                        if (recs != null && recs.isEmpty()) return@Column
-                        TituloSeccionS("Recomendaciones")
-                        if (recs == null) BonesPortadas()
-                        else LazyRow(contentPadding = PaddingValues(horizontal = MargenFicha), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(recs, key = { it.id }) { r ->
-                                Column(Modifier.width(96.dp).press3D().pressable { abrirRecomendacion(r) }) {
-                                    Box {
-                                        ImagenRemota(r.portada, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(formaPortada(0.75f)))
-                                        if (abriendoRec == r.id) Box(
-                                            Modifier.matchParentSize().clip(SuaveShape(12.dp)).background(Color.Black.copy(alpha = 0.5f)),
-                                            Alignment.Center,
-                                        ) { IndicadorCarga(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.dp, estado = null) }
-                                    }
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(r.titulo, style = EstiloFilaSub.copy(fontWeight = FontWeight.SemiBold), color = LectorColors.Text.copy(alpha = 0.86f), minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                        }
-                    }
-                }
                 }
                 if (caps) {
                 item(key = "cabCaps", contentType = "cabCaps") {
-                    Column(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 4.dp)) {
-                        com.example.lector.ui.mochy.TituloCapitulosMochy("Capítulos", trailing = {
-                            Odometro(
-                                if (visibles.size != fi.capitulos.size) "${visibles.size}/${fi.capitulos.size}" else "${fi.capitulos.size}",
-                                EstiloDatos.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold), Modifier, LectorColors.Text.copy(alpha = 0.62f),
-                            )
-                        })
-                        // El «añadidos últimamente ⌄» : el orden actual; tocarlo abre Filtro / Ordenar / Mostrar.
-                        com.example.lector.ui.mochy.OrdenCapitulosMochy(
-                            nombreOrdenCap(filtroCaps.orden) + (if (filtrosCap > 0) " · $filtrosCap ${if (filtrosCap == 1) "filtro" else "filtros"}" else ""),
-                            filtroCaps.descendente, { hojaCaps = true }, Modifier.padding(start = 34.dp),
+                    Row(Modifier.fillMaxWidth().padding(start = MargenFicha, end = MargenFicha - 10.dp, top = 24.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        LText("Capítulos", EstiloTituloInicio, maxLines = 1)
+                        Spacer(Modifier.width(8.dp))
+                        Odometro(if (visibles.size != fi.capitulos.size) "${visibles.size}/${fi.capitulos.size}" else "${fi.capitulos.size}", EstiloDatos, Modifier, LectorColors.Muted)
+                        Spacer(Modifier.weight(1f))
+                        // El orden actual y los filtros puestos; tocarlo abre Filtro / Ordenar / Mostrar.
+                        ControlOrden(
+                            nombreOrdenCap(filtroCaps.orden) + (if (filtrosCap > 0) ", " + plural(filtrosCap, "filtro", "filtros") else ""),
+                            filtroCaps.descendente, { hojaCaps = true },
                         )
                     }
                 }
@@ -912,6 +828,55 @@ fun FichaMangaScreen(
                     )
                 }
                 }
+                if (info) {
+                // Detrás de los capítulos (en tablet, en la columna de los datos): así no se piden hasta que llegas o los buscas en «Más».
+                // Parecidos de la propia fuente: SIEMPRE hay un apartado (lo que dé la extensión o, si no, su mismo género).
+                item(key = "parecidos") {
+                    val lista = parecidos
+                    LaunchedEffect(Unit) { pedirExtras = true }
+                    Column(Modifier.entradaSuave { cas(6) }.animateContentSize(Muelles.efectosLento())) {
+                        TituloSeccionS("Parecidos en ${f.nombre}")
+                        when {
+                            lista == null -> BonesPortadas()
+                            lista.isEmpty() -> Text("Esta fuente no da parecidos para este manga.", Modifier.padding(horizontal = MargenFicha), style = EstiloDatos.copy(fontSize = 12.sp), color = LectorColors.Muted)
+                            else -> LazyRow(contentPadding = PaddingValues(horizontal = MargenFicha), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(lista, key = { it.url }) { m ->
+                                    Column(Modifier.width(96.dp).press3D().pressable { alAbrirOtro(f, m) }) {
+                                        ImagenRemota(m.portadaUrl, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(formaPortada(0.75f)), motor.cabeceras(f), fuenteId = f.id)
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(m.titulo, style = EstiloFilaSub.copy(fontWeight = FontWeight.SemiBold), color = LectorColors.Text.copy(alpha = 0.86f), minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                // Recomendaciones (AniList): tocar una la busca en la fuente de esta ficha y abre su ficha.
+                // Mientras llegan guarda el sitio con sus medidas; si no hay, se cierra sin salto.
+                val recs = recomendaciones
+                item(key = "recs") {
+                    Column(Modifier.fillMaxWidth().animateContentSize(Muelles.efectosLento())) {
+                        if (recs != null && recs.isEmpty()) return@Column
+                        TituloSeccionS("Recomendaciones")
+                        if (recs == null) BonesPortadas()
+                        else LazyRow(contentPadding = PaddingValues(horizontal = MargenFicha), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(recs, key = { it.id }) { r ->
+                                Column(Modifier.width(96.dp).press3D().pressable { abrirRecomendacion(r) }) {
+                                    Box {
+                                        ImagenRemota(r.portada, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(formaPortada(0.75f)))
+                                        if (abriendoRec == r.id) Box(
+                                            Modifier.matchParentSize().clip(SuaveShape(12.dp)).background(Color.Black.copy(alpha = 0.5f)),
+                                            Alignment.Center,
+                                        ) { IndicadorCarga(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.dp, estado = null) }
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(r.titulo, style = EstiloFilaSub.copy(fontWeight = FontWeight.SemiBold), color = LectorColors.Text.copy(alpha = 0.86f), minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+                }
             }
             if (caps) item {
                 when {
@@ -968,37 +933,56 @@ fun FichaMangaScreen(
                 )
                 Spacer(Modifier.width(8.dp))
             }
-            BotonBarraFicha(Iconos.Globo, "Abrir la web", abrirNavegador)
-            Spacer(Modifier.width(8.dp))
+            PastillaCabecera(relleno = LectorColors.Card.copy(alpha = 0.78f)) {
+            BotonCabecera(Iconos.Globo, "Abrir la web", onClick = abrirNavegador)
             Box {
-                BotonBarraFicha(Icons.Rounded.MoreVert, "Más", { menuFicha = true })
+                BotonCabecera(Icons.Rounded.MoreVert, "Más") { menuFicha = true }
                 MenuShiori(expanded = menuFicha, onDismissRequest = { menuFicha = false }) {
                     @Composable fun op(t: String, accion: () -> Unit) = DropdownMenuItem(text = { Text(t) }, onClick = { menuFicha = false; accion() })
                     op("Actualizar") { refrescando = true; recarga++ }
-                    if (enBiblioteca != null) {
-                        op("Editar categorías") { dialogoCats = true }
-                        op("Migrar") { migrando = true }
-                    }
                     urlWeb?.let { u -> op("Compartir") { compartirTexto(ctx, "$tituloFicha\n$u") } }
-                    op("Notas") { editandoNotas = true }
+                    op("Buscar en otras fuentes") { alBuscarGlobal(tituloFicha) }
                     if (enBiblioteca != null) {
-                        op("Unir") { combinando = true }
                         op("Editar información") { editarInfo = true }
+                        op("Categorías") { dialogoCats = true }
+                        op("Migrar a otra fuente") { migrando = true }
+                        op("Unir con otra fuente") { combinando = true }
+                    }
+                    op("Notas") { editandoNotas = true }
+                    if (fi != null && fi.capitulos.isNotEmpty()) op("Vista previa de páginas") {
+                        // Queda justo antes de los capítulos (o de los parecidos, en tablet).
+                        val sitio = 2 + listOf(generos.isNotEmpty(), comic != null, notas.isNotBlank()).count { it } + 1
+                        if (vistaPrevia == null && !cargandoVista) {
+                            cargandoVista = true
+                            scope.launch {
+                                val primero = fi.capitulos.last()
+                                val origen = OrigenFuente(almacen, motor, f, CacheFichas.conMemo(f.id, manga.url, primero), manga.url)
+                                vistaPrevia = withContext(Dispatchers.IO) {
+                                    val n = runCatching { origen.total() }.getOrDefault(0).coerceAtMost(8)
+                                    (0 until n).map { i -> runCatching { miniatura(origen.bytes(i)) }.getOrNull() }
+                                }
+                                cargandoVista = false
+                            }
+                        }
+                        scope.launch { withFrameNanos { }; listaCab.animateScrollToItem(sitio, -margenBarra) }
+                    }
+                    // Los dos van tras los capítulos: al final de la lista (en el móvil, antes del hueco de carga).
+                    val finExtras = if (dosColumnas) 1 else 2
+                    op("Parecidos en la fuente") {
+                        if (fi == null) Avisos.mostrar("La ficha aún se está cargando")
+                        else scope.launch { listaCab.animateScrollToItem((listaCab.layoutInfo.totalItemsCount - finExtras - 1).coerceAtLeast(0), -margenBarra) }
                     }
                     op("Ver recomendaciones") {
                         pedirExtras = true
                         if (fi == null) Avisos.mostrar("La ficha aún se está cargando")
                         else if (recomendaciones?.isEmpty() == true) Avisos.mostrar("No hay recomendaciones para este manga")
-                        else {
-                            // Su sitio en la lista: tras cabecera, datos, acciones, fuentes unidas y parecidos, más lo que a veces no está.
-                            val sitioRecs = 5 + listOf(generos.isNotEmpty(), notas.isNotBlank(), fi.capitulos.isNotEmpty()).count { it }
-                            scope.launch { listaCab.animateScrollToItem(sitioRecs, -margenBarra) }
-                        }
+                        else scope.launch { listaCab.animateScrollToItem((listaCab.layoutInfo.totalItemsCount - finExtras).coerceAtLeast(0), -margenBarra) }
                     }
                     op("Abrir carpeta") { abrirCarpeta(ctx, com.example.lector.CarpetaApp.descargas(ctx)) }
                     op("Limpiar manga") { limpiar = true }
                     if (ext.configurables(f.pkg).any { it.id == f.id }) op("Ajustes de la fuente") { ajustesFuente = true }
                 }
+            }
             }
         }
 

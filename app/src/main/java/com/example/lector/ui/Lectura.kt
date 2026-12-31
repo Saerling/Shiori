@@ -12,6 +12,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -94,14 +95,13 @@ fun PropiedadesFicha(filas: List<Pair<String, String?>>, modifier: Modifier = Mo
     }
 }
 
-/** Etiqueta de Obsidian: «#género», texto de acento sobre un fondo tonal, esquinas pequeñas. */
+/** Un género: píldora tranquila; tocarla busca más como este. */
 @Composable
 fun EtiquetaObsidian(texto: String, onClick: () -> Unit) {
-    val a = MaterialTheme.colorScheme.primary
     LText(
-        "#" + texto.trim().replace(' ', '-').lowercase(), LectorType.Label.copy(fontWeight = FontWeight.Medium),
-        Modifier.clip(RoundedCornerShape(8.dp)).background(a.copy(alpha = 0.14f)).pressable(onClick).padding(horizontal = 9.dp, vertical = 4.dp),
-        color = a, maxLines = 1,
+        texto.trim(), EstiloDatos.copy(fontSize = 13.sp),
+        Modifier.clip(CircleShape).background(LectorColors.CardHigh).pressable(onClick).padding(horizontal = 12.dp, vertical = 7.dp),
+        color = LectorColors.Text, maxLines = 1,
     )
 }
 

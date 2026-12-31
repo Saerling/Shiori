@@ -308,7 +308,7 @@ private fun PanelFlotante(panel: PanelAbierto) {
                     .pointerInput(Unit) { detectTapGestures { } }
                     .animateContentSize(spring(1f, 500f))
                     .padding(top = 18.dp, bottom = 6.dp),
-            ) { CompositionLocalProvider(LocalContentColor provides LectorColors.Text) { panel.contenido(this) } }
+            ) { CompositionLocalProvider(LocalContentColor provides LectorColors.Text, LocalEnHoja provides true) { panel.contenido(this) } }
         },
     ) { medibles, c ->
         val margen = 12.dp.roundToPx()

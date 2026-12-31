@@ -96,14 +96,14 @@ fun DetalleScreen(
         FondoFicha({ m -> ComicCover(comic, almacen, m, RoundedCornerShape(0.dp)) }, alto, pliegue, fondo)
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 130.dp)) {
             CabeceraFichaS(
-                portada = { m -> ComicCover(comic, almacen, m, SuaveShape(12.dp)) },
+                portada = { m -> ComicCover(comic, almacen, m, SuaveShape(20.dp)) },
                 desplazado = { scroll.value.toFloat() }, cascada = cas,
                 title = comic.titulo, creators = listOfNotNull(comic.autor?.takeIf { it.isNotBlank() }),
                 stats = listOf(plural(comic.paginas, "página", "páginas"), estado).joinToString(" · "),
                 playLabel = if (comic.enCurso()) "Reanudar" else "Leer", playEnabled = true, onPlayClick = onRead, acento = acento,
             ) {
-                AccionRedonda(Icons.Rounded.Menu, "Categorías", { dCategorias = true }, active = propias.isNotEmpty())
-                AccionRedonda(Icons.Rounded.Settings, "Modo de lectura", { dModo = true })
+                BotonCirculo(Icons.Rounded.Menu, "Categorías", { dCategorias = true }, tam = 46.dp, activo = propias.isNotEmpty())
+                BotonCirculo(Icons.Rounded.Settings, "Modo de lectura", { dModo = true }, tam = 46.dp)
             }
             Column(Modifier.entradaSuave { cas(6) }) {
             Column(Modifier.padding(horizontal = MargenFicha, vertical = 12.dp)) {
@@ -123,10 +123,12 @@ fun DetalleScreen(
                 Modifier.padding(horizontal = MargenFicha, vertical = 6.dp),
             )
             Spacer(Modifier.height(10.dp))
+            ListaFilas {
             FilaSilencio(Icons.Rounded.Menu, "Categorías", if (propias.isEmpty()) "Sin categoría" else propias.joinToString(", ") { it.nombre }, { dCategorias = true })
             FilaSilencio(Icons.Rounded.Refresh, "Seguimiento", vinculo?.let { "AniList: ${it.titulo}" } ?: "Sin vincular", { dSeguimiento = true })
             FilaSilencio(Icons.Rounded.Settings, "Modo de lectura", nombreModo(modo), { dModo = true })
             FilaSilencio(Icons.Rounded.Delete, "Eliminar", "Quitar de la biblioteca y borrar la copia", { dBorrar = true })
+            }
             }
         }
         BarraFicha(pliegue, comic.titulo, fondo, onBack, null) {}
