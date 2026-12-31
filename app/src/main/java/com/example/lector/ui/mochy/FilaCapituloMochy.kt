@@ -56,11 +56,13 @@ import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Icon
 
-private val TrackTitleStyle get() = TextStyle(fontFamily = LectorFont, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 17.sp, letterSpacing = (-0.03).em)
-private val TrackSubtitleStyle get() = TextStyle(fontFamily = LectorFont, fontWeight = FontWeight.Medium, fontSize = 11.5.sp, lineHeight = 14.sp, letterSpacing = (-0.02).em)
+private val TrackTitleStyle get() = TextStyle(fontFamily = LectorFont, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 19.sp, letterSpacing = (-0.015).em)
+private val TrackSubtitleStyle get() = TextStyle(fontFamily = LectorFont, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, lineHeight = 16.sp, letterSpacing = (-0.01).em)
 private val TrackShape = RoundedCornerShape(9.dp)
 private val BoneColor = Color(0xFFD9D9D9).copy(alpha = 0.22f)
 private val TrackInset = 36.dp
+/** La línea entre capítulos empieza donde el texto. */
+private val LineaDesde = 77.dp
 
 /** Resalte redondeado que sale al pulsar y se apaga despacio (RoundedHighlight de Mochy). */
 private class ResalteFila(private val radio: Dp, private val margenX: Dp, private val color: Color) : IndicationNodeFactory {
@@ -116,14 +118,15 @@ fun FilaCapituloMochy(
 ) {
     val band by animateFloatAsState(if (selected) 1f else 0f, tween(180), label = "selectedBand")
     val ink = LectorColors.Text
+    val linea = LectorColors.Linea
     val resalte = remember(ink) { ResalteFila(100.dp, (-10).dp, ink.copy(alpha = 0.12f)) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.fillMaxWidth().bandaElegida(ink) { band }
+        modifier = modifier.fillMaxWidth().heightIn(min = 64.dp).bandaElegida(ink) { band }.drawBehind { drawRect(linea, Offset(LineaDesde.toPx(), size.height - 0.7.dp.toPx()), Size(size.width - (LineaDesde + 16.dp).toPx(), 0.7.dp.toPx())) }
             .combinedClickable(interactionSource = null, indication = resalte, onClick = onClick, onLongClick = onLongClick)
-            .padding(start = TrackInset - 17.dp, end = 18.dp, top = 9.dp, bottom = 9.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
     ) {
-        Box(Modifier.width(17.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.width(15.dp), contentAlignment = Alignment.CenterStart) {
             if (!read) Box(Modifier.padding(start = 3.dp).size(7.dp).clip(CircleShape).background(accent))
         }
         Box(Modifier.size(39.dp).clip(TrackShape).background(BoneColor), contentAlignment = Alignment.Center) {
@@ -140,7 +143,7 @@ fun FilaCapituloMochy(
                     Text(progressLabel, style = TrackSubtitleStyle.copy(fontWeight = FontWeight.Bold), color = accent, maxLines = 1)
                     if (subtitle.isNotEmpty()) Spacer(Modifier.width(6.dp))
                 }
-                Text(subtitle, style = TrackSubtitleStyle, color = ink.copy(alpha = if (read) 0.4f else 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = TrackSubtitleStyle, color = if (read) ink.copy(alpha = 0.45f) else LectorColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         trailing?.invoke()

@@ -806,7 +806,7 @@ fun FichaMangaScreen(
                             trailing = {
                                 if (enSeleccion) MarcaSeleccion(checked = seleccionado)
                                 else ConAcento(acento) {
-                                    BotonDescarga(estado, modifier = Modifier.clip(CircleShape).background(acento.copy(alpha = if (estado is EstadoDescarga.Libre) 0.1f else 0.18f)), onClick = {
+                                    BotonDescarga(estado, modifier = if (estado is EstadoDescarga.Libre) Modifier else Modifier.clip(CircleShape).background(acento.copy(alpha = 0.16f)), onClick = {
                                         when (estado) {
                                             is EstadoDescarga.Libre -> Descargas.encolar(ctx, f, manga.url, tituloFicha, listOf(c))
                                             is EstadoDescarga.Descargando, is EstadoDescarga.EnCola -> Descargas.cancelar(ctx, clave)

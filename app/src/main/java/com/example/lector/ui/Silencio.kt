@@ -443,7 +443,7 @@ fun LibraryTabChips(labels: List<String>, counts: List<Int>?, selected: Int, onS
 /** Chip nativo (FilterChip de Material 3) con el aspecto Silencio: píldora gris; elegido, blanco con texto negro. */
 @Composable
 fun ChipNativo(texto: String, seleccionado: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val fondo by animateColorAsState(if (seleccionado) LectorColors.Text else LectorColors.Card, spring(stiffness = 700f), label = "pildora")
+    val fondo by animateColorAsState(if (seleccionado) LectorColors.Text else when { LocalEnTarjeta.current -> LectorColors.CardHigh; LocalEnHoja.current -> LectorColors.HojaFila; else -> LectorColors.Card }, spring(stiffness = 700f), label = "pildora")
     val tinta by animateColorAsState(if (seleccionado) LectorColors.Bg else LectorColors.Text, spring(stiffness = 700f), label = "pildoraTinta")
     val fuente = remember { MutableInteractionSource() }
     Box(
@@ -469,6 +469,9 @@ val LocalEnLista = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 /** Dentro de una hoja o un panel, que ya son del color de las tarjetas. */
 val LocalEnHoja = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** Dentro de una tarjeta: las píldoras sueltas van un tono más. */
+val LocalEnTarjeta = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 /** El color de una tarjeta, según lo que tenga debajo: la página o una hoja. */
 @Composable

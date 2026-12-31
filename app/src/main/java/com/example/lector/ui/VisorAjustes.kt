@@ -119,7 +119,7 @@ private fun BloqueVisor(titulo: String, valor: String? = null, content: @Composa
             }
         }
         Spacer(Modifier.height(10.dp))
-        content()
+        androidx.compose.runtime.CompositionLocalProvider(LocalEnTarjeta provides true) { content() }
     }
 }
 
