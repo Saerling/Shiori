@@ -4,13 +4,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -35,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.lector.Almacen
 import com.example.lector.Comic
-import com.example.lector.ui.home.CarruselInicio
 import com.example.lector.ui.home.DialogoCategoriasInicio
 import com.example.lector.ui.home.DialogoEditarInicio
 import com.example.lector.ui.home.DialogoEliminarInicio
@@ -45,7 +42,6 @@ import com.example.lector.ui.home.OpcionInicio
 import com.example.lector.ui.home.rememberAccionesInicio
 import com.example.lector.ui.home.rememberOcultosInicio
 import androidx.activity.compose.BackHandler
-import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -57,21 +53,6 @@ import androidx.compose.material3.DropdownMenuItem
  * Inicio: lo último que lees, a sangre hasta el borde de arriba; «Seguir leyendo» y, debajo, «Mostrar»: en curso, sin leer, leídos
  * o recientes, en la misma cuadrícula de la Biblioteca. La luz de la apertura (ui/Hojear.kt) se encoge hasta esa primera portada.
  */
-
-/** a Home row that fades and slides up the first time it scrolls into view */
-private fun LazyListScope.homeItem(
-    key: String,
-    revealSeen: VistosAparicion,
-    contentType: String,
-    content: @Composable () -> Unit,
-) {
-    item(key = key, contentType = contentType) {
-        val ambito = this
-        Box(modifier = Modifier.animarItem(ambito).aparecer(key, revealSeen, cascade = true)) {
-            content()
-        }
-    }
-}
 
 /** Lo que enseña «Mostrar». */
 private enum class Muestra(val nombre: String) { EN_CURSO("En curso"), SIN_LEER("Sin leer"), LEIDO("Leído"), RECIENTES("Recientes") }
@@ -130,7 +111,6 @@ fun HomeScreen(
     val descargas = remember(almacen.version, com.example.lector.Descargas.version.value) { almacen.conteoDescargas() }
     val fuentes = ext?.fuentes.orEmpty()
     val idiomaDe = remember(fuentes) { fuentes.associate { it.id to it.lang } }
-    val revealSeen = rememberVistos()
     // ---- Selección múltiple (Komikku): mantener pulsado selecciona; «⋮» abre el resto de acciones ----
     var seleccion by remember { mutableStateOf(emptySet<String>()) }
     var hojaMas by remember { mutableStateOf(false) }
@@ -167,7 +147,7 @@ fun HomeScreen(
         val columnas = if (aSangre) 3 else (maxWidth / 150.dp).toInt().coerceIn(4, 8)
         SideEffect { Hojeo.debajo = DebajoDeHojear(dato, alto) }
         DisposableEffect(Unit) { onDispose { Hojeo.debajo = null; Hojeo.destino = null } }
-        HoraSobrePortada(lazylistState, aSangre)
+        HoraSobrePortada(lazylistState, aSangre && !enSeleccion)
         val enTarjetas = remember(aSangre, featured, seguir) { if (aSangre) seguir else listOf(featured) + seguir }
         val filas = remember(mostrados, verTodo, columnas) { (if (verTodo) mostrados else mostrados.take(columnas * 2)).chunked(columnas) }
         LazyColumn(state = lazylistState, contentPadding = PaddingValues(bottom = 190.dp)) {
@@ -182,11 +162,11 @@ fun HomeScreen(
                 Box(Modifier.entraConHojear(1)) { TituloSeccionS("Seguir leyendo", showChevron = false, trailing = { EnlaceSeccion("Ver todo", onBiblioteca) }) }
             }
             if (enTarjetas.isNotEmpty()) item(key = "seguir", contentType = "seguir") {
-                LazyRow(Modifier.entraConHojear(2), contentPadding = PaddingValues(horizontal = MargenLateral), horizontalArrangement = Arrangement.spacedBy(HuecoTarjetas)) {
+                LazyRow(contentPadding = PaddingValues(horizontal = MargenLateral), horizontalArrangement = Arrangement.spacedBy(HuecoTarjetas)) {
                     items(enTarjetas, key = { "s_" + it.id }) { c ->
                         TarjetaSeguir(
                             c, almacen, onOpen = { toque(c) }, onRead = { leerOSel(c) }, onLong = { pulsacionLarga(c) }, elegido = c.id in seleccion,
-                            modifier = if (!aSangre && c.id == featured.id) Modifier.caeLaLuz(22.dp) else Modifier,
+                            modifier = (if (!aSangre && c.id == featured.id) Modifier.caeLaLuz(22.dp) else Modifier).entraConHojear(2),
                         )
                     }
                 }
@@ -236,7 +216,7 @@ fun HomeScreen(
         }
 
         // Sobre la portada no hace falta: solo cuando el contenido empieza a pasar bajo la hora.
-        val sobra = with(LocalDensity.current) { if (aSangre) ((alto * 0.58f).coerceIn(400.dp, 560.dp) - 120.dp).toPx() else 0f }
+        val sobra = with(LocalDensity.current) { if (aSangre) 90.dp.toPx() else 0f }
         VeloEstado({ if (lazylistState.firstVisibleItemIndex == 0) lazylistState.firstVisibleItemScrollOffset - sobra else Float.MAX_VALUE }, Modifier.align(Alignment.TopCenter))
 
         // Al irse sigue diciendo cuántos había.
@@ -313,7 +293,7 @@ fun HomeScreen(
 @Composable
 private fun EnlaceSeccion(texto: String, onClick: () -> Unit) {
     LText(
-        texto, EstiloDatos.copy(fontSize = 13.5.sp), Modifier.clip(CircleShape).clickable(role = androidx.compose.ui.semantics.Role.Button) { Tacto.tic(); onClick() }.padding(horizontal = 8.dp, vertical = 8.dp),
+        texto, EstiloDatos.copy(fontSize = 13.5.sp), Modifier.clip(CircleShape).clickable(role = androidx.compose.ui.semantics.Role.Button) { Tacto.tic(); onClick() }.padding(horizontal = 8.dp, vertical = 12.dp),
         color = MaterialTheme.colorScheme.primary, maxLines = 1,
     )
 }
@@ -324,7 +304,7 @@ private fun Modifier.caeLaLuz(radio: androidx.compose.ui.unit.Dp): Modifier = on
 /** La hora va clara mientras tiene debajo la portada (solo cambia al cruzar). */
 @Composable
 private fun HoraSobrePortada(estado: androidx.compose.foundation.lazy.LazyListState, aSangre: Boolean) {
-    val limite = with(LocalDensity.current) { 250.dp.toPx() }
+    val limite = with(LocalDensity.current) { 100.dp.toPx() }
     val encima by remember(estado, aSangre) { derivedStateOf { aSangre && estado.firstVisibleItemIndex == 0 && estado.firstVisibleItemScrollOffset < limite } }
     val vista = androidx.compose.ui.platform.LocalView.current
     val oscuro = TemaActual.oscuro; val tapada = EnInicio.tapada
@@ -343,7 +323,7 @@ private fun CabeceraInicio(nuevos: Int, sobrePortada: Boolean, onNovedades: () -
                 LText(hoy, EstiloDatos.copy(fontSize = 13.sp), color = if (sobrePortada) tinta.copy(alpha = 0.94f) else LectorColors.Muted, maxLines = 1)
                 if (nuevos > 0) LText(
                     ", " + (if (nuevos == 1) "1 nuevo" else "$nuevos nuevos"), EstiloDatos.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                    Modifier.clickable(interactionSource = null, indication = null, onClickLabel = "Ver novedades", role = androidx.compose.ui.semantics.Role.Button) { Tacto.tic(); onNovedades() }.padding(vertical = 6.dp),
+                    Modifier.clickable(interactionSource = null, indication = null, onClickLabel = "Ver novedades", role = androidx.compose.ui.semantics.Role.Button) { Tacto.tic(); onNovedades() }.heightIn(min = 40.dp).wrapContentHeight(),
                     color = tinta, maxLines = 1,
                 )
             }
@@ -364,12 +344,14 @@ private fun HeroeSangre(
     val fondo = LectorColors.Bg
     Box(Modifier.fillMaxWidth().height(alto).caeLaLuz(0.dp)) {
         Box(Modifier.matchParentSize().origenTransicion().combinedClickable(onClickLabel = "Ver ficha", onLongClick = onLong, onClick = onOpen)) {
-            ComicCover(c, almacen, Modifier.fillMaxSize(), androidx.compose.ui.graphics.RectangleShape)
+            ComicCover(c, almacen, Modifier.fillMaxSize(), androidx.compose.ui.graphics.RectangleShape, grande = true)
             // Dos velos quietos, sin capa aparte: oscuro bajo la hora y el fondo de la app abajo.
             Box(Modifier.matchParentSize().drawWithCache {
-                val arriba = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.62f), Color.Transparent), 0f, 150.dp.toPx())
+                // Se leen la fecha y el título aunque la portada sea blanca.
+                val velo = 170.dp.toPx()
+                val arriba = Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.66f), 0.42f to Color.Black.copy(alpha = 0.56f), 0.62f to Color.Black.copy(alpha = 0.42f), 1f to Color.Transparent, startY = 0f, endY = velo)
                 val abajo = Brush.verticalGradient(0.34f to fondo.copy(alpha = 0f), 0.62f to fondo.copy(alpha = 0.6f), 0.78f to fondo.copy(alpha = 0.9f), 0.96f to fondo, 1f to fondo)
-                onDrawBehind { drawRect(arriba, size = androidx.compose.ui.geometry.Size(size.width, 150.dp.toPx())); drawRect(abajo) }
+                onDrawBehind { drawRect(arriba, size = androidx.compose.ui.geometry.Size(size.width, velo)); drawRect(abajo) }
             })
         }
         cabecera()

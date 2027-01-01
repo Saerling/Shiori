@@ -55,7 +55,7 @@ import kotlin.math.roundToInt
  */
 
 object Luz {
-    /** Tinta de lo que va sobre la luz de la portada: oscura de día, clara de noche. */
+    /** Tinta de lo que va sobre la luz de la apertura: oscura de día, clara de noche. */
     val Tinta: Color get() = if (TemaActual.oscuro) Color(0xFFF5F7FF) else Color(0xFF0B0B0C)
     /** Lo que se escribe sobre un botón lleno de [Tinta]. */
     val SobreTinta: Color get() = if (TemaActual.oscuro) Color(0xFF141C36) else Color.White

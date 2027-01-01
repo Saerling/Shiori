@@ -580,11 +580,10 @@ fun FichaMangaScreen(
                 // La línea del artista  = el autor (o la fuente si no hay autor); los datos, debajo.
                 val autores = autor?.split(',', ';')?.map { it.trim() }?.filter { it.isNotBlank() }.orEmpty()
                 val creadores = autores.ifEmpty { listOf(f.nombre) }
-                // Una frase en vez de tres datos unidos con «·» («En emisión en Olympus · 264 capítulos»).
+                // «En emisión en Olympus»; cuántos capítulos son va en la tarjeta de datos.
                 val stats = buildString {
                     estadoPub?.let { append(estadoTexto(it)) }
                     if (autores.isNotEmpty()) { if (isNotEmpty()) append(" en ") else append("En "); append(f.nombre) }
-                    fi?.let { if (isNotEmpty()) append(" · "); append(plural(it.capitulos.size, "capítulo", "capítulos")) }
                 }
                 CabeceraFichaS(
                     portada = portadaNitida, acento = acento,

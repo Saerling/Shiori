@@ -833,6 +833,11 @@ fun Inicio(
       }
 
         var hojaDescargas by remember { mutableStateOf(false) }
+        // Lo que pasa por debajo de la barra se funde con el fondo: no compite con ella.
+        if (!hayCapa && !riel) {
+            val fondoBarra = LectorColors.Bg
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(112.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(fondoBarra.copy(alpha = 0f), fondoBarra.copy(alpha = 0.94f)))))
+        }
         // Mini lector + barra flotante (de cristal): se esconden hacia abajo cuando hay una página encima.
         AnimatedVisibility(
             visible = !hayCapa,

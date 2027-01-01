@@ -58,8 +58,11 @@ object HoraClara {
     /** La portada de Inicio está bajo la hora. */
     var portada by androidx.compose.runtime.mutableStateOf(false)
 
+    /** La pantalla de bloqueo está encima. */
+    var bloqueada by androidx.compose.runtime.mutableStateOf(false)
+
     fun aplicar(vista: android.view.View) {
         val ventana = (vista.context as? android.app.Activity)?.window ?: return
-        androidx.core.view.WindowCompat.getInsetsController(ventana, vista).isAppearanceLightStatusBars = !TemaActual.oscuro && !(portada && !EnInicio.tapada && !Hojeo.tapa)
+        androidx.core.view.WindowCompat.getInsetsController(ventana, vista).isAppearanceLightStatusBars = !TemaActual.oscuro && !(portada && !bloqueada && !EnInicio.tapada && !Hojeo.tapa)
     }
 }

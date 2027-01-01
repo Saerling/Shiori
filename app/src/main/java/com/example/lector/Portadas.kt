@@ -27,10 +27,13 @@ object Portadas {
         override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
     }
 
+    /** La copia nítida de la portada grande de Inicio (solo una a la vez). */
+    const val GRANDE = "#g"
+
     fun enMemoria(id: String): ImageBitmap? = memoria.get(id)
 
     fun olvidar(id: String) {
-        memoria.remove(id)
+        memoria.remove(id); memoria.remove(id + GRANDE)
     }
 
     /** Suelta parte (o todas) las portadas decodificadas; se vuelven a leer del disco al hacer falta. */
@@ -67,11 +70,11 @@ class PortadaLeida(val img: ImageBitmap?, val lista: Boolean)
 
 /** Portada guardada de una serie. Se refresca si se cambia la portada. */
 @Composable
-fun rememberPortadaLeida(almacen: Almacen, id: String): PortadaLeida {
+fun rememberPortadaLeida(almacen: Almacen, id: String, grande: Boolean = false): PortadaLeida {
     val version = almacen.versionPortadas
-    var leida by remember(id) { mutableStateOf(Portadas.enMemoria(id).let { PortadaLeida(it, it != null) }) }
+    var leida by remember(id) { mutableStateOf(((if (grande) Portadas.enMemoria(id + Portadas.GRANDE) else null) ?: Portadas.enMemoria(id)).let { PortadaLeida(it, it != null) }) }
     LaunchedEffect(id, version) {
-        val img = Portadas.enMemoria(id) ?: Portadas.cargar(almacen.portadaDe(id), id)
+        val img = if (grande) Portadas.cargar(almacen.portadaDe(id), id + Portadas.GRANDE, 1200) else Portadas.enMemoria(id) ?: Portadas.cargar(almacen.portadaDe(id), id)
         if (!leida.lista || leida.img !== img) leida = PortadaLeida(img, true)
     }
     return leida

@@ -167,7 +167,7 @@ private fun nombreCortoModo(m: ModoVisor): Pair<String, String> = when (m) {
 @Composable
 private fun TarjetaModo(m: ModoVisor, elegido: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val acento = MaterialTheme.colorScheme.primary
-    val fondo by animateColorAsState(if (elegido) acento.copy(alpha = 0.16f) else LectorColors.Card, Muelles.efectos(), label = "fondoModo")
+    val fondo by animateColorAsState(if (elegido) acento.copy(alpha = 0.16f) else rellenoTarjeta(), Muelles.efectos(), label = "fondoModo")
     val borde by animateColorAsState(if (elegido) acento else Color.Transparent, Muelles.efectos(), label = "bordeModo")
     val circulo by animateColorAsState(if (elegido) acento else LectorColors.PillFill, Muelles.efectos(), label = "circuloModo")
     val radio by animateDpAsState(if (elegido) 26.dp else 18.dp, Muelles.espacialRapido(), label = "radioModo")

@@ -63,7 +63,7 @@ object LectorColors {
     val GlassBorderBrush: Brush get() = Brush.verticalGradient(listOf(Linea, Linea))
     val Text: Color get() = c(0xFF0B0B0C, 0xFFF6F6F8, 0xFFDCDDDE, 0xFFF2F2F2)
     val Muted: Color get() = c(0xFF5A5F6E, 0xFFA0A3AE, 0xFF999999, 0xFF8E8E93)
-    val Pista: Color get() = c(0xFF6B7081, 0xFF8A8D99, 0xFF6E6E6E, 0xFF636366)
+    val Pista: Color get() = c(0xFF636878, 0xFF9093A0, 0xFF6E6E6E, 0xFF636366)
     val PillFill: Color get() = CardHigh
     /** El carril vacío de un deslizador: de día, blanco sobre un panel claro no se veía. */
     val Carril: Color get() = if (o) PillFill else Color(0xFFDDE0E9)

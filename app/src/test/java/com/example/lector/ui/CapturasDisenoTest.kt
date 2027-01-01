@@ -81,7 +81,6 @@ class CapturasDisenoTest(private val id: String) {
         val almacen = Almacen.obtener(app); val ext = ExtManager.obtener(app)
         TemaActual.fijar(when (modo) { "dia" -> ModoTema.CLARO; "noche" -> ModoTema.NOCHE; else -> ModoTema.OSCURO_PURO }, true)
         val comics = datos(almacen, ext)
-        ArranqueRevelado.lista = pantalla != "apertura" && !pantalla.startsWith("hojear")
         almacen.ultimoAbierto = "ej0"
         val acento = legible(if (TemaActual.oscuro) Luz.Acento else Luz.AcentoClaro)
         rule.mainClock.autoAdvance = false

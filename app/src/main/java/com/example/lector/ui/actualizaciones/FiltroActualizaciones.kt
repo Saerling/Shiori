@@ -177,7 +177,7 @@ private fun TituloSeccion(texto: String) {
 
 @Composable
 private fun Tarjeta(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(SuaveShape(24.dp)).background(LectorColors.Card).padding(vertical = 4.dp), content = content)
+    Column(Modifier.fillMaxWidth().clip(SuaveShape(24.dp)).background(com.example.lector.ui.rellenoTarjeta()).padding(vertical = 4.dp), content = content)
 }
 
 @Composable

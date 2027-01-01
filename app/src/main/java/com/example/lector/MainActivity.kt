@@ -320,7 +320,8 @@ fun App(
     LaunchedEffect(almacen.pantallaSegura) {
         (ctxTema as? android.app.Activity)?.window?.setFlags(if (almacen.pantallaSegura) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
     }
-    LaunchedEffect(arranque, bloqueada) { com.example.lector.ui.ArranqueRevelado.lista = !arranque && !bloqueada }
+    val vistaHora = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(bloqueada) { com.example.lector.ui.HoraClara.bloqueada = bloqueada; com.example.lector.ui.HoraClara.aplicar(vistaHora) }
     LectorTheme(acento = colorDePaleta(almacen.paleta, oscuro).let { c -> remember(c, TemaActual.oscuro, TemaActual.luz) { com.example.lector.ui.legible(c) } }, oscuro = oscuro, puro = puro) {
       // Sin ripple de Material en toda la app: cada componente da su propia
       // respuesta al toque (pressable, resaltable, pressBounce).
@@ -329,7 +330,7 @@ fun App(
           androidx.compose.material3.LocalRippleConfiguration provides null,
           androidx.compose.foundation.LocalIndication provides SinIndicacion,
       ) {
-        // La luz la pinta la app de dentro (LectorApp); aquí basta un color.
+        // El fondo lo pinta la app de dentro (LectorApp); aquí basta un color.
         Box(Modifier.fillMaxSize().background(com.example.lector.ui.LectorColors.Bg)) {
             // Mientras hay una hoja inferior abierta, la app se aleja (0,92) y redondea las esquinas (28 dp), como el
             // PopupSheetHost : se lee la presencia de la hoja al dibujar, así sigue al arrastre fotograma a fotograma.

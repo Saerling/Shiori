@@ -124,8 +124,6 @@ fun ArranqueOverlay(alTerminar: () -> Unit) {
 object ArranqueRevelado {
     var valor by androidx.compose.runtime.mutableFloatStateOf(0f)
     var repetir by androidx.compose.runtime.mutableIntStateOf(0)
-    /** La animación de arranque ya no está encima. */
-    var lista by androidx.compose.runtime.mutableStateOf(false)
 }
 
 

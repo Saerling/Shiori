@@ -78,8 +78,8 @@ fun LText(
 
 /** Portada real (la que ya guarda tu Almacen); si no hay, muestra la inicial del título. */
 @Composable
-fun ComicCover(comic: Comic, almacen: Almacen, modifier: Modifier = Modifier, shape: Shape = FormaPortada) {
-    val leida = rememberPortadaLeida(almacen, comic.id)
+fun ComicCover(comic: Comic, almacen: Almacen, modifier: Modifier = Modifier, shape: Shape = FormaPortada, grande: Boolean = false) {
+    val leida = rememberPortadaLeida(almacen, comic.id, grande)
     val portada = leida.img
     if (portada != null) androidx.compose.runtime.SideEffect { Aspecto.anotarPortada("c:" + comic.id, portada.width, portada.height) }
     Box(modifier.clip(shape).background(LectorColors.CardHigh), contentAlignment = Alignment.Center) {

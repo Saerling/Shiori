@@ -5,11 +5,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.animateFloatAsState
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.selectable
@@ -31,13 +29,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -391,15 +387,15 @@ fun TarjetaSeguir(
             .hazDeBorde(forma).origenTransicion().combinedClickableSilencio(onOpen, onLong),
     ) {
         ComicCover(comic, almacen, Modifier.fillMaxSize(), RoundedCornerShape(0.dp))
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(120.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.74f)))))
-        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 13.dp, end = 10.dp, bottom = 11.dp), verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f)) {
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(120.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color.Black.copy(alpha = 0.5f), 0.6f to Color.Black.copy(alpha = 0.64f), 1f to Color.Black.copy(alpha = 0.78f))))
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 13.dp, end = 6.dp, bottom = 7.dp), verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f).padding(bottom = 4.dp)) {
                 LText(comic.titulo, LectorType.Body.copy(fontSize = 15.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em), color = Color.White, maxLines = 2)
                 LText(comic.textoPagina(), LectorType.Label.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Normal), color = Color.White.copy(alpha = 0.88f), maxLines = 1)
             }
             Spacer(Modifier.width(8.dp))
-            Box(Modifier.size(34.dp).clip(CircleShape).background(Color.White).clickable(onClickLabel = "Leer", onClick = onRead), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.PlayArrow, "Leer", tint = Color.Black, modifier = Modifier.size(20.dp))
+            Box(Modifier.size(42.dp).clip(CircleShape).clickable(onClickLabel = "Leer", onClick = onRead), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(34.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PlayArrow, "Leer", tint = Color.Black, modifier = Modifier.size(20.dp)) }
             }
         }
         if (elegido) MarcaSeleccion(true, Modifier.align(Alignment.TopEnd).padding(8.dp))
@@ -409,25 +405,6 @@ fun TarjetaSeguir(
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun Modifier.combinedClickableSilencio(onClick: () -> Unit, onLong: () -> Unit) =
     this.then(Modifier.combinedClickable(onClick = onClick, onLongClick = onLong))
-
-/** Título de sección con «›», como en Apple Music. */
-@Composable
-fun TituloSilencio(texto: String, cuenta: String? = null, onClick: (() -> Unit)? = null, brillo: Boolean = false) {
-    Row(
-        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (brillo) TextoBrillante(texto, LectorType.Display.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold), LectorColors.Text.copy(alpha = 0.62f))
-        else LText(texto, LectorType.Display.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-        if (onClick != null) LText(" ›", LectorType.Display.copy(fontSize = 22.sp), color = LectorColors.Muted)
-        Spacer(Modifier.weight(1f))
-        if (cuenta != null) LText(cuenta, LectorType.Label.copy(fontSize = 14.sp), color = LectorColors.Muted)
-    }
-}
-
-@Composable
-fun TituloSilencioSec(title: String, label: String? = null, expanded: Boolean = false, onClick: (() -> Unit)? = null) =
-    TituloSilencio(title, label, onClick)
 
 // ───────────── Biblioteca (Silencio) ─────────────
 

@@ -106,7 +106,7 @@ fun BotonExpresivo(
     val pulsado by fuente.collectIsPressedAsState()
     val escala by animateFloatAsState(if (pulsado) 0.92f else 1f, spring(dampingRatio = 0.86f, stiffness = 700f), label = "boton")
     val acento = MaterialTheme.colorScheme.primary
-    val contenedor = RellenoPildora
+    val contenedor = if (LocalEnHoja.current) LectorColors.HojaFila else RellenoPildora
     val (fondo, tinta) = when (estilo) {
         EstiloBoton.RELLENO -> acento to MaterialTheme.colorScheme.onPrimary
         EstiloBoton.TONAL -> contenedor to LectorColors.Text
@@ -121,7 +121,7 @@ fun BotonExpresivo(
         modifier.heightIn(min = alto)
             .graphicsLayer { alpha = if (habilitado) 1f else 0.38f; scaleX = escala; scaleY = escala }
             .clip(forma).background(fondo)
-            .then(if (estilo == EstiloBoton.CONTORNO) Modifier.border(1.dp, LectorColors.Linea, forma) else Modifier)
+            .then(if (estilo == EstiloBoton.CONTORNO) Modifier.border(1.dp, LectorColors.Linea, forma) else if (estilo == EstiloBoton.TONAL) Modifier.contorno(forma) else Modifier)
             .clickable(fuente, null, enabled = habilitado) { Tacto.tic(); onClick() }
             .then(
                 if (optico && icono != null && texto != null) Modifier.padding(start = 18.dp, end = 22.dp)

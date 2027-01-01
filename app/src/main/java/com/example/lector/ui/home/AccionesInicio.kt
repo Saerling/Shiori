@@ -3,16 +3,12 @@ package com.example.lector.ui.home
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -26,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.state.ToggleableState
@@ -35,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.lector.Almacen
 import com.example.lector.Comic
-import com.example.lector.Descargas
 import com.example.lector.ext.ExtManager
 import com.example.lector.ext.MangaFuente
 import com.example.lector.ext.Motor
@@ -148,35 +142,6 @@ fun rememberAccionesInicio(almacen: Almacen, ext: ExtManager?, ocultos: OcultosI
     val ctx = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     return remember(almacen, ext, ocultos) { AccionesInicio(ctx, scope, almacen, ext, ocultos) }
-}
-
-/** Fila de portadas de Inicio que admite mantener pulsado y selección (la CoverCarousel con combinedClickable). */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun CarruselInicio(
-    rowKey: String,
-    items: List<Comic>,
-    almacen: Almacen,
-    revealSeen: VistosAparicion,
-    seleccion: Set<String>,
-    onClick: (Comic) -> Unit,
-    onLongClick: (Comic) -> Unit,
-) {
-    val enSeleccion = seleccion.isNotEmpty()
-    FilaTarjetas(rowKey = rowKey, items = items, key = { it.id }) { c ->
-        val sel = c.id in seleccion
-        val escala by animateFloatAsState(if (sel) 0.92f else 1f, label = "selPortada")
-        Box(
-            Modifier.graphicsLayer { scaleX = escala; scaleY = escala }
-                .combinedClickable(
-                    interactionSource = null, indication = null,
-                    onClick = { onClick(c) }, onLongClick = { onLongClick(c) },
-                )
-        ) {
-            TarjetaPortada(c, almacen)
-            if (enSeleccion) MarcaSeleccion(sel, Modifier.align(Alignment.TopEnd).padding(7.dp))
-        }
-    }
 }
 
 /** El círculo de selección: vacío con borde o relleno con el acento y una marca. */

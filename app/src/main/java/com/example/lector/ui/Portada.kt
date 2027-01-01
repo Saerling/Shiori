@@ -38,13 +38,11 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.example.lector.Almacen
 import com.example.lector.Comic
-import com.example.lector.EntradaHistorial
 import com.example.lector.ModoContenido
 import com.example.lector.R
 import com.example.lector.ext.ExtManager
 import com.example.lector.ext.ReconocerCapitulo
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -55,7 +53,6 @@ private val Serif = FontFamily(Font(R.font.instrument_serif, FontWeight.Normal))
 data class DatoPortada(
     val cifra: String, val frase: String, val aviso: Boolean = false,
     /** Lo que se abre al tocarlo. */
-    val linea: EntradaHistorial? = null, val comic: Comic? = null,
     /** Cuántos capítulos llegaron (con [aviso]). */
     val nuevos: Int = 0,
 ) {
@@ -77,8 +74,8 @@ fun datoEnReposo(comics: List<Comic>, almacen: Almacen): DatoPortada {
         if (c == null) ModoContenido.modo != ModoContenido.Modo.SFW else comics.any { it.id == c.id }
     }
     return when {
-        linea != null && (local == null || linea.leido >= local.leido) -> DatoPortada(capituloCorto(linea.titulo, linea.capNombre), "sigue en ${linea.titulo}", linea = linea)
-        local != null && !local.enLinea && local.leido > 0 -> DatoPortada("Pág. ${local.ultimaPagina + 1}", "sigue en ${local.titulo}", comic = local)
+        linea != null && (local == null || linea.leido >= local.leido) -> DatoPortada(capituloCorto(linea.titulo, linea.capNombre), "sigue en ${linea.titulo}")
+        local != null && !local.enLinea && local.leido > 0 -> DatoPortada("Pág. ${local.ultimaPagina + 1}", "sigue en ${local.titulo}")
         comics.isEmpty() -> DatoPortada("Hola", "añade un cómic o busca uno en Explorar")
         else -> DatoPortada("${comics.size}", if (comics.size == 1) "título en tu biblioteca" else "títulos en tu biblioteca")
     }

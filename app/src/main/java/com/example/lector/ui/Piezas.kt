@@ -318,9 +318,9 @@ fun MarcaSeleccion(checked: Boolean, modifier: Modifier = Modifier) {
 /** Control de orden: texto y flecha. */
 @Composable
 fun ControlOrden(label: String, descending: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.clip(CircleShape).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        LText(label, EstiloDatos, color = LectorColors.Muted, maxLines = 1)
-        Icon(if (descending) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp, null, tint = LectorColors.Muted, modifier = Modifier.size(16.dp))
+    Row(modifier.clip(CircleShape).clickable(onClick = onClick).heightIn(min = 40.dp).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        LText(label, EstiloDatos, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+        Icon(if (descending) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp, if (descending) "Descendente" else "Ascendente", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
     }
 }
 

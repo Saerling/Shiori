@@ -30,7 +30,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -50,11 +49,6 @@ import com.example.lector.ui.Iconos
 import com.example.lector.ui.LectorColors
 import com.example.lector.ui.LectorFont
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material3.Icon
 
 private val TrackTitleStyle get() = TextStyle(fontFamily = LectorFont, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 19.sp, letterSpacing = (-0.015).em)
 private val TrackSubtitleStyle get() = TextStyle(fontFamily = LectorFont, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, lineHeight = 16.sp, letterSpacing = (-0.01).em)
@@ -188,82 +182,9 @@ fun DeslizarCapituloMochy(
     )
 }
 
-private val PlaylistTracking = (-0.06).em
-private val SectionTitleStyle get() = TextStyle(fontFamily = LectorFont, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = PlaylistTracking)
-private val PlaylistStatsStyle get() = TextStyle(fontFamily = LectorFont, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = (-0.02).em)
 private val ReceiptSmallStyle = TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = FontWeight.Medium, fontSize = 8.5.sp, letterSpacing = 0.04.em)
 private val ReceiptCenterStyle = TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = FontWeight.Medium, fontSize = 10.sp, letterSpacing = 0.42.em)
 
-@Composable
-fun TituloCapitulosMochy(
-    title: String,
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-    showChevron: Boolean = onClick != null,
-    trailing: (@Composable RowScope.() -> Unit)? = null,
-) {
-    val ink = LectorColors.Text
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = TrackInset - 4.dp, end = TrackInset - 12.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(enabled = onClick != null) { onClick?.invoke() }
-                .padding(horizontal = 4.dp, vertical = 4.dp)
-        ) {
-            Text(text = title, style = SectionTitleStyle, color = ink, maxLines = 1)
-            if (showChevron) {
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = ink.copy(alpha = 0.6f),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-        if (trailing != null) {
-            Spacer(Modifier.weight(1f))
-            trailing()
-        }
-    }
-}
-@Composable
-fun OrdenCapitulosMochy(
-    label: String,
-    descending: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val ink = LectorColors.Text.copy(alpha = 0.72f)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp, horizontal = 2.dp)
-    ) {
-        Text(
-            text = label.lowercase(),
-            style = PlaylistStatsStyle.copy(fontSize = 12.sp),
-            color = ink,
-            maxLines = 1,
-        )
-        Icon(
-            imageVector = Icons.Rounded.KeyboardArrowDown,
-            contentDescription = if (descending) "Descendente" else "Ascendente",
-            tint = ink,
-            modifier = Modifier
-                .size(16.dp)
-                .graphicsLayer { rotationZ = if (!descending) 180f else 0f }
-        )
-    }
-}
 @Composable
 fun PieCapitulosMochy(
     start: String,

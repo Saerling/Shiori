@@ -69,7 +69,7 @@ import kotlin.math.sqrt
  */
 
 /** Cuándo empieza la luz a encogerse (ms); si llegaron capítulos, un poco después, para poder leerlo. */
-private const val SALE = 1180f
+private const val SALE = 1080f
 private const val SALE_AVISO = 1750f
 /** Lo que tarda en encogerse y lo que tarda Inicio en asentarse, desde ese momento. */
 private const val ENCOGE = 620f

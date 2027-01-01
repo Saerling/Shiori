@@ -107,7 +107,7 @@ fun CabeceraSeleccion(cantidad: Int, onCerrar: () -> Unit, onTodo: () -> Unit, o
 fun BotonRedondoTema(icono: ImageVector, desc: String, onClick: () -> Unit, modifier: Modifier = Modifier, tam: Dp = 44.dp) {
     Box(
         modifier.size(tam).pressable(onClick).clip(CircleShape)
-            .background(RellenoPildora),
+            .background(if (LocalEnHoja.current) LectorColors.HojaFila else RellenoPildora).contorno(CircleShape),
         Alignment.Center,
     ) {
         Icon(icono, desc, tint = LectorColors.Text, modifier = Modifier.size(22.dp))
