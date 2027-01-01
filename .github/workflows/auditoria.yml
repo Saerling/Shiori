@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       escenas: { description: 'Lista JSON; vacío = todas', default: '', required: false }
+      app: { description: 'Commit de la app a comparar; vacío = este', default: '', required: false }
   push:
     branches: ['main']
 
@@ -19,6 +20,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - if: inputs.app != ''
+        run: git checkout ${{ inputs.app }} -- app
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
