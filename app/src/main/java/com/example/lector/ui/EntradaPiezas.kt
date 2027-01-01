@@ -182,13 +182,15 @@ fun RejillaPiezas(
     desde: Int = 2, content: LazyGridScope.() -> Unit,
 ) {
     val e = LocalEntrada.current
+    // La x de cada celda no cuenta el margen de los lados.
+    val margen = with(androidx.compose.ui.platform.LocalDensity.current) { contentPadding.calculateLeftPadding(LayoutDirection.Ltr).toPx() }
     LazyVerticalGrid(
         columns,
         modifier.entranTrozos(e, desde) {
             val l = state.layoutInfo; val o = l.viewportStartOffset
             val hx = l.mainAxisItemSpacing / 2f
             l.visibleItemsInfo.map { c ->
-                val x = c.offset.x.toFloat(); val y = (c.offset.y - o).toFloat()
+                val x = c.offset.x + margen; val y = (c.offset.y - o).toFloat()
                 Rect(x - hx.coerceAtMost(x), y - hx, x + c.size.width + hx, y + c.size.height + hx)
             }
         },
