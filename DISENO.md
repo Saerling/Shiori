@@ -36,6 +36,15 @@ Metadatos en Inter con cifras tabulares (nada de monoespaciada ni mayúsculas es
   comparten sitio y tamaño del signo (`RADIO_SISTEMA`, `radioSigno`, `alturaSigno`): si cambias uno, cambia los tres.
 - **Paneles** (`HojaLector`): lo corto crece donde tocaste y vive en `PanelesHost` (raíz de la app, sin ventana aparte); los avisos
   que salen solos van `centrado`; la hoja de abajo (`abajo = true`) queda solo para los ajustes del lector.
+- **Movimiento (0.92), como la muestra**:
+  - **Piezas una tras otra** (`EntradaPiezas.kt`): un solo reloj por pantalla (`ConEntrada` + `Entrada.pestana/pagina/cambio`). Las listas usan
+    `ListaPiezas`, `RejillaPiezas` o `ColumnaPiezas` (mismo uso que las de Compose) y lo suelto, `Modifier.pieza(n)`. Al acabar no queda nada vivo.
+  - **Páginas** (`revela` en `LectorApp`): se descubren desde lo que se tocó (`OrigenToque.recto`) en 720 ms y al volver se recogen ahí en 520.
+  - **Avisos** (`AvisosHost`): píldora abajo con el signo, que trabaja y abre los ojos. `haciendo()` saca el gerundio. Toda pieza flotante de abajo
+    lleva `Modifier.subeAvisos(clave)` para que el aviso salga encima.
+  - **Menús** (`MenuAnclado.kt`): `MenuShiori` + `OpcionMenu` crecen desde lo que tocas. `MenuPortada` es el de las portadas de Inicio y Biblioteca;
+    «Escoger varias» abre la selección múltiple.
+  - Curvas: `SuaveEasing` (llega o se asienta) y `ReboteEasing` (responde al dedo).
 - **No se tocan**: el contenido de Explorar, Novedades, Historial y Más, ni el deslizamiento de filas y categorías.
 - Reglas de Juan para todas sus apps: https://claude.ai/artifact/2LCLEfdwu1UX2dgBhcPBEx
 - Para verlo sin emulador: commit con `[capturas]` → workflow «Capturas de diseño» (con `[sin publicar]` si no debe salir versión).

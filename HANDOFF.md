@@ -1001,3 +1001,9 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - La portada grande se lee a mayor tamaño (`Portadas.GRANDE`), una a la vez.
 - Auditor aparte sobre todo el cambio: ninguna función perdida, 13 detalles corregidos.
 - El emulador de GitHub (37.3.10) se apaga solo al dibujar con `swiftshader_indirect`: SIGSEGV dentro de su propio programa, también con la 0.90.5. «Auditar pantallas» usa `swangle_indirect`; con él pasan noche, día, tableta y movimiento. `vigia.sh` saca la pila si vuelve a pasar, y la entrada `app` corre otra versión para comparar.
+
+## 2cq. PASO 95 (0.92) — La app como la muestra, también en movimiento
+- Pedido de Juan (1 ene): a la 0.91 no pasó todo lo de la muestra (https://claude.ai/artifact/2G7FdxR3jbq3T46PaaQ18g). Qué se hizo y con qué piezas: DISENO.md, «Movimiento (0.92)».
+- El reloj de entrada va en `LocalEntrada`. `Modifier.entrada`, `entradaSuave` y las letras de los títulos se quedan quietos mientras corre, para no mover dos veces lo mismo.
+- Distinto a propósito: los avisos duran 2,6 s (5 con Deshacer) porque algunos textos son largos; el filtro de Biblioteca sigue en su hoja completa; las categorías siguen deslizándose con el dedo.
+- «Auditar pantallas» tiene `movimiento` (noche) y `movdia`: graba lento y acelera, y deja cada movimiento en video a su velocidad real.
