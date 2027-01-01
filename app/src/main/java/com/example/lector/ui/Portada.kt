@@ -52,7 +52,6 @@ private val Serif = FontFamily(Font(R.font.instrument_serif, FontWeight.Normal))
 /** Lo que dice la portada: un dato grande y su frase. [aviso]: pasó algo (el signo se cierra y abre los ojos). */
 data class DatoPortada(
     val cifra: String, val frase: String, val aviso: Boolean = false,
-    /** Lo que se abre al tocarlo. */
     /** Cuántos capítulos llegaron (con [aviso]). */
     val nuevos: Int = 0,
 ) {

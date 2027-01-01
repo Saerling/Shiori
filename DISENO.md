@@ -2,10 +2,10 @@
 
 Todo el diseño está hecho desde cero. Piezas en `app/src/main/java/com/example/lector/ui/`:
 
-- `Signo.kt` — **la luz y el signo** (diciembre 2026, 0.85): `Luz`, `rememberLuz()`, `EstadoSigno`, `IconoShiori`, `SobreLuz`.
-- `Portada.kt` — la portada de Inicio (`Portada`, `DatoPortada`) y la apertura (`AperturaLuz`).
-- `Fondo.kt` — la luz como fondo de toda la app: `fondoPantalla()`, `fondoPestana()`, `fondoCabecera()` y `fundir()`.
-- `Theme.kt` — `LectorColors` (Día y Noche sobre la luz, **Grafito** #1E1E1E como Obsidian, Negro puro) y `LectorType` (Inter; títulos 32 sp apretados).
+- `Signo.kt` — la luz y el signo: `Luz`, `rememberLuz()`, `EstadoSigno`, `IconoShiori`, `EnInicio`.
+- `Portada.kt` — lo que dice la apertura (`DatoPortada`) e Inicio vacío (`Portada`). `Hojear.kt` — la apertura.
+- `Fondo.kt` — el fondo liso (`fondoPantalla()`, `fondoPestana()`, `fondoCabecera()`), `fundir()` y `HoraClara`.
+- `Theme.kt` — `LectorColors` (Día casi blanco, Noche negra, **Grafito** #1E1E1E como Obsidian, Negro puro) y `LectorType` (Inter; títulos 29 sp apretados).
 - `Piezas.kt` — medidas (`MargenLateral` 20 dp), estilos (`EstiloDatos` monoespaciado para metadatos), `Regla` (línea de 0,6 dp),
   botones (`BotonCirculo`, `BotonLeer`), filas (`FilaPortada`, `FilaCapitulo`), gestos (`DeslizarCapitulo`), búsqueda
   (`CampoBuscar`, `CabeceraBusqueda`), resultados, vacíos, tarjetas de portada, menús y aparición.
@@ -18,31 +18,29 @@ Todo el diseño está hecho desde cero. Piezas en `app/src/main/java/com/example
 Reglas: monocromo; el color lo ponen las portadas y el acento. Separaciones con líneas finas, no con sombras.
 Metadatos en Inter con cifras tabulares (nada de monoespaciada ni mayúsculas espaciadas). Nada de ondas de Material: pulsar encoge o vela.
 
-## Portada, luz y paneles (0.85)
-
-Reglas de Juan para todas sus apps: https://claude.ai/artifact/2LCLEfdwu1UX2dgBhcPBEx
-
-- **La luz** (azul con grano) es el fondo de toda la app en Día y Noche (0.86, «Todo sobre la luz», elegido por Juan); en Negro y
-  Grafito está solo en la portada. Imágenes quietas de 3 KB (`luz.webp`, `luz_noche.webp`) con una teja de grano: 0 fotogramas en reposo.
-  - La raíz la pinta una vez y las pestañas son transparentes, así no se mueve al cambiar de pestaña (`fondoPestana()`). Lo que
-    se abre encima pinta la suya, que tapa (`fondoPantalla()`). Las cabeceras fijas pintan su trozo (`fondoCabecera()`).
-  - Las portadas se funden con `fundir()` (una máscara), no con un degradado hacia un color.
-  - `Card` y `CardHigh` son vidrio translúcido: lo que tapa otra cosa (diálogos, menús, filas que se arrastran) usa `Hoja`. Para
-    aclararlas, `tenue(f)`, no `copy(alpha = …)`.
-  - Acentos: `legibleSobreLuz()` los oscurece o aclara lo justo (también el que sale de una portada).
-  - El lector no la lleva: teñiría la página. La llevan sus barras y su panel de ajustes.
-- **El signo**: una cinta de lectura cortada en tres. En reposo está cortada; si llegaron capítulos desde la última vez
-  (`datoNovedad`) se cierra, abre los ojos, lo dice y vuelve al reposo. Tocar la luz: te mira. Con «Quitar animaciones», quieto.
-- **Instrument Serif solo en la portada**; dentro, Inter.
-- **Portada → Inicio**: es el primer elemento de la lista de Inicio, a pantalla completa. Al soltar no se queda a medias. Tocar
-  «Inicio» estando en Inicio va y viene. Sobre la portada, la barra y el mini lector pasan a tinta (`SobreLuz.cromo`).
-- **Apertura**: la pantalla de inicio del sistema (color `luz_media` + `signo_arranque`, con su versión de noche), `AperturaLuz` y la portada comparten sitio y tamaño
-  del signo (`RADIO_SISTEMA`, `radioSigno`, `alturaSigno`): si cambias uno, cambia los tres.
+## Diseño pulido (0.91, aprobado por Juan el 31 dic 2026)
+- **Fondo liso**: casi blanco de día (#F4F5F8), negro de noche. Negro y Grafito llevan su paleta. El color lo ponen las portadas.
+- **La luz** (azul con grano, `luz.webp` y `luz_noche.webp`) sale **solo al abrir**: pasan las hojas, el número corre, el signo mira y la
+  luz se encoge hasta la portada grande de Inicio (`Hojeo.destino`; en tableta, la primera tarjeta). Después se suelta (`Luz.soltar`).
+  Un toque la corta. «Portada» es la misma sin hojas. El número y su frase salen de `datoEnReposo` y `datoNovedad`.
+- **Inicio**: lo último que lees a sangre (`HeroeSangre`), «Seguir leyendo» en tarjetas de 188×256 y «Mostrar» (En curso, Sin leer,
+  Leído, Recientes) con la misma celda de la Biblioteca. La hora va clara solo mientras tiene esa portada debajo (`HoraClara`).
+- **Cabeceras**: los botones van juntos en una píldora (`PastillaCabecera`); sueltos, círculos de 42 dp.
+- **Filas de un mismo asunto en una sola tarjeta** (`ListaFilas`, radio 26); dentro de una hoja el relleno es `HojaFila` (`rellenoTarjeta()`).
+- **Ficha**: una acción principal con favorito y descargar en la misma fila, tres datos en una tarjeta, y los parecidos detrás de los
+  capítulos (no se piden hasta llegar). Editar, migrar, unir, compartir, vista previa y buscar en otras fuentes, en «Más».
+- Todo texto da 4,5 o más sobre cualquiera de sus fondos; `legible()` oscurece o aclara los acentos lo justo.
+- Toques de 40 dp o más. En reposo no se dibuja nada.
+- **El signo**: una cinta de lectura cortada en tres. Sale en la apertura y en Inicio vacío, donde al tocarlo te mira. Instrument Serif
+  solo ahí; dentro, Inter. La pantalla de inicio del sistema (`luz_media` + `signo_arranque`, con su versión de noche) y la apertura
+  comparten sitio y tamaño del signo (`RADIO_SISTEMA`, `radioSigno`, `alturaSigno`): si cambias uno, cambia los tres.
 - **Paneles** (`HojaLector`): lo corto crece donde tocaste y vive en `PanelesHost` (raíz de la app, sin ventana aparte); los avisos
   que salen solos van `centrado`; la hoja de abajo (`abajo = true`) queda solo para los ajustes del lector.
-- **Listas de ajustes**: una tarjeta por fila (`FilaSilencio`), como en Más.
-- **No se tocan**: Explorar, Novedades, Historial, Más y el deslizamiento de filas y categorías.
-- Para verlo sin emulador: commit con `[capturas]` → workflow «Capturas de diseño».
+- **No se tocan**: el contenido de Explorar, Novedades, Historial y Más, ni el deslizamiento de filas y categorías.
+- Reglas de Juan para todas sus apps: https://claude.ai/artifact/2LCLEfdwu1UX2dgBhcPBEx
+- Para verlo sin emulador: commit con `[capturas]` → workflow «Capturas de diseño» (con `[sin publicar]` si no debe salir versión).
+- **Paneles** (`HojaLector`): lo corto crece donde tocaste y vive en `PanelesHost` (raíz de la app, sin ventana aparte); los avisos
+  que salen solos van `centrado`; la hoja de abajo (`abajo = true`) queda solo para los ajustes del lector.
 
 ## Vida (diciembre 2026)
 

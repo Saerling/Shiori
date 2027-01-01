@@ -74,7 +74,8 @@ fun rememberPortadaLeida(almacen: Almacen, id: String, grande: Boolean = false):
     val version = almacen.versionPortadas
     var leida by remember(id) { mutableStateOf(((if (grande) Portadas.enMemoria(id + Portadas.GRANDE) else null) ?: Portadas.enMemoria(id)).let { PortadaLeida(it, it != null) }) }
     LaunchedEffect(id, version) {
-        val img = if (grande) Portadas.cargar(almacen.portadaDe(id), id + Portadas.GRANDE, 1200) else Portadas.enMemoria(id) ?: Portadas.cargar(almacen.portadaDe(id), id)
+        val img = (if (grande) Portadas.cargar(almacen.portadaDe(id), id + Portadas.GRANDE, 1200) else null)
+            ?: Portadas.enMemoria(id) ?: Portadas.cargar(almacen.portadaDe(id), id)
         if (!leida.lista || leida.img !== img) leida = PortadaLeida(img, true)
     }
     return leida
