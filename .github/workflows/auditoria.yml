@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       escenas: { description: 'Lista JSON; vacío = todas', default: '', required: false }
-      gpu: { description: 'Dibujo del emulador', default: 'swiftshader_indirect', required: false }
+      gpu: { description: 'Dibujo del emulador', default: 'swangle_indirect', required: false }
       app: { description: 'Commit de la app a comparar; vacío = este', default: '', required: false }
   push:
     branches: ['main']
@@ -69,5 +69,5 @@ jobs:
           target: google_apis
           ram-size: 4096M
           disable-animations: false
-          emulator-options: -no-window -gpu ${{ inputs.gpu || 'swiftshader_indirect' }} -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu ${{ inputs.gpu || 'swangle_indirect' }} -noaudio -no-boot-anim -camera-back none
           script: bash .github/scripts/auditoria.sh ${{ matrix.escena }}

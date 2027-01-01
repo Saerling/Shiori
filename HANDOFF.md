@@ -1000,3 +1000,4 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - `HoraClara` decide el color de la hora: clara solo con la portada grande debajo, sin selección, bloqueo ni página encima. Quien cambie las barras del sistema termina llamando a `HoraClara.aplicar(vista)`.
 - La portada grande se lee a mayor tamaño (`Portadas.GRANDE`), una a la vez.
 - Auditor aparte sobre todo el cambio: ninguna función perdida, 13 detalles corregidos.
+- El emulador de GitHub (37.3.10) se apaga solo al dibujar con `swiftshader_indirect`: SIGSEGV dentro de su propio programa, también con la 0.90.5. «Auditar pantallas» usa `swangle_indirect`; con él pasan noche, día, tableta y movimiento. `vigia.sh` saca la pila si vuelve a pasar, y la entrada `app` corre otra versión para comparar.

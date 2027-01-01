@@ -132,7 +132,8 @@ fun FilaCapituloMochy(
                 if (leading != null) { leading(); Spacer(Modifier.width(5.dp)) }
                 Text(title, style = TrackTitleStyle, color = ink.copy(alpha = if (read && !selected) 0.45f else 0.94f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // Sin fecha ni grupo, el nombre va centrado: la segunda línea vacía lo empujaba hacia arriba.
+            if (progressLabel != null || subtitle.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                 if (progressLabel != null) {
                     Text(progressLabel, style = TrackSubtitleStyle.copy(fontWeight = FontWeight.Bold), color = accent, maxLines = 1)
                     if (subtitle.isNotEmpty()) Spacer(Modifier.width(6.dp))
