@@ -4,6 +4,8 @@ name: Auditar pantallas
 # Se corre a mano o con un commit que lleve «[auditoria]» (.github/scripts/auditoria.sh).
 on:
   workflow_dispatch:
+    inputs:
+      escenas: { description: 'Lista JSON; vacío = todas', default: '', required: false }
   push:
     branches: ['main']
 
@@ -42,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        escena: [noche, dia, tablet, movimiento]
+        escena: ${{ fromJSON(inputs.escenas || '["noche","dia","tablet","movimiento"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
