@@ -97,7 +97,10 @@ movimiento() {
   ir probar-pantalla:Updates 6; tira novedades-tirar input swipe $((W/2)) $((H*35/100)) $((W/2)) $((H*80/100)) 700
   ir probar-ruta:Categorias 6; tira volver-gesto input swipe 2 $((H/2)) $((W*60/100)) $((H/2)) 500; }
 
-case $E in mov*) movimiento;; *) pantallas;; esac
+# Volver de un manga a la búsqueda global: tiene que seguir donde iba.
+volver_busqueda() { ir 'abrir-url:prueba' 40; cap 1-buscando; for i in 1 2 3 4 5 6; do adb shell input swipe $((W/2)) $((H*80/100)) $((W/2)) $((H*30/100)) 150; sleep 0.6; done; cap 2-abajo
+  tocar "Resultado *"; echo "toqué en $P" >> $OUT; cap 3-toque; sleep 10; cap 4-manga; adb shell input keyevent 4; sleep 2; cap 5-vuelta; sleep 15; cap 6-sigue; adb shell input swipe $((W/2)) $((H*30/100)) $((W/2)) $((H*80/100)) 150; sleep 2; cap 7-arriba; }
+case $E in mov*) movimiento;; busca) volver_busqueda;; *) pantallas;; esac
 adb logcat -d | grep -E "FATAL EXCEPTION|OutOfMemoryError|ANR in" -A12 | head -60 >> $OUT
 cat $OUT
 python3 - "$E" <<'P'
