@@ -1007,3 +1007,6 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - El reloj de entrada va en `LocalEntrada`. `Modifier.entrada`, `entradaSuave` y las letras de los títulos se quedan quietos mientras corre, para no mover dos veces lo mismo.
 - Distinto a propósito: los avisos duran 2,6 s (5 con Deshacer) porque algunos textos son largos; el filtro de Biblioteca sigue en su hoja completa; las categorías siguen deslizándose con el dedo.
 - «Auditar pantallas» tiene `movimiento` (noche) y `movdia`: graba lento y acelera, y deja cada movimiento en video a su velocidad real.
+- Auditor aparte: ninguna función perdida, 12 detalles; corregidos los que importan. Emulador con 400 extensiones: noche 99, día con letra grande 99 y tableta 101 capturas, 64 movimientos, sin cierres.
+- Gasto: buscar en todas, leer y estar quieta, igual que la 0.91. Abrir: 2,4 s de procesador contra 1,8 de la 0.90.5 (10 medidas de cada una); el trabajo de la app es el mismo (0,2 s) y la diferencia es dibujar la apertura, que el emulador hace con el procesador.
+- En LazyVerticalGrid, `offset.x` de cada celda no cuenta el margen de los lados (se sumaba mal y cortaba la última columna al entrar).
