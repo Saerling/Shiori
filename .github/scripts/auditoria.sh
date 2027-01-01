@@ -41,8 +41,10 @@ adb shell am force-stop $PKG; ir "" 10
 
 pantallas() {
   cap inicio-portada; tocar Inicio; cap inicio; bajar; cap inicio-2; bajar; cap inicio-3
+  mantener "El villano loco*|Las conspiraciones*|La leyenda del faro*" && { cap inicio-mantener; tocar "Escoger varias" && { cap inicio-varias; atras; }; }
   ir probar-pantalla:Library 5; pasear biblioteca; tocar "Filtrar y ordenar" && { cap biblioteca-filtro; atras; }
-  ir probar-pantalla:Library; mantener "El villano loco|Las conspiraciones|La leyenda del faro" && { cap biblioteca-mantener; atras; }
+  ir probar-pantalla:Library; mantener "El villano loco|Las conspiraciones|La leyenda del faro" && { cap biblioteca-mantener; tocar "Escoger varias" && { cap biblioteca-varias; atras; }; }
+  ir probar-pantalla:Library; mantener "El villano loco|Las conspiraciones" && tocar "Categorías" && { cap biblioteca-categorias; atras; }
   ir probar-pantalla:Updates; cap novedades-antes; adb shell input swipe $((W/2)) $((H*35/100)) $((W/2)) $((H*80/100)) 400; sleep 3; cap novedades-buscando; sleep 40; ir probar-pantalla:Updates; pasear novedades
   tocar "Filtr*" && { cap novedades-filtro; atras; }; ir probar-pantalla:Updates; tocar "Próximos*|Calendario*" && { cap novedades-proximos; atras; }
   ir probar-pantalla:History; pasear historial
@@ -82,7 +84,8 @@ movimiento() {
   ir probar-pantalla:Library 6; tira barra-se-recoge input swipe $((W/2)) $((H*75/100)) $((W/2)) $((H*35/100)) 300; sleep 3; tira barra-vuelve input swipe $((W/2)) $((H*35/100)) $((W/2)) $((H*75/100)) 300
   sleep 4; toca_tira abrir-ficha "El villano loco|Las conspiraciones"; sleep 6; tira ficha-baja input swipe $((W/2)) $((H*75/100)) $((W/2)) $((H*25/100)) 500
   sleep 3; tira volver-ficha input keyevent 4; sleep 5; toca_tira abrir-filtro "Filtrar y ordenar"; sleep 3; tira cerrar-filtro input keyevent 4
-  sleep 4; punto "El villano loco|Las conspiraciones" && tira mantener-portada input swipe $P $P 900; sleep 2; adb shell input keyevent 4
+  sleep 4; punto "El villano loco|Las conspiraciones" && tira mantener-portada input swipe $P $P 900; sleep 2; toca_tira aviso "Marcar como leído"; sleep 8
+  toca_tira a-historial Historial; sleep 3; toca_tira a-mas Más; sleep 3; toca_tira a-explorar Explorar; sleep 4; toca_tira sub-explorar Extensiones; sleep 3
   ir probar-pantalla:Library 6; tocar "El villano loco|Las conspiraciones"; sleep 6; toca_tira abrir-lector "Continuar*|Empezar a leer|Reanudar*"; sleep 6
   tira lector-barras input tap $((W/2)) $((H/2)); sleep 3; tira lector-barras-fuera input tap $((W/2)) $((H/2)); sleep 3; tira lector-pagina input tap $((W/2)) $((H*88/100)); sleep 3; tira volver-lector input keyevent 4
   ir probar-pantalla:More 6; bajar; toca_tira abrir-ajustes Ajustes; sleep 4; toca_tira abrir-aspecto Aspecto; sleep 4; toca_tira cambiar-dia Día; sleep 3; toca_tira cambiar-noche Noche; sleep 3; tira volver-ajustes input keyevent 4

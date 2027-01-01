@@ -25,7 +25,8 @@ memoria() { echo "$NOMBRE | memoria | $(adb shell dumpsys meminfo $PKG | grep -E
   echo "$NOMBRE | reparto (KB) | $(adb shell dumpsys meminfo $PKG | awk '/^ *(Dalvik Other|Unknown|Native Heap|Dalvik Heap|\.[a-z]+ mmap|Other mmap|Other dev|Ashmem|Stack) /{n=$1" "$2; for(i=2;i<=NF;i++) if($i ~ /^[0-9]+$/){ if($i>4000) printf "%s=%s; ", n, $i; break}}')" >> $OUT; }
 
 abrir() { adb shell am force-stop $PKG; adb shell "rm -rf /data/data/$PKG/cache/paginas /data/data/$PKG/cache/imagenes"; : > peticiones.txt
-  desde; C0=0; adb shell am start -W -n $ACT >/dev/null; sleep 40; hasta "abrir la app (40 s)"; }
+  desde; C0=0; local w; w=$(adb shell am start -W -n $ACT | grep -oE "TotalTime: [0-9]+"); sleep 40; hasta "abrir la app (40 s)"
+  echo "$NOMBRE | abrir, por hilo (ms) | $w; $(adb shell "cat /proc/\$(pidof $PKG)/task/*/stat" | sed -E 's/^[0-9]+ \(([^)]*)\) /\1|/' | awk -F'|' '{split($2,c," "); n=$1; gsub(/[-0-9 ]+$/,"",n); t[n]+=(c[12]+c[13])*10} END{for(n in t) if(t[n]>=60) print t[n], n}' | sort -rn | head -9 | tr '\n' ';')" >> $OUT; }
 buscar() { abrir; memoria
   # «abrir-url» con un texto cualquiera abre la búsqueda global con él ya escrito.
   desde; adb shell "am start -n $ACT --es destino 'abrir-url:prueba'" >/dev/null; sleep 100; hasta "100 s buscando en 560 fuentes"
