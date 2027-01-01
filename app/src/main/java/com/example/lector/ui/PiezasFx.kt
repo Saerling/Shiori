@@ -4,6 +4,7 @@ package com.example.lector.ui
 // tarjetas de datos con números que ruedan, barras que crecen, barra de espacio por partes,
 // icono con órbitas, esqueletos con brillo, píldora que se desliza entre categorías y vista previa de temas.
 
+import kotlinx.coroutines.launch
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -169,14 +170,19 @@ fun IconoOrbitas(modifier: Modifier = Modifier, tam: Dp = 120.dp, anillos: Boole
 fun FilaPildoras(opciones: List<String>, elegida: Int, onElegir: (Int) -> Unit, modifier: Modifier = Modifier, margen: Dp = MargenLateral) {
     val pos = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
     val objetivo = pos[elegida]
-    val x by animateFloatAsState(objetivo?.first ?: 0f, if (Fx.activas) spring(dampingRatio = 0.86f, stiffness = 380f) else tween(0), label = "px")
-    val w by animateFloatAsState(objetivo?.second ?: 0f, if (Fx.activas) spring(dampingRatio = 0.86f, stiffness = 380f) else tween(0), label = "pw")
+    // La píldora elegida: sale ya en su sitio y, al cambiar, se desliza con un rebote corto. Se lee solo al dibujar.
+    val x = remember { Animatable(0f) }; val w = remember { Animatable(0f) }
+    LaunchedEffect(objetivo) {
+        val (ox, ow) = objetivo ?: return@LaunchedEffect
+        if (w.value == 0f || !Fx.activas) { x.snapTo(ox); w.snapTo(ow) }
+        else { launch { x.animateTo(ox, tween(520, easing = ReboteEasing)) }; w.animateTo(ow, tween(520, easing = ReboteEasing)) }
+    }
     val pildora = LectorColors.Text
     val scroll = rememberScrollState()
     LaunchedEffect(elegida, objetivo) { objetivo?.let { scroll.animateScrollTo((it.first - 80f).toInt().coerceAtLeast(0)) } }
     Row(
         modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = margen)
-            .drawBehind { if (w > 0f) drawRoundRect(pildora, Offset(x, 0f), Size(w, size.height), CornerRadius(size.height / 2)) },
+            .drawBehind { if (w.value > 0f) drawRoundRect(pildora, Offset(x.value, 0f), Size(w.value, size.height), CornerRadius(size.height / 2)) },
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         opciones.forEachIndexed { i, o ->
@@ -185,8 +191,8 @@ fun FilaPildoras(opciones: List<String>, elegida: Int, onElegir: (Int) -> Unit, 
             val fuente = remember { MutableInteractionSource() }
             Box(
                 Modifier.height(36.dp).onGloballyPositioned { pos[i] = it.positionInParent().x to it.size.width.toFloat() }
-                    .clip(CircleShape).background(if (sel || w > 0f) Color.Transparent else LectorColors.Card)
-                    .then(if (!sel && w > 0f) Modifier.background(LectorColors.Card.tenue(0.55f)) else Modifier)
+                    .clip(CircleShape).background(if (sel || objetivo != null) Color.Transparent else LectorColors.Card)
+                    .then(if (!sel && objetivo != null) Modifier.background(LectorColors.Card.tenue(0.55f)) else Modifier)
                     .respuestaFlexible(fuente, 0.92f)
                     .selectable(sel, interactionSource = fuente, indication = null, role = Role.Tab) { Tacto.tic(); onElegir(i) }
                     .padding(horizontal = 16.dp),

@@ -608,7 +608,9 @@ fun Inicio(
         ) { clave ->
           // Gesto atrás predictivo: la página sigue al dedo (se encoge y redondea) antes de soltarla.
           if (clave.isNotEmpty()) AnotarQuieta(clave, transition, quietas)
-          val revelado = revelado(transition)
+          // Solo se mueve la que se abre o la que se cierra: la de debajo espera quieta a que la tapen o la destapen.
+          val quieta = remember(transition.targetState) { (transition.targetState == androidx.compose.animation.EnterExitState.Visible) == cambioCapa.vuelta }
+          val revelado = revelado(transition).let { if (quieta) Revelado(Entera, Entera, false, false, 1f) else it }
           Box(
               Modifier.fillMaxSize()
                   .sinPintarSi { tapada(null) }
@@ -890,6 +892,8 @@ const val RecogeMs = 520
 
 /** Cómo va una página: [v] de 0 (en lo que se tocó) a 1 (pantalla entera); [letra], lo de dentro, que se apaga antes al cerrar. */
 class Revelado(val v: androidx.compose.runtime.State<Float>, val letra: androidx.compose.runtime.State<Float>, val cerrando: Boolean, val abriendo: Boolean, val desde: Float)
+
+private val Entera = androidx.compose.runtime.mutableFloatStateOf(1f)
 
 @Composable
 private fun revelado(t: androidx.compose.animation.core.Transition<androidx.compose.animation.EnterExitState>): Revelado {
