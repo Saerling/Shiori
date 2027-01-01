@@ -373,7 +373,7 @@ fun InterruptorSilencio(activado: Boolean, onChange: ((Boolean) -> Unit)?, modif
     val sitio = animateFloatAsState(if (activado) 1f else 0f, if (Mov.reducido) androidx.compose.animation.core.snap() else tween(420, easing = ReboteEasing), label = "interruptor")
     val linea = LectorColors.Linea
     // Apagado, la bola blanca sobre pista clara se distingue por su sombra; encendido, por el color de la pista.
-    val bola = if (activado) com.example.lector.textoSobre(acento) else if (TemaActual.oscuro) LectorColors.Muted else Color.White
+    val bola = if (!TemaActual.oscuro) Color.White else if (activado) Color(0xFF0B0B0C) else LectorColors.Muted
     Box(
         modifier.then(if (onChange != null) Modifier.toggleable(activado, remember { MutableInteractionSource() }, null, role = Role.Switch, onValueChange = onChange) else Modifier)
             .size(50.dp, 30.dp).drawBehind {
