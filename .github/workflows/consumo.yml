@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       base: { description: 'Commit de antes', default: 'd099445' }
+      escenas: { description: 'Lista JSON; vacío = todas', default: '', required: false }
   push:
     branches: ['main']
 
@@ -54,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        escena: [busqueda, larga, normal, manga, biblioteca]
+        escena: ${{ fromJSON(inputs.escenas || '["busqueda","larga","normal","manga","biblioteca"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

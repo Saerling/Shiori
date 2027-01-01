@@ -172,9 +172,12 @@ fun FilaPildoras(opciones: List<String>, elegida: Int, onElegir: (Int) -> Unit, 
     val objetivo = pos[elegida]
     // La píldora elegida: sale ya en su sitio y, al cambiar, se desliza con un rebote corto. Se lee solo al dibujar.
     val x = remember { Animatable(0f) }; val w = remember { Animatable(0f) }
-    LaunchedEffect(objetivo) {
+    val ultima = remember { intArrayOf(elegida) }
+    LaunchedEffect(objetivo, elegida) {
         val (ox, ow) = objetivo ?: return@LaunchedEffect
-        if (w.value == 0f || !Fx.activas) { x.snapTo(ox); w.snapTo(ow) }
+        // Si solo cambió de ancho (la cuenta de la categoría al buscar), se ajusta sin animar.
+        val misma = ultima[0] == elegida && !x.isRunning && !w.isRunning; ultima[0] = elegida
+        if (w.value == 0f || misma || !Fx.activas) { x.snapTo(ox); w.snapTo(ow) }
         else { launch { x.animateTo(ox, tween(520, easing = ReboteEasing)) }; w.animateTo(ow, tween(520, easing = ReboteEasing)) }
     }
     val pildora = LectorColors.Text

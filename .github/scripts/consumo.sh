@@ -33,7 +33,7 @@ buscar() { abrir; memoria
   echo "$NOMBRE | van | $($AY buscadas peticiones.txt _)" >> $OUT
   adb exec-out screencap -p > "pantalla-$E-$V-buscando.png"
   desde; for i in 1 2 3 4 5 6; do adb shell input swipe $((W/2)) $((H*80/100)) $((W/2)) $((H*30/100)) 150; sleep 0.6; done; hasta "bajar por los resultados"
-  tocar "Resultado *" && { sleep 12; : > peticiones.txt; desde; adb shell input keyevent KEYCODE_BACK; sleep 40; hasta "volver de un manga a la búsqueda (40 s)"
+  tocar "Resultado *" 4 && { sleep 12; : > peticiones.txt; desde; adb shell input keyevent KEYCODE_BACK; sleep 40; hasta "volver de un manga a la búsqueda (40 s)"
   echo "$NOMBRE | al volver | $($AY buscadas peticiones.txt _)" >> $OUT; }
   memoria; adb exec-out screencap -p > "pantalla-$E-$V.png"
   adb shell input keyevent KEYCODE_HOME; sleep 15; echo "$NOMBRE | en segundo plano:" >> $OUT; memoria; }
