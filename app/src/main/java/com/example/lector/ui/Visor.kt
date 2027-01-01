@@ -938,7 +938,7 @@ fun Visor(
             exit = saleBarra(arriba = false),
         ) {
             Column(
-                Modifier.fillMaxWidth().windowInsetsPadding(margen.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(horizontal = 14.dp, vertical = 8.dp),
+                Modifier.subeAvisos("visor").fillMaxWidth().windowInsetsPadding(margen.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(horizontal = 14.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val rtl = modo == ModoVisor.DERECHA_IZQUIERDA

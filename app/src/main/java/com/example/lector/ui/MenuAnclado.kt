@@ -18,6 +18,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
@@ -108,7 +109,7 @@ fun OpcionMenu(
     val tinta = if (mal) LectorColors.Error else LectorColors.Text
     val forma = SuaveShape(18.dp)
     Row(
-        modifier.fillMaxWidth().heightIn(min = 44.dp).clip(forma).background(if (pulsada) LectorColors.HojaFila else Color.Transparent)
+        modifier.fillMaxWidth().heightIn(min = 44.dp).alpha(if (enabled) 1f else 0.4f).clip(forma).background(if (pulsada) LectorColors.HojaFila else Color.Transparent)
             .clickable(fuente, null, enabled, role = Role.Button) { Tacto.tic(); onClick() }.padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -142,7 +143,7 @@ fun MenuPortada(de: Pair<Comic, Rect?>?, alCerrar: () -> Unit, acciones: (Comic)
         val a = acciones(c)
         @Composable fun op(icono: ImageVector, t: String, detalle: String? = null, mal: Boolean = false, f: () -> Unit) =
             OpcionMenu({ LText(t, LocalTextStyle.current, color = LocalTextStyle.current.color, maxLines = 1) }, { alCerrar(); f() }, icono = icono, detalle = detalle, mal = mal)
-        op(Icons.Rounded.Info, "Ver ficha", f = a.ver)
+        op(Icons.Rounded.Info, "Ver ficha") { OrigenToque.rect = sitio; a.ver() } // nace de su portada
         op(Icons.Rounded.CheckCircle, "Escoger varias", f = a.escogerVarias)
         op(Icons.Rounded.Share, "Compartir", f = a.compartir)
         op(Icons.Rounded.Done, "Marcar como leído") { a.marcar(true) }

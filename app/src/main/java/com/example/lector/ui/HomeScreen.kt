@@ -141,7 +141,7 @@ fun HomeScreen(
     val toque: (Comic) -> Unit = { c -> if (enSeleccion) alternar(c) else onOpen(c) }
     val pulsacionLarga: (Comic) -> Unit = { c ->
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        if (enSeleccion) alternar(c) else menuDe = c to OrigenToque.rect
+        if (enSeleccion) alternar(c) else menuDe = c to OrigenToque.rect.also { OrigenToque.rect = null }
     }
     val leerOSel: (Comic) -> Unit = { c -> if (enSeleccion) alternar(c) else onRead(c) }
 
@@ -362,7 +362,7 @@ private fun HeroeSangre(
 ) {
     val fondo = LectorColors.Bg
     Box(Modifier.fillMaxWidth().height(alto).caeLaLuz(0.dp)) {
-        Box(Modifier.matchParentSize().origenTransicion().combinedClickable(onClickLabel = "Ver ficha", onLongClick = onLong, onClick = onOpen)) {
+        Box(Modifier.matchParentSize().origenTransicion().combinedClickable(onClickLabel = "Ver ficha", onLongClickLabel = "Más opciones", onLongClick = onLong, onClick = onOpen)) {
             ComicCover(c, almacen, Modifier.fillMaxSize(), androidx.compose.ui.graphics.RectangleShape, grande = true)
             // Dos velos quietos, sin capa aparte: oscuro bajo la hora y el fondo de la app abajo.
             Box(Modifier.matchParentSize().drawWithCache {

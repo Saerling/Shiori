@@ -655,7 +655,7 @@ fun FichaMangaScreen(
                         val ids = almacen.asignaciones()[comic.id].orEmpty(); almacen.categorias().filter { it.id in ids }.joinToString(", ") { it.nombre }
                     }
                     ListaFilas(Modifier.entradaSuave { cas(6) }) {
-                        FilaSilencio(Icons.Rounded.Refresh, "Seguimiento", if (vinculos.isNotEmpty()) vinculos.joinToString(", ") else "AniList, MyAnimeList, Kitsu y otros", { otrosSeguimientos = true })
+                        FilaSilencio(Icons.Rounded.Refresh, "Seguimiento", if (vinculos.isNotEmpty()) vinculos.joinToString(", ") else "Sin vincular", { otrosSeguimientos = true })
                         FilaSilencio(Icons.Rounded.Menu, "Categorías", categorias.ifEmpty { "Sin categoría" }, { dialogoCats = true })
                     }
                 }
@@ -1336,7 +1336,7 @@ private fun VisorPortada(
             if (local != null) Image(local, null, Modifier.fillMaxSize().padding(24.dp), contentScale = ContentScale.Fit)
             else ImagenRemota(url, Modifier.fillMaxSize().padding(24.dp), cabeceras, escala = ContentScale.Fit, maxLado = 1400, fuenteId = fuenteId, efectosPortada = false)
             Row(
-                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp).clip(CircleShape)
+                Modifier.align(Alignment.BottomCenter).subeAvisos("portada").navigationBarsPadding().padding(24.dp).clip(CircleShape)
                     .background(Color(0xCC1A1A1C)).padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {

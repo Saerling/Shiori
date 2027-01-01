@@ -1,5 +1,11 @@
 package com.example.lector.ui
 
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.layout.imePadding
@@ -183,7 +189,7 @@ fun Modifier.pressableCon(escalaPulsada: Float, onLongClick: (() -> Unit)?, onCl
     val fuente = remember { MutableInteractionSource() }
     val base = this.rebote(fuente, escalaPulsada)
     if (onLongClick == null) base.clickable(interactionSource = fuente, indication = null, onClick = onClick)
-    else base.combinedClickable(interactionSource = fuente, indication = null, onLongClick = onLongClick, onClick = onClick)
+    else base.combinedClickable(interactionSource = fuente, indication = null, onLongClickLabel = "Más opciones", onLongClick = onLongClick, onClick = onClick)
 }
 
 /** Fila tocable: al pulsar se ve un velo suave detrás (sin onda). */
@@ -315,7 +321,7 @@ private fun esError(t: String): Boolean {
 internal fun haciendo(t: String): String? {
     val palabras = t.trimEnd('.', '…').split(' ')
     val enBajas = t.lowercase()
-    if (esError(t) || enBajas.startsWith("ya ") || " ya " in enBajas) return null
+    if (esError(t) || listOf("ya ", "no ", "sin ").any(enBajas::startsWith) || " ya " in enBajas) return null
     fun gerundio(p: String): String? {
         val raiz = p.trimEnd(',', ':').removeSuffix("s").lowercase()
         if (raiz.length < 6 || raiz in NoSonHechos) return null
@@ -341,7 +347,10 @@ fun AvisosHost(modifier: Modifier = Modifier) {
     val aviso by Avisos.actual.collectAsState()
     val density = androidx.compose.ui.platform.LocalDensity.current
     LaunchedEffect(aviso?.id) { val a = aviso ?: return@LaunchedEffect; kotlinx.coroutines.delay((if (a.accion != null) 5000L else 2600L) + if (haciendo(a.texto) != null) TrabajoMs else 0L); Avisos.ocultar(a.id) }
-    Box(modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(bottom = 76.dp), contentAlignment = Alignment.BottomCenter) {
+    // Encima de lo que haya abajo (la barra con el mini lector, la de selección, los controles del lector) o del teclado.
+    val borde = with(density) { maxOf(WindowInsets.navigationBars.getBottom(density), WindowInsets.ime.getBottom(density)).toDp() }
+    val suelo by androidx.compose.animation.core.animateDpAsState(maxOf(borde + 20.dp, with(density) { SueloAvisos.alto.toDp() } + 12.dp), tween(260, easing = SuaveEasing), label = "sueloAviso")
+    Box(modifier.fillMaxWidth().padding(bottom = suelo), contentAlignment = Alignment.BottomCenter) {
         androidx.compose.animation.AnimatedContent(
             aviso, label = "aviso", contentAlignment = Alignment.BottomCenter, contentKey = { it?.id },
             transitionSpec = {
@@ -356,6 +365,21 @@ fun AvisosHost(modifier: Modifier = Modifier) {
             PildoraAviso(a)
         }
     }
+}
+
+/** Lo que ocupa abajo cada pieza flotante, desde el borde de la pantalla: los avisos salen encima. */
+object SueloAvisos {
+    private val altos = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+    val alto: Int get() = altos.values.maxOrNull() ?: 0
+    fun poner(clave: String, px: Int) { if (altos[clave] != px) altos[clave] = px }
+    fun quitar(clave: String) { altos.remove(clave) }
+}
+
+/** Marca una pieza flotante de abajo para que los avisos no la tapen. */
+@Composable
+fun Modifier.subeAvisos(clave: String): Modifier {
+    DisposableEffect(clave) { onDispose { SueloAvisos.quitar(clave) } }
+    return onGloballyPositioned { c -> SueloAvisos.poner(clave, if (c.size.height == 0) 0 else (c.findRootCoordinates().size.height - c.positionInRoot().y).toInt().coerceAtLeast(0)) }
 }
 
 private const val TrabajoMs = 620L

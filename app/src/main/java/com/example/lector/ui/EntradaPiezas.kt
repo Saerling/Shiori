@@ -116,7 +116,7 @@ private class CapasEntrada(private val ctx: GraphicsContext) : RememberObserver 
     override fun onRemembered() {}
     override fun onForgotten() = soltar()
     override fun onAbandoned() = soltar()
-    companion object { const val MAX = 40 }
+    companion object { const val MAX = 96 }
 }
 
 /** Pinta cada trozo de [trozos] (los elementos que se ven) con su retraso. El contenido se graba una vez y se reparte. */

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Recorre Shiori con una biblioteca llena y 400 extensiones y deja cada pantalla en el registro (IMG|nombre|n|webp en base64).
-# $1 = escena: noche | dia (letra grande) | tablet | movimiento (animaciones 6 veces más lentas, en tiras de fotogramas).
+# $1 = escena: noche | dia (letra grande) | tablet | movimiento o movdia (animaciones 6 veces más lentas, en tiras de fotogramas).
 bash .github/scripts/vigia.sh $$ &
 E=$1; PKG=com.example.lector.silencio; ACT=$PKG/com.example.lector.MainActivity; OUT=auditoria.txt; : > $OUT; mkdir -p caps
 AY="python3 -I .github/scripts/consumo.py"
@@ -32,7 +32,7 @@ grep -q listo servidor.txt || sleep 20
 adb logcat -c; ir 'probar-memoria:eu.kanade.tachiyomi.extension.es.prueba*|x||' 5
 for i in $(seq 1 60); do adb logcat -d -s LectorPrueba | grep -q "memoria: " && break; sleep 4; done
 adb shell am force-stop $PKG; adb exec-out run-as $PKG cat shared_prefs/lector.xml > lector.xml; $AY modos lector.xml
-sed -i '/name="modo_tema"/d' lector.xml; [ $E = dia ] && T=CLARO || T=NOCHE
+sed -i '/name="modo_tema"/d' lector.xml; case $E in *dia) T=CLARO;; *) T=NOCHE;; esac
 sed -i "s#</map>#    <string name=\"modo_tema\">$T</string>\n</map>#" lector.xml; poner lector.xml shared_prefs/lector.xml
 python3 pruebas/biblioteca.py b.tachibk; poner b.tachibk files/b.tachibk
 ir "probar-restaurar:/data/user/0/$PKG/files/b.tachibk" 5
@@ -65,8 +65,10 @@ pantallas() {
   ir probar-pantalla:Library; tocar "El villano loco|Las conspiraciones" && { sleep 3; cap girado-ficha; }; }
 
 tira() { # $1 nombre, $2.. orden de adb que dispara el movimiento
-  local n=$1; shift; adb shell rm -f /sdcard/v.mp4; adb shell "screenrecord --time-limit 6 --size $((W/2))x$((H/2)) --bit-rate 6000000 /sdcard/v.mp4" & sleep 1.2; adb shell "$@"; wait $!; sleep .5
+  local n=$1; shift; adb shell rm -f /sdcard/v.mp4; adb shell "screenrecord --time-limit ${SEG:-6} --size $((W/2))x$((H/2)) --bit-rate 6000000 /sdcard/v.mp4" & sleep 1.2; adb shell "$@"; wait $!; sleep .5
   adb pull /sdcard/v.mp4 v.mp4 >/dev/null; ffmpeg -v error -y -i v.mp4 -vf "mpdecimate=hi=200:lo=100:frac=0.02,scale=216:-2" -vsync vfr -frames:v 90 f-%03d.png
+  # El mismo movimiento a su velocidad de verdad: se graba lento y se acelera, para que no dependa de lo rápido que dibuje el emulador.
+  ffmpeg -v error -y -ss 1.1 -i v.mp4 -vf "setpts=(PTS-STARTPTS)/${VEL:-6},fps=40,scale=390:-2,tpad=stop_mode=clone:stop_duration=0.7" -c:v libx264 -crf 29 -preset slow -pix_fmt yuv420p -movflags +faststart -an "caps/vid-$n.mp4"
   python3 - "$n" <<'P'
 import glob,sys,os
 from PIL import Image
@@ -82,19 +84,19 @@ movimiento() {
   adb shell settings put global animator_duration_scale 6; adb shell am force-stop $PKG; ir "" 14
   toca_tira inicio-contenido Inicio; sleep 2; toca_tira a-biblioteca Biblioteca; sleep 3; toca_tira a-novedades Novedades; sleep 3
   ir probar-pantalla:Library 6; tira barra-se-recoge input swipe $((W/2)) $((H*75/100)) $((W/2)) $((H*35/100)) 300; sleep 3; tira barra-vuelve input swipe $((W/2)) $((H*35/100)) $((W/2)) $((H*75/100)) 300
-  sleep 4; toca_tira abrir-ficha "El villano loco|Las conspiraciones"; sleep 6; tira ficha-baja input swipe $((W/2)) $((H*75/100)) $((W/2)) $((H*25/100)) 500
+  sleep 4; SEG=9 toca_tira abrir-ficha "El villano loco|Las conspiraciones"; sleep 6; tira ficha-baja input swipe $((W/2)) $((H*75/100)) $((W/2)) $((H*25/100)) 500
   sleep 3; tira volver-ficha input keyevent 4; sleep 5; toca_tira abrir-filtro "Filtrar y ordenar"; sleep 3; tira cerrar-filtro input keyevent 4
-  sleep 4; punto "El villano loco|Las conspiraciones" && tira mantener-portada input swipe $P $P 900; sleep 2; toca_tira aviso "Marcar como leído"; sleep 8
+  sleep 4; punto "El villano loco|Las conspiraciones" && tira mantener-portada input swipe $P $P 900; sleep 2; adb shell settings put global animator_duration_scale 1; SEG=7 VEL=1 toca_tira aviso "Marcar como leído"; adb shell settings put global animator_duration_scale 6; sleep 4
   toca_tira a-historial Historial; sleep 3; toca_tira a-mas Más; sleep 3; toca_tira a-explorar Explorar; sleep 4; toca_tira sub-explorar Extensiones; sleep 3
   ir probar-pantalla:Library 6; tocar "El villano loco|Las conspiraciones"; sleep 6; toca_tira abrir-lector "Continuar*|Empezar a leer|Reanudar*"; sleep 6
   tira lector-barras input tap $((W/2)) $((H/2)); sleep 3; tira lector-barras-fuera input tap $((W/2)) $((H/2)); sleep 3; tira lector-pagina input tap $((W/2)) $((H*88/100)); sleep 3; tira volver-lector input keyevent 4
-  ir probar-pantalla:More 6; bajar; toca_tira abrir-ajustes Ajustes; sleep 4; toca_tira abrir-aspecto Aspecto; sleep 4; toca_tira cambiar-dia Día; sleep 3; toca_tira cambiar-noche Noche; sleep 3; tira volver-ajustes input keyevent 4
+  ir probar-pantalla:More 6; bajar; SEG=9 toca_tira abrir-ajustes Ajustes; sleep 4; toca_tira abrir-aspecto Aspecto; sleep 4; toca_tira cambiar-dia Día; sleep 3; toca_tira cambiar-noche Noche; sleep 3; tira volver-ajustes input keyevent 4
   ir probar-pantalla:Search 6; toca_tira abrir-catalogo "Prueba 1001"; sleep 8; tira catalogo-baja input swipe $((W/2)) $((H*75/100)) $((W/2)) $((H*20/100)) 200; sleep 3; tira volver-catalogo input keyevent 4
   ir probar-pantalla:History 6; tira historial-desliza input swipe $((W*80/100)) $((H*45/100)) $((W*20/100)) $((H*45/100)) 600
   ir probar-pantalla:Updates 6; tira novedades-tirar input swipe $((W/2)) $((H*35/100)) $((W/2)) $((H*80/100)) 700
   ir probar-ruta:Categorias 6; tira volver-gesto input swipe 2 $((H/2)) $((W*60/100)) $((H/2)) 500; }
 
-[ $E = movimiento ] && movimiento || pantallas
+case $E in mov*) movimiento;; *) pantallas;; esac
 adb logcat -d | grep -E "FATAL EXCEPTION|OutOfMemoryError|ANR in" -A12 | head -60 >> $OUT
 cat $OUT
 python3 - "$E" <<'P'
@@ -107,5 +109,8 @@ for f in sorted(glob.glob('caps/*.png')):
     if not n.startswith('mov-'):
         a=1100 if im.width>im.height or sys.argv[1]=='tablet' else 540; im=im.resize((a if im.width>im.height else min(a,700),round(im.height*(a if im.width>im.height else min(a,700))/im.width)),Image.LANCZOS)
     b=io.BytesIO(); im.save(b,'WEBP',quality=74,method=6); s=base64.b64encode(b.getvalue()).decode()
+    for i in range(0,len(s),4000): print(f'IMG|{n}|{i//4000}|{s[i:i+4000]}')
+for f in sorted(glob.glob('caps/vid-*.mp4')):
+    n=os.path.basename(f)[:-4]; s=base64.b64encode(open(f,'rb').read()).decode()
     for i in range(0,len(s),4000): print(f'IMG|{n}|{i//4000}|{s[i:i+4000]}')
 P

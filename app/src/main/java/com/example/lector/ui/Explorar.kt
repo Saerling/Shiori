@@ -143,6 +143,8 @@ fun ExplorarScreen(
         ) {
             val guarda = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
             CompositionLocalProvider(LocalArriba provides alto) {
+            val subes = remember { intArrayOf(sub, sub) } // la de antes y la de ahora
+            if (subes[1] != sub) { subes[0] = subes[1]; subes[1] = sub }
             AnimatedContent(
                 targetState = sub,
                 transitionSpec = {
@@ -152,7 +154,7 @@ fun ExplorarScreen(
                 label = "subExplorar",
             ) { pestana ->
                 // Las filas llegan una tras otra del lado de la sub-pestaña nueva; al abrir Explorar entran con la pantalla.
-                val de = (transition.segment.initialState as? Int) ?: pestana
+                val de = if (pestana == subes[1]) subes[0] else pestana
                 val reloj = remember { if (de == pestana || !Fx.activas) null else Entrada(if (pestana > de) 20.dp else (-20).dp, 0.dp, paso = 40, dura = 480) }
                 LaunchedEffect(reloj) { reloj?.correr() }
                 CompositionLocalProvider(LocalEntrada provides (reloj ?: LocalEntrada.current)) {

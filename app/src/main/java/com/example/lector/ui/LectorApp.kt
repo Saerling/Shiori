@@ -593,6 +593,7 @@ fun Inicio(
             cambioCapa.vuelta = capa.isEmpty() || (capa == Ruta.Ajustes.name && de.isNotEmpty()) ||
                 (de.isNotEmpty() && !de.startsWith("d:") && volverDe(Ruta.valueOf(de))?.name == capa)
             if (!cambioCapa.vuelta) { cambioCapa.nace = capa; if (!capa.startsWith("d:") || capa !in OrigenToque.rectCapa) OrigenToque.recto()?.let { OrigenToque.rectCapa[capa] = it } ?: OrigenToque.rectCapa.remove(capa) }
+            if (cambioCapa.vuelta) cambioCapa.fondo -= 1f // la que vuelve, siempre debajo de la que se va
             cambioCapa.clave = capa
         }
         AnimatedContent(
@@ -602,7 +603,7 @@ fun Inicio(
             transitionSpec = {
                 if (Mov.reducido) ContentTransform(fadeIn(tween(120)), fadeOut(tween(100)))
                 else if (!cambioCapa.vuelta) ContentTransform(androidx.compose.animation.EnterTransition.None, fadeOut(tween(1, delayMillis = RevelaMs)))
-                else ContentTransform(androidx.compose.animation.EnterTransition.None, fadeOut(tween(1, delayMillis = RecogeMs))).apply { targetContentZIndex = -1f }
+                else ContentTransform(androidx.compose.animation.EnterTransition.None, fadeOut(tween(1, delayMillis = RecogeMs))).apply { targetContentZIndex = cambioCapa.fondo }
             }
         ) { clave ->
           // Gesto atrás predictivo: la página sigue al dedo (se encoge y redondea) antes de soltarla.
@@ -613,7 +614,9 @@ fun Inicio(
                   .sinPintarSi { tapada(null) }
                   .arrastrarParaCerrar(clave == capa && clave.startsWith("d:")) { detalleId = null }
                   .gestoAtras(clave == capa && (clave.startsWith("d:") || clave == ruta?.name))
+                  .then(if (clave.isNotEmpty() && revelado.abriendo) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier) // lo de debajo no se toca mientras se abre
                   .revela(if (clave.isEmpty()) null else OrigenToque.rectCapa[clave], revelado)
+                  .then(if (clave.isNotEmpty() && revelado.cerrando) Modifier.fondoPantalla() else Modifier)
           ) {
            ConEntrada(Unit, { if (cambioCapa.nace == clave) Entrada.pagina() else null }) { Box(Modifier.fillMaxSize().seApaga(revelado)) {
             when {
@@ -709,7 +712,7 @@ fun Inicio(
                     val lector = r == Ruta.LeerOnline
                     AnotarQuieta(r.name, transition, quietas)
                     // Fondo opaco y toques propios: la pantalla de debajo no se ve ni recibe toques. El lector pone el suyo.
-                    Box(Modifier.fillMaxSize().sinPintarSi { tapada(r) }.gestoAtras(r == ruta).revela(rectFicha[0], revelado).then(if (lector) Modifier else Modifier.fondoPantalla()).pointerInput(Unit) { detectTapGestures { } }) {
+                    Box(Modifier.fillMaxSize().sinPintarSi { tapada(r) }.gestoAtras(r == ruta).then(if (revelado.abriendo) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier).revela(rectFicha[0], revelado).then(if (lector) Modifier else Modifier.fondoPantalla()).pointerInput(Unit) { detectTapGestures { } }) {
                         ConEntrada(Unit, { if (lector) null else Entrada.pagina() }) { Box(Modifier.fillMaxSize().then(if (lector) Modifier else Modifier.seApaga(revelado))) {
                         when (r) {
                         Ruta.FuenteDetalle -> estadosPantallas.SaveableStateProvider("fuente_${fuenteId}") { FuenteDetalleScreen(
@@ -777,7 +780,7 @@ fun Inicio(
         ) {
             Column(
                 // En tablet la barra y el mini lector no se estiran de lado a lado: píldora centrada de ancho máximo.
-                Modifier.entraConHojear().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 8.dp).widthIn(max = AnchoCromoMax)
+                Modifier.subeAvisos("barra").entraConHojear().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 8.dp).widthIn(max = AnchoCromoMax)
             ) {
                 // El botón de reanudar abre la ficha del último manga leído (no el capítulo).
                 // Solo donde tiene sentido seguir leyendo (Inicio e Historial): en Biblioteca, Explorar, Actualizaciones y
@@ -878,7 +881,7 @@ object OrigenToque {
 }
 
 /** Qué página se abre encima y si es una que vuelve. */
-private class CambioCapa(var clave: String) { var vuelta = false; var nace: String? = null }
+private class CambioCapa(var clave: String) { var vuelta = false; var fondo = 0f; var nace: String? = null }
 /** Hacia qué lado va el cambio de pestaña. */
 private class CambioTab(var tab: LectorTab) { var derecha = true; var veces = 0 }
 
@@ -886,14 +889,16 @@ const val RevelaMs = 720
 const val RecogeMs = 520
 
 /** Cómo va una página: [v] de 0 (en lo que se tocó) a 1 (pantalla entera); [letra], lo de dentro, que se apaga antes al cerrar. */
-class Revelado(val v: androidx.compose.runtime.State<Float>, val letra: androidx.compose.runtime.State<Float>, val cerrando: Boolean)
+class Revelado(val v: androidx.compose.runtime.State<Float>, val letra: androidx.compose.runtime.State<Float>, val cerrando: Boolean, val abriendo: Boolean, val desde: Float)
 
 @Composable
 private fun revelado(t: androidx.compose.animation.core.Transition<androidx.compose.animation.EnterExitState>): Revelado {
     val visible = androidx.compose.animation.EnterExitState.Visible
     val v = t.animateFloat({ if (Mov.reducido) tween(100) else tween(if (targetState == visible) RevelaMs else RecogeMs, easing = SuaveEasing) }, label = "revela") { if (it == visible) 1f else 0f }
     val letra = t.animateFloat({ if (targetState == visible) tween(120) else tween(220, 60, SuaveEasing) }, label = "letra") { if (it == androidx.compose.animation.EnterExitState.PostExit) 0f else 1f }
-    return Revelado(v, letra, t.targetState != visible)
+    val cierra = t.targetState != visible
+    val desde = remember(cierra) { v.value.coerceIn(0.01f, 1f) } // si se cierra a medio abrir, se recoge desde donde iba
+    return Revelado(v, letra, cierra, !cierra && t.currentState != visible, desde)
 }
 
 private class FormaRevela(val r: androidx.compose.ui.geometry.Rect, val radio: Float) : androidx.compose.ui.graphics.Shape {
@@ -907,8 +912,9 @@ private fun Modifier.revela(rect: androidx.compose.ui.geometry.Rect?, e: Revelad
     if (Mov.reducido || (v >= 0.9995f && !e.cerrando) || size.width <= 0f) return@graphicsLayer
     val u = density
     val r = rect ?: androidx.compose.ui.geometry.Rect(40f * u, size.height / 2 - 30f * u, size.width - 40f * u, size.height / 2 + 30f * u)
-    val p = if (e.cerrando) ((v - 0.2f) / 0.8f).coerceIn(0f, 1f) else v
-    if (e.cerrando) alpha = (v / 0.2f).coerceIn(0f, 1f)
+    val w = v / e.desde
+    val p = if (e.cerrando) ((w - 0.2f) / 0.8f).coerceIn(0f, 1f) * e.desde else v
+    if (e.cerrando) alpha = (w / 0.2f).coerceIn(0f, 1f)
     val radio = minOf(26f * u, r.height / 2f)
     shape = FormaRevela(
         androidx.compose.ui.geometry.Rect(r.left * (1f - p), r.top * (1f - p), size.width + (r.right - size.width) * (1f - p), size.height + (r.bottom - size.height) * (1f - p)),
@@ -933,13 +939,16 @@ fun Modifier.origenTransicion(): Modifier = composed {
  * Lo mismo para piezas con el nombre debajo o al lado: la portada lleva [anclaOrigen] y toda la pieza [tocaOrigen], así
  * tocar el nombre también abre la página desde su portada.
  */
-class AnclaOrigen { var c: androidx.compose.ui.layout.LayoutCoordinates? = null }
+class AnclaOrigen {
+    var c: androidx.compose.ui.layout.LayoutCoordinates? = null
+    fun tocar() { c?.takeIf { it.isAttached }?.let { OrigenToque.rect = it.boundsInRoot() } }
+}
 fun Modifier.anclaOrigen(a: AnclaOrigen): Modifier = this.onGloballyPositioned { a.c = it }
 fun Modifier.tocaOrigen(a: AnclaOrigen): Modifier = this.pointerInput(a) {
     awaitPointerEventScope {
         while (true) {
             val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-            if (ev.changes.any { it.pressed && !it.previousPressed }) a.c?.takeIf { it.isAttached }?.let { OrigenToque.rect = it.boundsInRoot() }
+            if (ev.changes.any { it.pressed && !it.previousPressed }) a.tocar()
         }
     }
 }

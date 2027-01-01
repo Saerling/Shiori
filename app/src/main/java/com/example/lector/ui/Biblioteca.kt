@@ -255,7 +255,7 @@ fun BibliotecaScreen(
     var deMenu by remember { mutableStateOf(emptyList<Comic>()) }
     val acciones = com.example.lector.ui.home.rememberAccionesInicio(almacen, ext, com.example.lector.ui.home.rememberOcultosInicio())
     val pulso = androidx.compose.ui.platform.LocalHapticFeedback.current
-    fun largo(c: Comic) { pulso.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); if (enSeleccion) alternar(c) else menuDe = c to OrigenToque.rect }
+    fun largo(c: Comic) { pulso.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); if (enSeleccion) alternar(c) else menuDe = c to OrigenToque.rect.also { OrigenToque.rect = null } }
 
     val filtrosActivos = listOf(almacen.fDescargados, almacen.fSinLeer, almacen.fEmpezados, almacen.fTerminados, almacen.fSeguimiento, almacen.fLocales)
         .count { it != com.example.lector.Tri.IGNORAR }

@@ -13,7 +13,7 @@ class AvisoHaciendoTest {
     }
 
     @Test fun loQueNoEsHechoSaleDirecto() {
-        listOf("No se pudo leer la portada", "Ya está descargado", "Los anteriores ya estaban leídos", "La ficha aún se está cargando", "Elige al menos una fuente",
+        listOf("No se pudo leer la portada", "Ya está descargado", "Los anteriores ya estaban leídos", "No tienes fuentes ancladas", "La ficha aún se está cargando", "Elige al menos una fuente",
             "Se aplicará al volver a abrir la app", "No hay nada en esta pestaña", "").forEach { assertEquals(it, null, haciendo(it)) }
     }
 }

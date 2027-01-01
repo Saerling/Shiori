@@ -65,7 +65,7 @@ fun BarraAcciones(visible: Boolean, acciones: List<AccionBarra>, modifier: Modif
         exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(150)),
     ) {
         Row(
-            Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp).fillMaxWidth()
+            Modifier.subeAvisos("seleccion").navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp).fillMaxWidth()
                 .vidrioFlotante(CircleShape)
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 6.dp, vertical = 8.dp),

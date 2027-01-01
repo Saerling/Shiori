@@ -365,7 +365,7 @@ fun FilaSilencio(
     }
 }
 
-/** Interruptor nativo de Material 3 (TalkBack, tamaño de letra y gestos del sistema) con los colores de Silencio. */
+/** El interruptor de la app: la bola se asienta con un rebote corto. Con [onChange], se alterna y TalkBack lo lee como interruptor. */
 @Composable
 fun InterruptorSilencio(activado: Boolean, onChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier) {
     val acento = MaterialTheme.colorScheme.primary
@@ -416,7 +416,7 @@ fun TarjetaSeguir(
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun Modifier.combinedClickableSilencio(onClick: () -> Unit, onLong: () -> Unit) =
-    this.then(Modifier.combinedClickable(onClick = onClick, onLongClick = onLong))
+    this.then(Modifier.combinedClickable(onLongClickLabel = "Más opciones", onClick = onClick, onLongClick = onLong))
 
 // ───────────── Biblioteca (Silencio) ─────────────
 
