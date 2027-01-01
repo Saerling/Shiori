@@ -89,6 +89,8 @@ object Hojeo {
     /** Cuándo empieza a encogerse la luz: un toque la adelanta. */
     var sale by mutableFloatStateOf(SALE); internal set
     var activo by mutableStateOf(false); internal set
+    /** Ya empezó a encogerse: hasta entonces lo de debajo no mira el reloj, y no se rehace nada en cada fotograma. */
+    internal var salio by mutableStateOf(false)
     /** Lo que dirá el número (null si Inicio no está a la vista). */
     var debajo by mutableStateOf<DebajoDeHojear?>(null)
     /** Dónde está la portada en la que cae la luz y el radio de sus esquinas (null: la luz se funde donde está). */
@@ -150,6 +152,7 @@ internal fun GraphicsLayerScope.datoHojeando(t: Float, primera: Int = 1) {
 /** Las piezas de Inicio, la barra y el mini lector suben una tras otra ([orden]) mientras la luz se encoge. En reposo no añade nada. */
 @Composable
 fun Modifier.entraConHojear(orden: Int = 5): Modifier = if (!Hojeo.activo) this else graphicsLayer {
+    if (!Hojeo.salio) { alpha = 0f; return@graphicsLayer }
     val u = Hojeo.t - Hojeo.sale - 70f - orden * 38f
     alpha = tramo(u, 0f, 170f)
     translationY = 28f * density * (1f - resorte(u, 0.82f, 210f))
@@ -180,7 +183,7 @@ fun AperturaHojear(conHojas: Boolean = true, alTerminar: () -> Unit) {
         LaunchedEffect(Unit) {
             ArranqueRevelado.valor = 1f // Inicio ya está en su sitio debajo: no «emerge»
             val turno = ++Hojeo.turno
-            Hojeo.t = 0f; Hojeo.sale = if (Hojeo.debajo?.dato?.aviso == true) SALE_AVISO else SALE; Hojeo.activo = true
+            Hojeo.t = 0f; Hojeo.sale = if (Hojeo.debajo?.dato?.aviso == true) SALE_AVISO else SALE; Hojeo.salio = false; Hojeo.activo = true
             HoraClara.aplicar(vista)
             val gesto = launch {
                 snapshotFlow { Hojeo.t >= MIRA }.first { it }
@@ -205,7 +208,7 @@ fun AperturaHojear(conHojas: Boolean = true, alTerminar: () -> Unit) {
                         val dt = (ahora - antes) / 1_000_000f; antes = ahora
                         Hojeo.t += (if (ahora - inicio < 1_500_000_000L) min(dt, 50f) else dt) / escala
                     }
-                    if (!fuera && !Hojeo.tapa) { fuera = true; HoraClara.aplicar(vista) }
+                    if (!fuera && !Hojeo.tapa) { fuera = true; Hojeo.salio = true; HoraClara.aplicar(vista) }
                 }
             } finally {
                 gesto.cancel()
