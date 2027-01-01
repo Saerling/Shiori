@@ -21,5 +21,5 @@ internal fun crearEstadosGlobales(): Int = listOf<Any>(
     Descargas, ModoContenido, NuevaVersion, TareaCopia, Actualizador, ReplayRegistro,
     ArranqueRevelado, Aspecto, MovimientoApp, GestosCapitulos, FuentesOmitidas, Hojas, Duplicados, NovedadesGuardadas, Hojeo,
     BusquedasRecientes, EnInicio, HoraClara, MovimientoReducido, TemaActual, GestoAtras, BarraCompacta,
-    EstadoActualizaciones, FiltrosActualizaciones, SeleccionInicio, OpcionesMigrar, HistorialMigraciones,
+    EstadoActualizaciones, FiltrosActualizaciones, SeleccionInicio, SueloAvisos, OpcionesMigrar, HistorialMigraciones,
 ).size

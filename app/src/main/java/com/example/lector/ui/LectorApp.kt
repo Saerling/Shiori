@@ -893,7 +893,8 @@ const val RecogeMs = 520
 /** Cómo va una página: [v] de 0 (en lo que se tocó) a 1 (pantalla entera); [letra], lo de dentro, que se apaga antes al cerrar. */
 class Revelado(val v: androidx.compose.runtime.State<Float>, val letra: androidx.compose.runtime.State<Float>, val cerrando: Boolean, val abriendo: Boolean, val desde: Float)
 
-private val Entera = androidx.compose.runtime.mutableFloatStateOf(1f)
+/** Una página entera y quieta. */
+private object Entera : androidx.compose.runtime.State<Float> { override val value = 1f }
 
 @Composable
 private fun revelado(t: androidx.compose.animation.core.Transition<androidx.compose.animation.EnterExitState>): Revelado {
