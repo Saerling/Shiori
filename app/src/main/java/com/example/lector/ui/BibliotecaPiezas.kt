@@ -88,13 +88,13 @@ private fun Insignias(c: Comic, almacen: Almacen, descargas: Int, modifier: Modi
 
 @Composable
 private fun Insignia(texto: String, fondo: Color, tinta: Color) {
-    Box(Modifier.clip(RoundedCornerShape(6.dp)).background(fondo).padding(horizontal = 6.dp, vertical = 2.dp), Alignment.Center) {
-        Text(texto, color = tinta, style = EstiloDatos.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+    Box(Modifier.defaultMinSize(25.dp, 23.dp).clip(SuaveShape(8.dp)).background(fondo).padding(horizontal = 7.dp), Alignment.Center) {
+        Text(texto, color = tinta, style = EstiloDatos.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
     }
 }
 
 @Composable
-private fun BotonSeguir(onClick: () -> Unit, modifier: Modifier = Modifier, tam: androidx.compose.ui.unit.Dp = 30.dp) {
+private fun BotonSeguir(onClick: () -> Unit, modifier: Modifier = Modifier, tam: androidx.compose.ui.unit.Dp = 34.dp) {
     Box(modifier.size(tam).clip(CircleShape).background(Color.White).pressable(onClick), Alignment.Center) {
         Icon(Icons.Rounded.PlayArrow, "Seguir leyendo", tint = Color.Black, modifier = Modifier.size(tam * 0.6f))
     }
@@ -123,7 +123,7 @@ fun CeldaBiblioteca(
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).anclaOrigen(origen).sombraPortada()) {
             ComicCover(c, almacen, Modifier.matchParentSize())
             Box(Modifier.matchParentSize().border(0.6.dp, Color.White.copy(alpha = 0.08f), FormaPortada))
-            Insignias(c, almacen, descargas, Modifier.align(Alignment.TopStart).padding(6.dp))
+            Insignias(c, almacen, descargas, Modifier.align(Alignment.TopStart).padding(7.dp))
             if (lang != null && almacen.insigniaIdioma) Text(bandera(lang), Modifier.align(Alignment.TopEnd).padding(6.dp), fontSize = 12.sp)
             if (compacta) {
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.45f).clip(FormaPortada)
@@ -134,14 +134,14 @@ fun CeldaBiblioteca(
                 }
             }
             val puedeSeguir = almacen.botonContinuar && !seleccionado && !c.terminado() && (c.enLinea && c.paginas > 0 || !c.enLinea)
-            if (puedeSeguir && !compacta) BotonSeguir(onContinuar, Modifier.align(Alignment.BottomEnd).padding(6.dp))
+            if (puedeSeguir && !compacta) BotonSeguir(onContinuar, Modifier.align(Alignment.BottomEnd).padding(7.dp))
             if (seleccionado) {
                 Box(Modifier.matchParentSize().clip(FormaPortada).background(acento.copy(alpha = 0.25f)).border(2.dp, acento, FormaPortada))
                 MarcaSeleccion(true, Modifier.align(Alignment.Center))
             }
         }
         if (comoda) {
-            Spacer(Modifier.height(7.dp))
+            Spacer(Modifier.height(8.dp))
             LText(c.titulo, EstiloTarjeta, maxLines = 2)
             if (almacen.mostrarPagina) LText(c.progresoCorto(), EstiloMono, color = LectorColors.Muted, maxLines = 1)
         }

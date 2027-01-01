@@ -1142,16 +1142,14 @@ internal val EstiloContador = LectorType.Label.copy(fontWeight = FontWeight.Bold
 internal fun Modifier.pildoraCristal(forma: Shape, sombra: Boolean = true): Modifier =
     this.vidrioFlotante(forma, if (sombra) 12.dp else 0.dp)
 
-// Barras: entran deslizándose con el muelle espacial (algo de rebote) y salen con uno sin rebote.
+// Barras: se apartan un poco mientras se desvanecen, y vuelven igual.
 private fun entraBarra(arriba: Boolean): EnterTransition =
     if (Mov.reducido) fadeIn(tween(120))
-    else fadeIn(Muelles.efectosLento()) + slideInVertically(Muelles.espacial()) { if (arriba) -it else it } +
-        scaleIn(Muelles.espacial(), initialScale = 0.94f, transformOrigin = TransformOrigin(0.5f, if (arriba) 0f else 1f))
+    else fadeIn(tween(300)) + slideInVertically(tween(500, easing = SuaveEasing)) { if (arriba) -it / 2 else it / 3 }
 
 private fun saleBarra(arriba: Boolean): ExitTransition =
     if (Mov.reducido) fadeOut(tween(100))
-    else fadeOut(Muelles.efectos()) + slideOutVertically(Muelles.efectosLento()) { if (arriba) -it else it } +
-        scaleOut(Muelles.efectosLento(), targetScale = 0.96f, transformOrigin = TransformOrigin(0.5f, if (arriba) 0f else 1f))
+    else fadeOut(tween(300)) + slideOutVertically(tween(500, easing = SuaveEasing)) { if (arriba) -it / 2 else it / 3 }
 
 private fun entraPildora(): EnterTransition =
     if (Mov.reducido) fadeIn(tween(120)) else fadeIn(Muelles.efectosLento()) + scaleIn(Muelles.espacial(), initialScale = 0.85f)

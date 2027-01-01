@@ -592,7 +592,7 @@ fun Inicio(
             val de = cambioCapa.clave
             cambioCapa.vuelta = capa.isEmpty() || (capa == Ruta.Ajustes.name && de.isNotEmpty()) ||
                 (de.isNotEmpty() && !de.startsWith("d:") && volverDe(Ruta.valueOf(de))?.name == capa)
-            if (!cambioCapa.vuelta) { cambioCapa.nace = capa; if (!capa.startsWith("d:") || capa !in OrigenToque.rectCapa) OrigenToque.rectCapa[capa] = OrigenToque.recto() }
+            if (!cambioCapa.vuelta) { cambioCapa.nace = capa; if (!capa.startsWith("d:") || capa !in OrigenToque.rectCapa) OrigenToque.recto()?.let { OrigenToque.rectCapa[capa] = it } ?: OrigenToque.rectCapa.remove(capa) }
             cambioCapa.clave = capa
         }
         AnimatedContent(

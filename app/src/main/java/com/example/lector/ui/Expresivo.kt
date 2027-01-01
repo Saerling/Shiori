@@ -149,15 +149,15 @@ fun GrupoBotones(opciones: List<String>, elegida: Int, onElegir: (Int) -> Unit, 
     val pos = remember { Animatable(elegida.toFloat()) }
     androidx.compose.runtime.LaunchedEffect(elegida) {
         if (Mov.reducido) pos.snapTo(elegida.toFloat())
-        else pos.animateTo(elegida.toFloat(), spring(dampingRatio = 0.82f, stiffness = 520f))
+        else pos.animateTo(elegida.toFloat(), tween(520, easing = ReboteEasing))
     }
     val pista = LectorColors.HojaFila
     val pildora = if (TemaActual.oscuro) Color.White.copy(alpha = 0.16f) else Color.White
     val n = opciones.size
     Box(
-        modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(50)).background(pista)
+        modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(50)).background(pista)
             .drawBehind {
-                val m = 3.dp.toPx()
+                val m = 4.dp.toPx()
                 val w = (size.width - m * 2) / n
                 val x = m + w * pos.value.coerceIn(0f, (n - 1).toFloat())
                 drawRoundRect(

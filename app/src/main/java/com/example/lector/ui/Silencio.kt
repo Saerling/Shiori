@@ -29,6 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -83,7 +85,7 @@ fun BarraSilencio(selected: LectorTab, onSelect: (LectorTab) -> Unit, modifier: 
     val anchos = remember(medidor, estiloNombre, densidad) {
         pestanas.map { medidor.measure(nombrePestana(it), estiloNombre, maxLines = 1).size.width + with(densidad) { 45.dp.roundToPx() } }
     }
-    val elegida = pestanas.map { t -> animateFloatAsState(if (t == selected) 1f else 0f, spring(dampingRatio = 0.9f, stiffness = 500f), label = "pesoPestana") }
+    val elegida = pestanas.map { t -> animateFloatAsState(if (t == selected) 1f else 0f, tween(520, easing = SuaveEasing), label = "pesoPestana") }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         val forma = CircleShape
         Box(Modifier.weight(1f).height(56.dp)) {
@@ -366,12 +368,22 @@ fun FilaSilencio(
 /** Interruptor nativo de Material 3 (TalkBack, tamaño de letra y gestos del sistema) con los colores de Silencio. */
 @Composable
 fun InterruptorSilencio(activado: Boolean, onChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier) {
-    androidx.compose.material3.Switch(
-        checked = activado, onCheckedChange = onChange, modifier = modifier,
-        colors = androidx.compose.material3.SwitchDefaults.colors(
-            checkedThumbColor = LectorColors.Bg, checkedTrackColor = LectorColors.Text, checkedBorderColor = Color.Transparent,
-            uncheckedThumbColor = LectorColors.Muted, uncheckedTrackColor = LectorColors.CardHigh, uncheckedBorderColor = Color.Transparent,
-        ),
+    val acento = MaterialTheme.colorScheme.primary
+    val pista = androidx.compose.animation.animateColorAsState(if (activado) acento else LectorColors.CardHigh, tween(250), label = "pistaInterruptor")
+    val sitio = animateFloatAsState(if (activado) 1f else 0f, if (Mov.reducido) androidx.compose.animation.core.snap() else tween(420, easing = ReboteEasing), label = "interruptor")
+    val linea = LectorColors.Linea
+    // Apagado, la bola blanca sobre pista clara se distingue por su sombra; encendido, por el color de la pista.
+    val bola = if (activado) com.example.lector.textoSobre(acento) else if (TemaActual.oscuro) LectorColors.Muted else Color.White
+    Box(
+        modifier.then(if (onChange != null) Modifier.toggleable(activado, remember { MutableInteractionSource() }, null, role = Role.Switch, onValueChange = onChange) else Modifier)
+            .size(50.dp, 30.dp).drawBehind {
+                val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+                drawRoundRect(pista.value, cornerRadius = r)
+                if (!activado) drawRoundRect(linea, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                val c = Offset(15.dp.toPx() + 20.dp.toPx() * sitio.value, size.height / 2)
+                drawCircle(Color.Black.copy(alpha = 0.14f), 12.5.dp.toPx(), Offset(c.x, c.y + 1.dp.toPx()))
+                drawCircle(bola, 12.dp.toPx(), c)
+            },
     )
 }
 

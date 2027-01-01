@@ -147,14 +147,15 @@ fun ExplorarScreen(
                 targetState = sub,
                 transitionSpec = {
                     if (Mov.reducido) fadeIn(tween(120)) togetherWith fadeOut(tween(100))
-                    else {
-                        val dir = if (targetState > initialState) 1 else -1
-                        (slideInHorizontally(Muelles.espacial()) { it / 5 * dir } + fadeIn(Muelles.efectosLento())) togetherWith
-                            (slideOutHorizontally(Muelles.espacial()) { -it / 5 * dir } + fadeOut(tween(140)))
-                    }
+                    else androidx.compose.animation.EnterTransition.None togetherWith fadeOut(tween(70))
                 },
                 label = "subExplorar",
             ) { pestana ->
+                // Las filas llegan una tras otra del lado de la sub-pestaña nueva; al abrir Explorar entran con la pantalla.
+                val de = (transition.segment.initialState as? Int) ?: pestana
+                val reloj = remember { if (de == pestana || !Fx.activas) null else Entrada(if (pestana > de) 20.dp else (-20).dp, 0.dp, paso = 40, dura = 480) }
+                LaunchedEffect(reloj) { reloj?.correr() }
+                CompositionLocalProvider(LocalEntrada provides (reloj ?: LocalEntrada.current)) {
                 // Cada pestaña recuerda por dónde iba.
                 guarda.SaveableStateProvider(pestana) { when (pestana) {
                     0 -> FuentesTab(
@@ -168,6 +169,7 @@ fun ExplorarScreen(
                     )
                     else -> MigrarTab(ext, almacen, onMigrar) { onRuta(Ruta.MigracionesRecientes) }
                 } }
+                }
             }
             }
         }
@@ -1216,7 +1218,7 @@ private fun MigrarTab(
             .toSortedMap(compareBy { it.lowercase() })
     }
     val abajo = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    ListaPiezas(contentPadding = PaddingValues(top = LocalArriba.current, bottom = abajo + 190.dp)) {
+    LazyColumn(contentPadding = PaddingValues(top = LocalArriba.current, bottom = abajo + 190.dp)) {
         // Recientes: las últimas migraciones y el acceso al historial completo.
         if (recientes.isNotEmpty()) item(key = "recientes") {
             Row(Modifier.padding(horizontal = MargenLateral).padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {

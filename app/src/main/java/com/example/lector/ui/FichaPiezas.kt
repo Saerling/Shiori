@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -177,11 +178,15 @@ fun BotonBarraFicha(icono: androidx.compose.ui.graphics.vector.ImageVector, desc
 @Composable
 fun DatosFicha(datos: List<Pair<String, String>>, modifier: Modifier = Modifier) {
     val forma = SuaveShape(26.dp)
-    Row(modifier.fillMaxWidth().clip(forma).background(LectorColors.Card).contorno(forma).padding(horizontal = 8.dp, vertical = 14.dp)) {
+    val raya = LectorColors.Linea
+    Row(modifier.fillMaxWidth().clip(forma).background(LectorColors.Card).contorno(forma).padding(start = 4.dp, end = 10.dp, top = 14.dp, bottom = 14.dp)) {
         datos.forEach { (etiqueta, valor) ->
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                LText(valor, EstiloFilaTitulo.copy(fontSize = 17.sp, textAlign = TextAlign.Center), maxLines = 1)
-                LText(etiqueta, EstiloDatos.copy(textAlign = TextAlign.Center), color = LectorColors.Muted, maxLines = 1)
+            Column(
+                Modifier.weight(if (valor.length > 9) 1.5f else 1f).drawBehind { if (etiqueta != datos.first().first) drawRect(raya, size = androidx.compose.ui.geometry.Size(1.dp.toPx(), size.height)) }
+                    .padding(start = 13.dp, top = 2.dp, bottom = 2.dp),
+            ) {
+                LText(etiqueta, EstiloDatos.copy(fontSize = 12.5.sp), color = LectorColors.Muted, maxLines = 1)
+                LText(valor, EstiloFilaTitulo.copy(fontSize = 17.sp), maxLines = 1)
             }
         }
     }
