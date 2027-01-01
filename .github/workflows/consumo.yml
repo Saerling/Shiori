@@ -58,7 +58,7 @@ jobs:
         escena: ${{ fromJSON(inputs.escenas || '["busqueda","larga","normal","manga","biblioteca"]') }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: consumo-apk, path: apk }
       - run: pip install pillow
       - name: Activar KVM
