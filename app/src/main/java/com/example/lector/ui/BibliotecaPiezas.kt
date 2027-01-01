@@ -88,7 +88,7 @@ private fun Insignias(c: Comic, almacen: Almacen, descargas: Int, modifier: Modi
 
 @Composable
 private fun Insignia(texto: String, fondo: Color, tinta: Color) {
-    Box(Modifier.defaultMinSize(25.dp, 23.dp).clip(SuaveShape(8.dp)).background(fondo).padding(horizontal = 7.dp), Alignment.Center) {
+    Box(Modifier.defaultMinSize(25.dp, 23.dp).background(fondo, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp), Alignment.Center) {
         Text(texto, color = tinta, style = EstiloDatos.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
     }
 }

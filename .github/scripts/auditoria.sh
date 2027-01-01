@@ -54,6 +54,7 @@ pantallas() {
   ir probar-pantalla:Search; arriba2; punto Migrar && adb shell input swipe $((W/4)) ${P#* } $((W*3/4)) ${P#* } 200; sleep 1; tocar Fuentes; mantener "Prueba 1001" && { cap fuente-mantener; atras; }
   ir probar-pantalla:Search; tocar "Prueba 1001" && { sleep 5; pasear catalogo; mantener "Tira normal|Resultado 1 de*" && { cap catalogo-mantener; atras; }; }
   ir probar-pantalla:Library; tocar "El villano loco|Las conspiraciones" && { sleep 4; pasear ficha; bajar; cap ficha-3
+    tocar "Seguimiento" && { cap ficha-seguimiento; atras; }
     mantener "Capítulo 3*" && { cap ficha-seleccion; atras; }
     for k in 1 2 3 4; do adb shell input swipe $((W/2)) $((H*30/100)) $((W/2)) $((H*80/100)) 200; done; sleep 1
     tocar "Más|Más opciones|Opciones" && { cap ficha-menu; atras; }; }
