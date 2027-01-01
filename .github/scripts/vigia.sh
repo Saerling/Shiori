@@ -10,7 +10,7 @@ while sleep 5 && kill -0 $1 2>/dev/null; do
   if timeout 4 adb get-state 2>/dev/null | grep -q device; then mal=0; else mal=$((mal+1)); fi
   if [ $mal -ge 9 ]; then
     echo "EL EMULADOR SE APAGÓ"; tail -16 memoria-servidor.txt; sudo dmesg | grep -iE "segfault|oom|killed process|qemu|traps" | tail -12
-    echo "--- pila"; ls -la /mnt | tail -4; C=$(ls /mnt/core.* 2>/dev/null | head -1); [ -n "$C" ] && timeout 150 sudo gdb -batch -ex bt "$EX" "$C" > gdb.txt 2>&1; grep -nE "received signal|^#|^\* " gdb.txt | cut -c1-200 | head -45
+    echo "--- pila"; ls -la /mnt | tail -4; C=$(ls /mnt/core.* 2>/dev/null | head -1); [ -n "$C" ] && timeout 150 sudo gdb -batch -ex bt -ex 'x/4i $pc-9' -ex 'info registers rip rsi rdi rdx rcx rax' "$EX" "$C" > gdb.txt 2>&1; grep -nE "received signal|^#|^=>|^r[a-z]+ |^ +0x|^\* " gdb.txt | cut -c1-200 | head -45
     echo "--- app"; grep -vE "chatty|GC_|PackageManager" logcat-entero.txt | tail -25 | cut -c1-200
     grep -cE . gdb.txt; grep -m3 -i "terminated\|no such\|not found" gdb.txt; cp memoria-servidor.txt caps/ 2>/dev/null
     kill -9 $B $1 $(pgrep -P $1 | grep -v "^$$\$"); pkill -9 python3; pkill -9 adb; exit
