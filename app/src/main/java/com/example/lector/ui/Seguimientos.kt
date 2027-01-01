@@ -55,10 +55,12 @@ fun CuentasSeguimiento() {
     var version by remember { mutableIntStateOf(0) }
     var entrando by remember { mutableStateOf<Seguidores.Servicio?>(null) }
     @Suppress("UNUSED_VARIABLE") val v = version
-    Seguidores.todos.forEach { s ->
-        val con = s.conectado(ctx)
-        FilaAjuste(if (con) Icons.Rounded.Close else Icons.Rounded.Add, s.nombre, if (con) "Conectado · toca para salir" else "Toca para conectar") {
-            if (con) { s.salir(ctx); version++ } else entrando = s
+    ListaFilas {
+        Seguidores.todos.forEach { s ->
+            val con = s.conectado(ctx)
+            FilaAjuste(if (con) Icons.Rounded.Close else Icons.Rounded.Add, s.nombre, if (con) "Conectado · toca para salir" else "Toca para conectar") {
+                if (con) { s.salir(ctx); version++ } else entrando = s
+            }
         }
     }
     entrando?.let { s ->
