@@ -2,6 +2,7 @@
 # Lo que gasta Shiori al buscar y al leer, la versión de antes contra la de ahora, con fuentes de mentira (pruebas/).
 # $1 = escena: busqueda | larga | normal | manga | biblioteca. Necesita apk/{antes,ahora}.apk, apk/ahora-prueba.apk y apk/ext/*.apk.
 # cpu: CPU de la app. todo: CPU de la máquina virtual entera, que incluye lo que dibuja (el emulador no tiene GPU).
+bash .github/scripts/vigia.sh $$ &
 E=$1; VUELTAS=${2:-2}; PKG=com.example.lector.silencio; ACT=$PKG/com.example.lector.MainActivity; OUT=consumo-$E.txt; : > $OUT
 AY="python3 -I .github/scripts/consumo.py"
 TAM=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); W=${TAM%x*}; H=${TAM#*x}

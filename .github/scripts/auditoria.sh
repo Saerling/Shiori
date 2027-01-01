@@ -1,6 +1,7 @@
 #!/bin/bash
 # Recorre Shiori con una biblioteca llena y 400 extensiones y deja cada pantalla en el registro (IMG|nombre|n|webp en base64).
 # $1 = escena: noche | dia (letra grande) | tablet | movimiento (animaciones 6 veces más lentas, en tiras de fotogramas).
+bash .github/scripts/vigia.sh $$ &
 E=$1; PKG=com.example.lector.silencio; ACT=$PKG/com.example.lector.MainActivity; OUT=auditoria.txt; : > $OUT; mkdir -p caps
 AY="python3 -I .github/scripts/consumo.py"
 poner() { adb push "$1" /data/local/tmp/x >/dev/null; adb shell chmod 644 /data/local/tmp/x; adb shell run-as $PKG cp /data/local/tmp/x "$2"; }
