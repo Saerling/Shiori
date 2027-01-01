@@ -61,13 +61,11 @@ object Fx {
     val bucles: Boolean get() = activas && !Aspecto.ahorroFx
 }
 
-/** [p] de 0 a 1: aparece subiendo y creciendo un poco. Sin desenfoque: rehacerlo en cada fotograma era lo que más costaba y tapaba la letra. */
+/** [p] de 0 a 1: aparece subiendo. Sin desenfoque: rehacerlo en cada fotograma era lo que más costaba y tapaba la letra. */
 fun Modifier.entradaSuave(p: () -> Float): Modifier = this.graphicsLayer {
     val v = p()
     alpha = v
-    translationY = (1f - v) * 16.dp.toPx()
-    val s = 0.96f + 0.04f * v
-    scaleX = s; scaleY = s
+    translationY = (1f - v) * 22.dp.toPx()
 }
 
 /**
@@ -206,7 +204,8 @@ fun NumeroRodante(valor: String, estilo: TextStyle, modifier: Modifier = Modifie
  */
 @Composable
 fun TituloLetras(texto: String, estilo: TextStyle, modifier: Modifier = Modifier, color: Color = LectorColors.Text) {
-    val quieto = remember(texto) { !Fx.activas || texto.length > 28 || !TitulosVistos.vistos.add(texto) }
+    val entra = LocalEntrada.current != null
+    val quieto = remember(texto) { entra || !Fx.activas || texto.length > 28 || !TitulosVistos.vistos.add(texto) }
     if (quieto) { LText(texto, estilo, modifier, color = color, maxLines = 1); return }
     val a = remember(texto) { Animatable(0f) }
     LaunchedEffect(texto) { a.animateTo(1f, tween(260 + texto.length * 18, easing = LinearEasing)) }
@@ -227,6 +226,8 @@ fun TituloLetras(texto: String, estilo: TextStyle, modifier: Modifier = Modifier
  */
 @Composable
 fun rememberCascada(clave: String, piezas: Int = 6): (Int) -> Float {
+    val e = LocalEntrada.current
+    if (remember(clave) { e != null && !e.lista }) return { i -> e!!.de(i) }
     val ya = remember(clave) { !Fx.activas || !TitulosVistos.cascadas.add(clave) }
     val a = remember(clave) { Animatable(if (ya) 1f else 0f) }
     LaunchedEffect(clave) { if (!ya) { a.animateTo(1f, tween(320 + piezas * 45, easing = LinearEasing)) } }

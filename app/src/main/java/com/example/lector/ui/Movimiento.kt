@@ -36,6 +36,9 @@ import kotlinx.coroutines.delay
 @Composable
 fun Modifier.entrada(indice: Int, pasoMs: Int = 40, enLista: Boolean = false): Modifier {
     if (MovimientoReducido.activo) return this
+    // Mientras entra la pantalla, sus piezas las mueve ella (ui/EntradaPiezas.kt); esto queda para lo que llega después.
+    val e = LocalEntrada.current
+    if (remember { e != null && !e.lista }) return this
     var visto by rememberSaveable { mutableStateOf(false) }
     val quieto = remember { visto || (enLista && indice >= 12) }
     if (quieto) return this

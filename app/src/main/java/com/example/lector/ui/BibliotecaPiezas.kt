@@ -48,7 +48,7 @@ fun CabeceraCambiante(cantidad: Int, seleccion: @Composable (Int) -> Unit, norma
     if (cantidad > 0) ultima[0] = cantidad
     val ms = if (Mov.reducido) 0 else 160
     AnimatedContent(
-        cantidad > 0, transitionSpec = { (fadeIn(tween(ms)) togetherWith fadeOut(tween(ms))) using null },
+        cantidad > 0, Modifier.pieza(0), transitionSpec = { (fadeIn(tween(ms)) togetherWith fadeOut(tween(ms))) using null },
         contentAlignment = Alignment.CenterStart, label = "cabecera",
     ) { sel ->
         if (sel) Box(Modifier.fillMaxWidth().heightIn(min = with(LocalDensity.current) { alto.toDp() }), Alignment.CenterStart) { seleccion(if (cantidad > 0) cantidad else ultima[0]) }

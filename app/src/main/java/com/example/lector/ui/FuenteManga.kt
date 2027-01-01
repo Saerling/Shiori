@@ -64,7 +64,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.DropdownMenuItem
+import com.example.lector.ui.OpcionMenu as DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -620,7 +620,7 @@ fun FichaMangaScreen(
                                 )
                                 opciones.forEach { (texto, caps) ->
                                     DropdownMenuItem(
-                                        text = { Text(texto) },
+                                        icono = Iconos.Descargar, text = { Text(texto) },
                                         onClick = { menuDescarga = false; Descargas.encolar(ctx, f, manga.url, tituloFicha, caps) },
                                     )
                                 }
@@ -648,15 +648,14 @@ fun FichaMangaScreen(
                 if (comic != null) item(key = "ajustesManga", contentType = "ajustesManga") {
                     val vinculado = remember(almacen.version) { almacen.seguimientoDe(comic.id) }
                     val vinculos = remember(almacen.version, otrosSeguimientos) {
-                        com.example.lector.Seguidores.todos.count { it.conectado(ctx) && com.example.lector.Seguidores.vinculo(ctx, it, comic.id) != null } +
-                            (if (vinculado != null && almacen.anilistToken != null) 1 else 0)
+                        listOfNotNull("AniList".takeIf { vinculado != null }) +
+                            com.example.lector.Seguidores.todos.filter { it.conectado(ctx) && com.example.lector.Seguidores.vinculo(ctx, it, comic.id) != null }.map { it.nombre }
                     }
                     val categorias = remember(almacen.version, comic.id, dialogoCats) {
                         val ids = almacen.asignaciones()[comic.id].orEmpty(); almacen.categorias().filter { it.id in ids }.joinToString(", ") { it.nombre }
                     }
                     ListaFilas(Modifier.entradaSuave { cas(6) }) {
-                        FilaSilencio(Icons.Rounded.Refresh, "Seguimiento", if (vinculos > 0) plural(vinculos, "servicio vinculado", "servicios vinculados") else "Sin vincular", { otrosSeguimientos = true })
-                        FilaSilencio(Icons.Rounded.CheckCircle, "AniList", vinculado?.titulo ?: "Vincular con su serie", { seguimiento = true })
+                        FilaSilencio(Icons.Rounded.Refresh, "Seguimiento", if (vinculos.isNotEmpty()) vinculos.joinToString(", ") else "AniList, MyAnimeList, Kitsu y otros", { otrosSeguimientos = true })
                         FilaSilencio(Icons.Rounded.Menu, "Categorías", categorias.ifEmpty { "Sin categoría" }, { dialogoCats = true })
                     }
                 }
@@ -933,22 +932,17 @@ fun FichaMangaScreen(
                 Spacer(Modifier.width(8.dp))
             }
             PastillaCabecera(relleno = LectorColors.Card.copy(alpha = 0.78f)) {
-            BotonCabecera(Iconos.Globo, "Abrir la web", onClick = abrirNavegador)
+            BotonCabecera(Icons.Rounded.Share, "Compartir") { compartirTexto(ctx, if (urlWeb != null) "$tituloFicha\n$urlWeb" else tituloFicha) }
             Box {
                 BotonCabecera(Icons.Rounded.MoreVert, "Más") { menuFicha = true }
                 MenuShiori(expanded = menuFicha, onDismissRequest = { menuFicha = false }) {
-                    @Composable fun op(t: String, accion: () -> Unit) = DropdownMenuItem(text = { Text(t) }, onClick = { menuFicha = false; accion() })
-                    op("Actualizar") { refrescando = true; recarga++ }
-                    urlWeb?.let { u -> op("Compartir") { compartirTexto(ctx, "$tituloFicha\n$u") } }
-                    op("Buscar en otras fuentes") { alBuscarGlobal(tituloFicha) }
-                    if (enBiblioteca != null) {
-                        op("Editar información") { editarInfo = true }
-                        op("Categorías") { dialogoCats = true }
-                        op("Migrar a otra fuente") { migrando = true }
-                        op("Unir con otra fuente") { combinando = true }
-                    }
-                    op("Notas") { editandoNotas = true }
-                    if (fi != null && fi.capitulos.isNotEmpty()) op("Vista previa de páginas") {
+                    @Composable fun op(t: String, icono: androidx.compose.ui.graphics.vector.ImageVector, mal: Boolean = false, accion: () -> Unit) =
+                        DropdownMenuItem(text = { Text(t) }, icono = icono, mal = mal, onClick = { menuFicha = false; accion() })
+                    if (enBiblioteca != null) op("Editar información y portada", Icons.Rounded.Edit) { editarInfo = true }
+                    op("Abrir la web", Iconos.Globo) { abrirNavegador() }
+                    op("Actualizar", Icons.Rounded.Refresh) { refrescando = true; recarga++ }
+                    op("Notas", Icons.Rounded.Create) { editandoNotas = true }
+                    if (fi != null && fi.capitulos.isNotEmpty()) op("Vista previa de páginas", Icons.Rounded.AccountBox) {
                         // Queda justo antes de los capítulos (o de los parecidos, en tablet).
                         val sitio = 2 + listOf(generos.isNotEmpty(), comic != null, notas.isNotBlank()).count { it } + 1
                         if (vistaPrevia == null && !cargandoVista) {
@@ -967,19 +961,28 @@ fun FichaMangaScreen(
                     }
                     // Los dos van tras los capítulos: al final de la lista (en el móvil, antes del hueco de carga).
                     val finExtras = if (dosColumnas) 1 else 2
-                    op("Parecidos en la fuente") {
+                    RayaMenu()
+                    op("Buscar en otras fuentes", Icons.Rounded.Search) { alBuscarGlobal(tituloFicha) }
+                    if (enBiblioteca != null) {
+                        op("Migrar a otra fuente", Icons.Rounded.ArrowForward) { migrando = true }
+                        op("Unir con otra fuente", Icons.Rounded.Add) { combinando = true }
+                        op("Categorías", Icons.Rounded.Menu) { dialogoCats = true }
+                    }
+                    op("Parecidos en la fuente", Icons.Rounded.FavoriteBorder) {
                         if (fi == null) Avisos.mostrar("La ficha aún se está cargando")
                         else scope.launch { listaCab.animateScrollToItem((listaCab.layoutInfo.totalItemsCount - finExtras - 1).coerceAtLeast(0), -margenBarra) }
                     }
-                    op("Ver recomendaciones") {
+                    op("Ver recomendaciones", Icons.Rounded.Star) {
                         pedirExtras = true
                         if (fi == null) Avisos.mostrar("La ficha aún se está cargando")
                         else if (recomendaciones?.isEmpty() == true) Avisos.mostrar("No hay recomendaciones para este manga")
                         else scope.launch { listaCab.animateScrollToItem((listaCab.layoutInfo.totalItemsCount - finExtras).coerceAtLeast(0), -margenBarra) }
                     }
-                    op("Abrir carpeta") { abrirCarpeta(ctx, com.example.lector.CarpetaApp.descargas(ctx)) }
-                    op("Limpiar manga") { limpiar = true }
-                    if (ext.configurables(f.pkg).any { it.id == f.id }) op("Ajustes de la fuente") { ajustesFuente = true }
+                    RayaMenu()
+                    op("Abrir carpeta", Icons.Rounded.List) { abrirCarpeta(ctx, com.example.lector.CarpetaApp.descargas(ctx)) }
+                    if (ext.configurables(f.pkg).any { it.id == f.id }) op("Ajustes de la fuente", Icons.Rounded.Settings) { ajustesFuente = true }
+                    op("Limpiar manga", Icons.Rounded.Clear) { limpiar = true }
+                    if (enBiblioteca != null) op("Quitar de la biblioteca", Icons.Rounded.Delete, mal = true) { alternarBiblioteca() }
                 }
             }
             }
@@ -1169,6 +1172,7 @@ fun FichaMangaScreen(
     if (otrosSeguimientos && comic != null) DialogoServicios(
         comic.id, tituloFicha, { otrosSeguimientos = false }, almacen,
         leidoLocal = leidoHasta(), alTraer = { n -> traerProgreso(n) },
+        alAnilist = { otrosSeguimientos = false; seguimiento = true },
     )
     // Combinar con otra entrada de la biblioteca (de otra fuente): primero las de título parecido.
     if (combinando && f != null) {
@@ -1341,7 +1345,7 @@ private fun VisorPortada(
                 if (comic != null) TextButton(onClick = { elegirImagen.launch("image/*") }) { Text("Cambiar", color = Color.White) }
             }
             // Esta ventana tapa la de la app: los avisos («Guardada…») también salen aquí.
-            AvisosHost(Modifier.align(Alignment.TopCenter))
+            AvisosHost(Modifier.align(Alignment.BottomCenter))
         }
     }
 }

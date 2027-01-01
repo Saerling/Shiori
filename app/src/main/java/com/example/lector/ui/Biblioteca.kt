@@ -34,10 +34,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import com.example.lector.ui.ListaPiezas as LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import com.example.lector.ui.RejillaPiezas as LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -49,7 +49,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.DropdownMenuItem
+import com.example.lector.ui.OpcionMenu as DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -248,6 +248,15 @@ fun BibliotecaScreen(
 
     fun alternar(c: Comic) { seleccion = if (c.id in seleccion) seleccion - c.id else seleccion + c.id }
 
+    // Mantener pulsada una portada abre su menú; «Escoger varias» pasa a la selección múltiple.
+    var menuDe by remember { mutableStateOf<Pair<Comic, androidx.compose.ui.geometry.Rect?>?>(null) }
+    var editar by remember { mutableStateOf<Comic?>(null) }
+    // Lo que tocan las hojas de categorías y de quitar cuando salen de ese menú, sin selección.
+    var deMenu by remember { mutableStateOf(emptyList<Comic>()) }
+    val acciones = com.example.lector.ui.home.rememberAccionesInicio(almacen, ext, com.example.lector.ui.home.rememberOcultosInicio())
+    val pulso = androidx.compose.ui.platform.LocalHapticFeedback.current
+    fun largo(c: Comic) { pulso.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); if (enSeleccion) alternar(c) else menuDe = c to OrigenToque.rect }
+
     val filtrosActivos = listOf(almacen.fDescargados, almacen.fSinLeer, almacen.fEmpezados, almacen.fTerminados, almacen.fSeguimiento, almacen.fLocales)
         .count { it != com.example.lector.Tri.IGNORAR }
 
@@ -315,27 +324,27 @@ fun BibliotecaScreen(
                     Box {
                         BotonCabecera(Icons.Rounded.MoreVert, "Más", false) { menu = true }
                         MenuShiori(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Text("Buscar capítulos nuevos") }, onClick = { menu = false; Actualizador.iniciar(ctx) })
+                            DropdownMenuItem(icono = Icons.Rounded.Refresh, text = { Text("Buscar capítulos nuevos") }, onClick = { menu = false; Actualizador.iniciar(ctx) })
                             if (grupoActual.revision != null && grupos.size > 1) {
                                 DropdownMenuItem(
-                                    text = { Text("Actualizar «${grupoActual.nombre}»") },
+                                    icono = Icons.Rounded.Refresh, text = { Text("Actualizar «${grupoActual.nombre}»") },
                                     onClick = { menu = false; revisarPestana() },
                                 )
                             }
                             DropdownMenuItem(
-                                text = { Text("Abrir una entrada al azar") },
+                                icono = Icons.Rounded.Star, text = { Text("Abrir una entrada al azar") },
                                 onClick = {
                                     menu = false
                                     grupoActual.comics.randomOrNull()?.let(alAbrir) ?: Avisos.mostrar("No hay nada en esta pestaña")
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text(if (mostrarOcultas) "Esconder categorías ocultas" else "Mostrar categorías ocultas") },
+                                icono = if (mostrarOcultas) Iconos.OjoTachado else Iconos.Ojo, text = { Text(if (mostrarOcultas) "Esconder categorías ocultas" else "Mostrar categorías ocultas") },
                                 onClick = { menu = false; mostrarOcultas = !mostrarOcultas },
                             )
-                            DropdownMenuItem(text = { Text("Editar categorías") }, onClick = { menu = false; alEditarCategorias() })
-                            DropdownMenuItem(text = { Text("Añadir cómic (.cbz)") }, onClick = { menu = false; alAnadir() })
-                            DropdownMenuItem(text = { Text("Añadir carpeta de imágenes") }, onClick = { menu = false; alAnadirCarpeta() })
+                            DropdownMenuItem(icono = Icons.Rounded.Edit, text = { Text("Editar categorías") }, onClick = { menu = false; alEditarCategorias() })
+                            DropdownMenuItem(icono = Icons.Rounded.Add, text = { Text("Añadir cómic (.cbz)") }, onClick = { menu = false; alAnadir() })
+                            DropdownMenuItem(icono = Icons.Rounded.AddCircle, text = { Text("Añadir carpeta de imágenes") }, onClick = { menu = false; alAnadirCarpeta() })
                         }
                     }
                     }
@@ -357,7 +366,7 @@ fun BibliotecaScreen(
                 val cuentas = remember(grupos) { grupos.map { it.comics.size } }
                 LibraryTabChips(
                     etiquetas, if (almacen.conteoCategorias) cuentas else null,
-                    pager.currentPage, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
+                    pager.currentPage, modifier = Modifier.pieza(1).padding(top = 2.dp, bottom = 12.dp),
                     onSelect = { i ->
                         scope.launch {
                             if (Mov.reducido) pager.scrollToPage(i) else pager.animateScrollToPage(i, animationSpec = Muelles.espacialLento())
@@ -391,7 +400,7 @@ fun BibliotecaScreen(
                                 FilaBiblioteca(
                                     c, almacen, c.id in seleccion, descargasDe(c), if (c.enLinea) idiomaDe[c.fuenteId] else null,
                                     onClick = { if (enSeleccion) alternar(c) else alAbrir(c) },
-                                    onLargo = { alternar(c) }, onContinuar = { alLeer(c) },
+                                    onLargo = { largo(c) }, onContinuar = { alLeer(c) },
                                 )
                             }
                         }
@@ -414,7 +423,7 @@ fun BibliotecaScreen(
                                     c, almacen, almacen.vista, c.id in seleccion, descargasDe(c),
                                     if (c.enLinea) idiomaDe[c.fuenteId] else null,
                                     onClick = { if (enSeleccion) alternar(c) else alAbrir(c) },
-                                    onLargo = { alternar(c) }, onContinuar = { alLeer(c) },
+                                    onLargo = { largo(c) }, onContinuar = { alLeer(c) },
                                 )
                             }
                         }
@@ -442,13 +451,25 @@ fun BibliotecaScreen(
                 },
             )
             MenuShiori(expanded = menuDescarga, onDismissRequest = { menuDescarga = false }) {
-                DropdownMenuItem(text = { Text("Siguiente capítulo sin leer") }, onClick = { menuDescarga = false; descargar(true, 1) })
-                DropdownMenuItem(text = { Text("Siguientes 5 sin leer") }, onClick = { menuDescarga = false; descargar(true, 5) })
-                DropdownMenuItem(text = { Text("Todos los no leídos") }, onClick = { menuDescarga = false; descargar(true, null) })
-                DropdownMenuItem(text = { Text("Todos") }, onClick = { menuDescarga = false; descargar(false, null) })
+                DropdownMenuItem(icono = Iconos.Descargar, text = { Text("Siguiente capítulo sin leer") }, onClick = { menuDescarga = false; descargar(true, 1) })
+                DropdownMenuItem(icono = Iconos.Descargar, text = { Text("Siguientes 5 sin leer") }, onClick = { menuDescarga = false; descargar(true, 5) })
+                DropdownMenuItem(icono = Iconos.Descargar, text = { Text("Todos los no leídos") }, onClick = { menuDescarga = false; descargar(true, null) })
+                DropdownMenuItem(icono = Iconos.Descargar, text = { Text("Todos") }, onClick = { menuDescarga = false; descargar(false, null) })
             }
         }
     }
+
+    MenuPortada(menuDe, { menuDe = null }) { c ->
+        val uno = listOf(c)
+        AccionesPortada(
+            ver = { alAbrir(c) }, compartir = { acciones.compartir(c) }, marcar = { acciones.marcar(uno, it) }, descargar = { acciones.descargar(uno, it) },
+            categorias = { deMenu = uno; dialogoCategorias = true }, editar = { editar = c }, escogerVarias = { seleccion = setOf(c.id) },
+            quitar = { deMenu = uno; confirmarBorrado = true },
+            migrar = if (c.enLinea) ({ alMigrar(c) }) else null, seguimiento = if (!c.enLinea) ({ seguimiento = c }) else null,
+            quitarDelHistorial = { acciones.quitarDelHistorial(uno) },
+        )
+    }
+    editar?.let { c -> com.example.lector.ui.home.DialogoEditarInicio(c, almacen) { editar = null } }
 
     // ---- Hoja: Filtro / Ordenar / Mostrar ----
     if (hoja) {
@@ -503,6 +524,8 @@ fun BibliotecaScreen(
 
     // ---- Categorías de los seleccionados (todos / algunos / ninguno) ----
     if (dialogoCategorias) {
+        val seleccionados = deMenu.ifEmpty { seleccionados }
+        fun cerrar() { dialogoCategorias = false; deMenu = emptyList() }
         val ids = seleccionados.map { it.id }
         val inicial = remember {
             categorias.associate { cat ->
@@ -516,7 +539,7 @@ fun BibliotecaScreen(
         }
         var estados by remember { mutableStateOf(inicial) }
         DialogoAlerta(
-            onDismissRequest = { dialogoCategorias = false },
+            onDismissRequest = { cerrar() },
             title = { Text("Categorías") },
             text = {
                 Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
@@ -542,13 +565,13 @@ fun BibliotecaScreen(
                     val quitar = estados.filter { it.value == ToggleableState.Off }.keys
                     almacen.modificarCategorias(ids.toSet(), agregar, quitar)
                     seleccion = emptySet()
-                    dialogoCategorias = false
+                    cerrar()
                 }) { Text("Guardar") }
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { dialogoCategorias = false; alEditarCategorias() }) { Text("Editar") }
-                    TextButton(onClick = { dialogoCategorias = false }) { Text("Cancelar") }
+                    TextButton(onClick = { cerrar(); alEditarCategorias() }) { Text("Editar") }
+                    TextButton(onClick = { cerrar() }) { Text("Cancelar") }
                 }
             },
         )
@@ -556,10 +579,12 @@ fun BibliotecaScreen(
 
     // ---- Quitar de la biblioteca ----
     if (confirmarBorrado) {
+        val seleccionados = deMenu.ifEmpty { seleccionados }
+        fun cerrar() { confirmarBorrado = false; deMenu = emptyList() }
         var tambienDescargas by remember { mutableStateOf(false) }
         val unico = seleccionados.singleOrNull()
         DialogoAlerta(
-            onDismissRequest = { confirmarBorrado = false },
+            onDismissRequest = { cerrar() },
             title = { Text("Quitar de la biblioteca") },
             text = {
                 Column {
@@ -585,10 +610,10 @@ fun BibliotecaScreen(
                         almacen.eliminarVarios(lista.mapTo(HashSet()) { it.id })
                     }
                     seleccion = emptySet()
-                    confirmarBorrado = false
+                    cerrar()
                 }) { Text("Quitar") }
             },
-            dismissButton = { TextButton(onClick = { confirmarBorrado = false }) { Text("Cancelar") } },
+            dismissButton = { TextButton(onClick = { cerrar() }) { Text("Cancelar") } },
         )
     }
 

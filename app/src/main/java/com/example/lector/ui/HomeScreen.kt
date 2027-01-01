@@ -7,7 +7,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import com.example.lector.ui.ListaPiezas as LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +48,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material3.DropdownMenuItem
+import com.example.lector.ui.OpcionMenu as DropdownMenuItem
 
 /*
  * Inicio: lo último que lees, a sangre hasta el borde de arriba; «Seguir leyendo» y, debajo, «Mostrar»: en curso, sin leer, leídos
@@ -99,6 +100,9 @@ fun HomeScreen(
     var elegida by rememberSaveable { mutableStateOf<Muestra?>(null) }
     val muestra = elegida?.takeIf { it in conAlgo } ?: conAlgo.first()
     val mostrados = when (muestra) { Muestra.EN_CURSO -> enCurso; Muestra.SIN_LEER -> sinLeer; Muestra.LEIDO -> leidos; Muestra.RECIENTES -> recientes }
+    // Al escoger otra, sus portadas entran una tras otra.
+    val relojes = remember { androidx.compose.runtime.mutableStateMapOf<Muestra, Entrada>() }
+    val ambito = rememberCoroutineScope()
     // «Ver todo»: la cuadrícula se despliega en su sitio
     var verTodo by rememberSaveable { mutableStateOf(false) }
 
@@ -111,9 +115,10 @@ fun HomeScreen(
     val descargas = remember(almacen.version, com.example.lector.Descargas.version.value) { almacen.conteoDescargas() }
     val fuentes = ext?.fuentes.orEmpty()
     val idiomaDe = remember(fuentes) { fuentes.associate { it.id to it.lang } }
-    // ---- Selección múltiple (Komikku): mantener pulsado selecciona; «⋮» abre el resto de acciones ----
+    // ---- Mantener pulsada una portada abre su menú; «Escoger varias» pasa a la selección múltiple ----
     var seleccion by remember { mutableStateOf(emptySet<String>()) }
     var hojaMas by remember { mutableStateOf(false) }
+    var menuDe by remember { mutableStateOf<Pair<Comic, androidx.compose.ui.geometry.Rect?>?>(null) }
     val haptic = LocalHapticFeedback.current
     var categoriasDe by remember { mutableStateOf<List<String>?>(null) }
     var editar by remember { mutableStateOf<Comic?>(null) }
@@ -136,7 +141,7 @@ fun HomeScreen(
     val toque: (Comic) -> Unit = { c -> if (enSeleccion) alternar(c) else onOpen(c) }
     val pulsacionLarga: (Comic) -> Unit = { c ->
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        if (enSeleccion) alternar(c) else seleccion = setOf(c.id)
+        if (enSeleccion) alternar(c) else menuDe = c to OrigenToque.rect
     }
     val leerOSel: (Comic) -> Unit = { c -> if (enSeleccion) alternar(c) else onRead(c) }
 
@@ -150,7 +155,7 @@ fun HomeScreen(
         HoraSobrePortada(lazylistState, aSangre && !enSeleccion)
         val enTarjetas = remember(aSangre, featured, seguir) { if (aSangre) seguir else listOf(featured) + seguir }
         val filas = remember(mostrados, verTodo, columnas) { (if (verTodo) mostrados else mostrados.take(columnas * 2)).chunked(columnas) }
-        LazyColumn(state = lazylistState, contentPadding = PaddingValues(bottom = 190.dp)) {
+        LazyColumn(state = lazylistState, desde = 0, contentPadding = PaddingValues(bottom = 190.dp)) {
             item(key = "cabecera", contentType = "cabecera") {
                 val cabecera = @Composable { CabeceraInicio(novedad?.nuevos ?: 0, aSangre, onNovedades, onAdd) }
                 if (aSangre) HeroeSangre(
@@ -180,15 +185,19 @@ fun HomeScreen(
                 }
             }
             item(key = "mostrar", contentType = "chips") {
-                LibraryTabChips(conAlgo.map { it.nombre }, null, conAlgo.indexOf(muestra), modifier = Modifier.entraConHojear(4).padding(bottom = 14.dp), onSelect = { elegida = conAlgo[it] })
+                LibraryTabChips(conAlgo.map { it.nombre }, null, conAlgo.indexOf(muestra), modifier = Modifier.entraConHojear(4).padding(bottom = 14.dp), onSelect = {
+                    if (conAlgo[it] != muestra && Fx.activas) Entrada.cambio().let { e -> relojes.clear(); relojes[conAlgo[it]] = e; ambito.launch { e.correr() } }
+                    elegida = conAlgo[it]
+                })
             }
             items(filas.size, key = { "m_" + filas[it].first().id }, contentType = { "cuadricula" }) { i ->
+                val llega = relojes[muestra]
                 Row(
                     Modifier.animarItem(this).entraConHojear(5).padding(horizontal = MargenLateral).padding(bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(HuecoTarjetas),
                 ) {
                     filas[i].forEach { c ->
-                        Box(Modifier.weight(1f)) {
+                        Box(Modifier.weight(1f).pieza(i * columnas + filas[i].indexOf(c), llega)) {
                             CeldaBiblioteca(
                                 c, almacen, com.example.lector.Vista.CUADRICULA_COMODA, c.id in seleccion, if (c.enLinea) descargas["${c.fuenteId}|${c.urlManga}"] ?: 0 else 0,
                                 if (c.enLinea) idiomaDe[c.fuenteId] else null, onClick = { toque(c) }, onLargo = { pulsacionLarga(c) }, onContinuar = { leerOSel(c) },
@@ -252,17 +261,27 @@ fun HomeScreen(
                 },
             )
             MenuShiori(expanded = menuDescarga, onDismissRequest = { menuDescarga = false }) {
-                DropdownMenuItem(text = { Text("Siguiente capítulo sin leer") }, onClick = {
+                DropdownMenuItem(icono = Iconos.Descargar, text = { Text("Siguiente capítulo sin leer") }, onClick = {
                     menuDescarga = false; val l = seleccionados; seleccion = emptySet(); acciones.descargar(l, 1)
                 })
-                DropdownMenuItem(text = { Text("Siguientes 5 sin leer") }, onClick = {
+                DropdownMenuItem(icono = Iconos.Descargar, text = { Text("Siguientes 5 sin leer") }, onClick = {
                     menuDescarga = false; val l = seleccionados; seleccion = emptySet(); acciones.descargar(l, 5)
                 })
-                DropdownMenuItem(text = { Text("Todos los no leídos") }, onClick = {
+                DropdownMenuItem(icono = Iconos.Descargar, text = { Text("Todos los no leídos") }, onClick = {
                     menuDescarga = false; val l = seleccionados; seleccion = emptySet(); acciones.descargar(l, null)
                 })
             }
         }
+    }
+
+    MenuPortada(menuDe, { menuDe = null }) { c ->
+        val uno = listOf(c)
+        AccionesPortada(
+            ver = { onOpen(c) }, compartir = { acciones.compartir(c) }, marcar = { acciones.marcar(uno, it) }, descargar = { acciones.descargar(uno, it) },
+            categorias = { categoriasDe = listOf(c.id) }, editar = { editar = c }, escogerVarias = { seleccion = setOf(c.id) },
+            quitar = if (onEliminar != null) ({ eliminar = uno }) else null,
+            quitarDeInicio = { acciones.quitarDeInicio(uno) }, quitarDelHistorial = { acciones.quitarDelHistorial(uno) },
+        )
     }
 
     if (hojaMas && seleccionados.isNotEmpty()) {

@@ -301,7 +301,7 @@ fun PaginaSilencio(
         }
     }
     Box(Modifier.fillMaxSize().fondoPantalla()) {
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).bajoLaHora().padding(bottom = 120.dp).anchoLectura()) {
+        ColumnaPiezas(Modifier.fillMaxSize().verticalScroll(scroll).bajoLaHora().padding(bottom = 120.dp).anchoLectura()) {
             Spacer(Modifier.height(60.dp))
             LText(titulo, LectorType.Display, modifier = Modifier.padding(horizontal = MargenLateral).graphicsLayer { alpha = 1f - alfa(); translationY = scroll.value * 0.25f }, maxLines = 2)
             Spacer(Modifier.height(10.dp))
@@ -314,7 +314,7 @@ fun PaginaSilencio(
             }
         }
         Row(Modifier.fillMaxWidth().bajoLaHora().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) BotonVidrio(Icons.Rounded.ArrowBack, "Atrás", onClick = onBack)
+            if (onBack != null) BotonVidrio(Icons.Rounded.ArrowBack, "Atrás", Modifier.botonPieza(), onClick = onBack)
             Spacer(Modifier.weight(1f))
             acciones()
         }

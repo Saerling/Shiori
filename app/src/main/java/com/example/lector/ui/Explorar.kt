@@ -36,7 +36,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import com.example.lector.ui.ListaPiezas as LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -46,7 +46,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.DropdownMenuItem
+import com.example.lector.ui.OpcionMenu as DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -181,7 +181,7 @@ fun ExplorarScreen(
         CabeceraBusqueda(
             progressProvider = progressProvider,
             title = "Explorar",
-            subtitle = resumen,
+            subtitle = resumen, modifier = Modifier.pieza(0),
             titleBlockHeight = AltoBloqueTitulo,
             trailing = if (sub == 3) null else {
                 {
@@ -207,10 +207,10 @@ fun ExplorarScreen(
                             Box {
                                 BotonCabecera(Icons.Rounded.MoreVert, "Más") { menu = true }
                                 MenuShiori(expanded = menu, onDismissRequest = { menu = false }) {
-                                    DropdownMenuItem(text = { Text("Búsqueda global") }, onClick = { menu = false; onBuscarGlobal() })
-                                    DropdownMenuItem(text = { Text("Listados de extensiones") }, onClick = { menu = false; onRuta(Ruta.ListadosExt) })
-                                    DropdownMenuItem(text = { Text("Idiomas") }, onClick = { menu = false; dialogoIdiomas = true })
-                                    DropdownMenuItem(text = { Text("Actualizar lista") }, onClick = {
+                                    DropdownMenuItem(icono = Icons.Rounded.Search, text = { Text("Búsqueda global") }, onClick = { menu = false; onBuscarGlobal() })
+                                    DropdownMenuItem(icono = Icons.Rounded.Menu, text = { Text("Listados de extensiones") }, onClick = { menu = false; onRuta(Ruta.ListadosExt) })
+                                    DropdownMenuItem(icono = Iconos.Globo, text = { Text("Idiomas") }, onClick = { menu = false; dialogoIdiomas = true })
+                                    DropdownMenuItem(icono = Icons.Rounded.Refresh, text = { Text("Actualizar lista") }, onClick = {
                                         menu = false
                                         Avisos.mostrar("Actualizando la lista…")
                                         ext.actualizarLista { fallo -> Avisos.mostrar(if (fallo == null) "Lista de extensiones al día" else "No se pudo leer $fallo") }
@@ -411,16 +411,16 @@ private fun FilaFuente(f: FuenteUI, fijada: Boolean, ext: ExtManager, onFuente: 
         )
         // La fila va de borde a borde: el menú se ancla con su margen, no pegado al canto de la pantalla.
         Box(Modifier.matchParentSize().padding(horizontal = MargenLateral)) { MenuShiori(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text(if (fijada) "Desanclar" else "Anclar") }, onClick = { menu = false; ext.alternarFijada(f.id) })
-            DropdownMenuItem(text = { Text("Desactivar") }, onClick = {
+            DropdownMenuItem(icono = Icons.Rounded.Star, text = { Text(if (fijada) "Desanclar" else "Anclar") }, onClick = { menu = false; ext.alternarFijada(f.id) })
+            DropdownMenuItem(icono = Iconos.OjoTachado, text = { Text("Desactivar") }, onClick = {
                 menu = false; ext.activar(f.id, false)
                 Avisos.mostrar("«${f.nombre}» desactivada. Se vuelve a activar desde su extensión")
             })
             DropdownMenuItem(
-                text = { Text(if (ext.sinAhorro(f.id)) "Volver a usar el ahorro de datos" else "Excluir del ahorro de datos") },
+                icono = Icons.Rounded.Settings, text = { Text(if (ext.sinAhorro(f.id)) "Volver a usar el ahorro de datos" else "Excluir del ahorro de datos") },
                 onClick = { menu = false; ext.alternarSinAhorro(f.id) },
             )
-            DropdownMenuItem(text = { Text("Información de la extensión") }, onClick = { menu = false; onInfoExt(f.pkg) })
+            DropdownMenuItem(icono = Icons.Rounded.Info, text = { Text("Información de la extensión") }, onClick = { menu = false; onInfoExt(f.pkg) })
         } }
     }
 }
@@ -1216,7 +1216,7 @@ private fun MigrarTab(
             .toSortedMap(compareBy { it.lowercase() })
     }
     val abajo = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    androidx.compose.foundation.lazy.LazyColumn(contentPadding = PaddingValues(top = LocalArriba.current, bottom = abajo + 190.dp)) {
+    ListaPiezas(contentPadding = PaddingValues(top = LocalArriba.current, bottom = abajo + 190.dp)) {
         // Recientes: las últimas migraciones y el acceso al historial completo.
         if (recientes.isNotEmpty()) item(key = "recientes") {
             Row(Modifier.padding(horizontal = MargenLateral).padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {

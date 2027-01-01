@@ -320,7 +320,7 @@ private fun FilaGesto(titulo: String, actual: AccionGesto, alElegir: (AccionGest
     Box { FilaSilencio(actual.icono, titulo, actual.titulo, { abierto = true })
         MenuShiori(expanded = abierto, onDismissRequest = { abierto = false }) {
             AccionGesto.entries.forEach { a ->
-                androidx.compose.material3.DropdownMenuItem(
+                OpcionMenu(
                     text = { Text(a.titulo) }, leadingIcon = { Icon(a.icono, null, tint = a.color) },
                     onClick = { abierto = false; alElegir(a) },
                 )

@@ -22,7 +22,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import com.example.lector.ui.ListaPiezas as LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -30,7 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.DropdownMenuItem
+import com.example.lector.ui.OpcionMenu as DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -214,19 +214,19 @@ fun ActualizacionesScreen(
                         MenuShiori(expanded = menu, onDismissRequest = { menu = false }) {
                             if (almacen.erroresActualizacion.isNotEmpty()) {
                                 DropdownMenuItem(
-                                    text = { Text("Errores de la última revisión (${almacen.erroresActualizacion.size})") },
+                                    icono = Icons.Rounded.Warning, text = { Text("Errores de la última revisión (${almacen.erroresActualizacion.size})") },
                                     onClick = { menu = false; verErrores = true },
                                 )
                             }
-                            DropdownMenuItem(text = { Text("Próximas actualizaciones") }, onClick = { menu = false; estadoAct.abrirProximos() })
+                            DropdownMenuItem(icono = Icons.Rounded.DateRange, text = { Text("Próximas actualizaciones") }, onClick = { menu = false; estadoAct.abrirProximos() })
                             if (filtros.hayFiltros) {
-                                DropdownMenuItem(text = { Text("Quitar los filtros") }, onClick = { menu = false; filtros.limpiar() })
+                                DropdownMenuItem(icono = Icons.Rounded.Clear, text = { Text("Quitar los filtros") }, onClick = { menu = false; filtros.limpiar() })
                             }
                             if (lista.isNotEmpty()) {
-                                DropdownMenuItem(text = { Text("Borrar la lista") }, onClick = { menu = false; confirmarLimpiar = true })
+                                DropdownMenuItem(icono = Icons.Rounded.Delete, mal = true, text = { Text("Borrar la lista") }, onClick = { menu = false; confirmarLimpiar = true })
                             }
                             DropdownMenuItem(
-                                text = { Text(if (Actualizador.corriendo) "Cancelar la revisión" else "Buscar capítulos nuevos") },
+                                icono = if (Actualizador.corriendo) Icons.Rounded.Close else Icons.Rounded.Refresh, text = { Text(if (Actualizador.corriendo) "Cancelar la revisión" else "Buscar capítulos nuevos") },
                                 onClick = { menu = false; if (Actualizador.corriendo) Actualizador.cancelar(ctx) else Actualizador.iniciar(ctx) },
                             )
                         }

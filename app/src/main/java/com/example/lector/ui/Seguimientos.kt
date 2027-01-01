@@ -303,6 +303,8 @@ fun DialogoServicios(
     almacen: com.example.lector.Almacen? = null,
     leidoLocal: Int = 0,
     alTraer: ((Int) -> Unit)? = null,
+    /** Abre la elección de la serie en AniList (también sin cuenta: queda vinculada). */
+    alAnilist: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -325,8 +327,10 @@ fun DialogoServicios(
     val pistas = remember(version, almacen?.version) { pistasDe(ctx, almacen, comicId) }
     DialogoShiori("Seguimiento", alCerrar) {
         val conectados = Seguidores.todos.filter { it.conectado(ctx) }
+        val enAnilist = almacen?.seguimientoDe(comicId)
         if (conectados.isEmpty() && pistas.isEmpty()) LText("Conecta AniList, MyAnimeList, Kitsu o MangaUpdates en Ajustes → Seguimiento.", LectorType.Body, Modifier.padding(10.dp), color = LectorColors.Muted)
         pistas.forEach { p -> key(p.clave + p.titulo) { TarjetaPista(p, leidoLocal, alTraer) { version++ } } }
+        if (alAnilist != null) OpcionPildora(if (enAnilist == null) "AniList: vincular con su serie…" else if (pistas.any { it.clave == "al" }) "AniList: cambiar de serie…" else "AniList: ${enAnilist.titulo}", false, onClick = alAnilist)
         conectados.filter { Seguidores.vinculo(ctx, it, comicId) == null }.forEach { s ->
             OpcionPildora("${s.nombre}: vincular…", buscando === s) { buscando = s; buscarEn(s) }
         }

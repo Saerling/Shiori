@@ -480,18 +480,6 @@ fun Inicio(
         else -> ""
     }
 
-    // Como en : al abrir una ficha (o un cómic) la página de debajo retrocede (se encoge y se apaga) con
-    // el muelle con el que se abre; al volver, avanza con una curva suave de 560 ms.
-    val abiertaEncima = detalleId != null || pila.isNotEmpty()
-    val retroceso = remember { androidx.compose.animation.core.Animatable(0f) }
-    // Si la de encima no crece desde una portada, la de debajo se apaga antes de que se lea la nueva (no se cruzan los textos).
-    val creceDePortada = remember { booleanArrayOf(false) }
-    LaunchedEffect(abiertaEncima) {
-        // HomeRecedeSpring / HomeReturnEase  (NavigationBuilder): escala 0,92 y alfa 0,45 (ver graphicsLayer).
-        if (abiertaEncima) retroceso.animateTo(1f, spring(dampingRatio = 0.88f, stiffness = 150f, visibilityThreshold = 0.001f))
-        else retroceso.animateTo(0f, tween(ContenedorCierreMs, easing = CierreEasing))
-    }
-
     // Páginas de la pila (o la capa «capa») ya quietas y a pantalla completa: lo que tienen debajo no se dibuja. En cuanto empiezan a
     // cerrarse, o al deslizar para volver, se vuelve a dibujar.
     val quietas = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
@@ -520,6 +508,8 @@ fun Inicio(
             }
     ) {
       // Todo lo que queda bajo la barra flotante: se graba para el cristal esmerilado de la barra y el mini lector.
+      val cambioTab = remember { CambioTab(tab) }
+      if (cambioTab.tab != tab) { cambioTab.derecha = tab.ordinal > cambioTab.tab.ordinal; cambioTab.tab = tab; cambioTab.veces++ }
       val estadoPestanas = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
       Box(Modifier.fillMaxSize()) {
         AnimatedContent(
@@ -527,27 +517,12 @@ fun Inicio(
             modifier = Modifier.padding(start = if (riel) AnchoRiel else 0.dp)
                 .nestedScroll(BarraCompacta.conexion).graphicsLayer {
                 if (pestanasTapadas()) { alpha = 0f; return@graphicsLayer }
-                val r = retroceso.value
-                if (r > 0f) {
-                    val e = 1f - 0.08f * r
-                    scaleX = e; scaleY = e
-                    alpha = if (abiertaEncima && detalleId == null && !creceDePortada[0] && GestoAtras.progreso == 0f) (1f - r / 0.3f).coerceAtLeast(0f) else 1f - 0.55f * r
-                }
             },
-            // Como el NavHost  (MainActivity): un octavo de pantalla hacia el lado de la pestaña nueva con el
-            // muelle por defecto de slideIn, y un fundido de 200 ms.
-            transitionSpec = {
-                val derecha = targetState.ordinal >= initialState.ordinal
-                if (Mov.reducido) ContentTransform(fadeIn(tween(120)), fadeOut(tween(100))) else ContentTransform(
-                    // Silencio: fundido suave con un leve acercamiento, sin rebote (como al cambiar de pestaña en iOS).
-                    fadeIn(tween(240, delayMillis = 60)) + scaleIn(spring(dampingRatio = 1f, stiffness = 380f), initialScale = 0.985f) +
-                        slideInHorizontally(spring(dampingRatio = 1f, stiffness = 380f)) { if (derecha) it / 24 else -it / 24 },
-                    fadeOut(tween(140)),
-                )
-            }
+            // La de antes se va al momento; las piezas de la nueva llegan de su lado, una tras otra (ui/EntradaPiezas.kt).
+            transitionSpec = { ContentTransform(androidx.compose.animation.EnterTransition.None, fadeOut(tween(70))) }
         ) { t ->
             // Cada pestaña guarda su estado (desplazamiento, búsquedas, pestaña interna) al cambiar: nada se reinicia.
-            estadoPestanas.SaveableStateProvider(t.name) { when (t) {
+            ConEntrada(Unit, { if (cambioTab.veces == 0) null else Entrada.pestana(cambioTab.derecha) }) { estadoPestanas.SaveableStateProvider(t.name) { when (t) {
                 LectorTab.Home -> HomeScreen(
                     visibles, almacen, onOpen = abrirDetalle, onRead = leerComic, onAdd = alAnadir, ext = ext, onEliminar = alEliminar,
                     onNovedades = { onTab(LectorTab.Updates) }, onBiblioteca = { onTab(LectorTab.Library) },
@@ -608,76 +583,46 @@ fun Inicio(
                     onAdd = alAnadir,
                     onAddFolder = alAnadirCarpeta,
                 )
-            } }
+            } } }
         }
 
-        // Páginas que se deslizan encima (detalle de cómic, Más → Categorías, Ajustes, etc.).
+        // Páginas que se abren encima (detalle de cómic, Más → Categorías, Ajustes, etc.).
+        val cambioCapa = remember { CambioCapa(capa) }
+        if (cambioCapa.clave != capa) {
+            val de = cambioCapa.clave
+            cambioCapa.vuelta = capa.isEmpty() || (capa == Ruta.Ajustes.name && de.isNotEmpty()) ||
+                (de.isNotEmpty() && !de.startsWith("d:") && volverDe(Ruta.valueOf(de))?.name == capa)
+            if (!cambioCapa.vuelta) { cambioCapa.nace = capa; if (!capa.startsWith("d:") || capa !in OrigenToque.rectCapa) OrigenToque.rectCapa[capa] = OrigenToque.recto() }
+            cambioCapa.clave = capa
+        }
         AnimatedContent(
             targetState = capa, label = "capa",
-            // Como  (NavigationBuilder): el detalle de un cómic es una ruta «de portada» (entra con fadeIn 300 y al
-            // volver se encoge hacia arriba: scaleOut 260 a 0,82 desde (0,5, 0,22) + fadeOut 180); las demás páginas
-            // usan la transición por defecto del NavHost (un octavo de pantalla + fundido de 200).
+            // Lo que tocas se vuelve la pantalla: la página se descubre desde la fila o la portada tocada y, al volver, regresa a su sitio.
+            // La de debajo se queda quieta hasta que la tapan.
             transitionSpec = {
-                val vuelta = targetState.isEmpty() || (targetState == Ruta.Ajustes.name && initialState.isNotEmpty()) ||
-                    (initialState.isNotEmpty() && !initialState.startsWith("d:") && volverDe(Ruta.valueOf(initialState))?.name == targetState)
-                val portada = (if (vuelta) initialState else targetState).startsWith("d:")
                 if (Mov.reducido) ContentTransform(fadeIn(tween(120)), fadeOut(tween(100)))
-                else if (portada && !vuelta && OrigenToque.rectCapa.containsKey(targetState)) {
-                    // Abierta tocando una portada: la página crece desde ella (container transform), casi sin fundido.
-                    ContentTransform(fadeIn(tween(90)), fadeOut(tween(200)))
-                }
-                else if (portada && !vuelta) ContentTransform(fadeIn(tween(300)), fadeOut(tween(200)))
-                else if (portada && OrigenToque.rectCapa.containsKey(initialState)) ContentTransform(
-                    // Vuelve a encogerse hasta su portada; el fundido llega al final, ya pequeña.
-                    fadeIn(tween(300)), fadeOut(tween(200, delayMillis = 380)),
-                )
-                else if (portada) ContentTransform(
-                    fadeIn(tween(300)),
-                    scaleOut(tween(260), targetScale = 0.82f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.22f)) +
-                        fadeOut(tween(180)),
-                )
-                // Como en iOS: la página nace del punto que tocaste (la fila, el botón) y crece hasta llenar la pantalla
-                // mientras la de debajo se aleja un poco; al volver, se encoge de vuelta hacia ese mismo punto.
-                else if (!vuelta) {
-                    val o = OrigenToque.origen().also { OrigenToque.porCapa[targetState] = it }
-                    ContentTransform(
-                        scaleIn(spring(dampingRatio = 0.9f, stiffness = 360f), initialScale = 0.18f, transformOrigin = o) +
-                            fadeIn(tween(220, easing = EnfasisEasing)),
-                        scaleOut(spring(dampingRatio = 1f, stiffness = 360f), targetScale = 0.94f) + fadeOut(tween(260, delayMillis = 60)),
-                    )
-                } else {
-                    val o = OrigenToque.porCapa.remove(initialState) ?: androidx.compose.ui.graphics.TransformOrigin.Center
-                    ContentTransform(
-                        scaleIn(spring(dampingRatio = 1f, stiffness = 360f), initialScale = 0.94f) + fadeIn(tween(200)),
-                        scaleOut(spring(dampingRatio = 0.95f, stiffness = 420f), targetScale = 0.18f, transformOrigin = o) +
-                            fadeOut(tween(200, delayMillis = 40)),
-                    ).apply { targetContentZIndex = -1f }
-                }
+                else if (!cambioCapa.vuelta) ContentTransform(androidx.compose.animation.EnterTransition.None, fadeOut(tween(1, delayMillis = RevelaMs)))
+                else ContentTransform(androidx.compose.animation.EnterTransition.None, fadeOut(tween(1, delayMillis = RecogeMs))).apply { targetContentZIndex = -1f }
             }
         ) { clave ->
           // Gesto atrás predictivo: la página sigue al dedo (se encoge y redondea) antes de soltarla.
           if (clave.isNotEmpty()) AnotarQuieta(clave, transition, quietas)
+          val revelado = revelado(transition)
           Box(
               Modifier.fillMaxSize()
                   .sinPintarSi { tapada(null) }
                   .arrastrarParaCerrar(clave == capa && clave.startsWith("d:")) { detalleId = null }
                   .gestoAtras(clave == capa && (clave.startsWith("d:") || clave == ruta?.name))
+                  .revela(if (clave.isEmpty()) null else OrigenToque.rectCapa[clave], revelado)
           ) {
+           ConEntrada(Unit, { if (cambioCapa.nace == clave) Entrada.pagina() else null }) { Box(Modifier.fillMaxSize().seApaga(revelado)) {
             when {
                 clave.isEmpty() -> Box(Modifier.fillMaxSize())
                 clave.startsWith("d:") -> {
                     val c = comics.firstOrNull { it.id == clave.drop(2) }
                     DisposableEffect(clave) { onDispose { OrigenToque.rectCapa.remove(clave) } }
                     if (c != null) {
-                        // Como la ficha en línea: si se abrió tocando una portada, la página crece desde ella y vuelve a ella.
-                        val rectD = OrigenToque.rectCapa[clave]
-                        val pD by transition.animateFloat(
-                            transitionSpec = {
-                                if (targetState == androidx.compose.animation.EnterExitState.Visible) spring(0.88f, 150f, 0.001f)
-                                else tween(ContenedorCierreMs, easing = CierreEasing)
-                            }, label = "contenedorLocal",
-                        ) { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
-                        Box(Modifier.fillMaxSize().contenedor(rectD) { pD }.fondoPantalla()) {
+                        Box(Modifier.fillMaxSize().fondoPantalla()) {
                             DetalleScreen(
                                 comic = c, almacen = almacen,
                                 onBack = { detalleId = null },
@@ -738,6 +683,7 @@ fun Inicio(
                     Ruta.FuenteDetalle, Ruta.Ficha, Ruta.LeerOnline -> Box(Modifier.fillMaxSize())
                 } }
             }
+           } }
           }
         }
 
@@ -750,38 +696,21 @@ fun Inicio(
                 val antes = remember { booleanArrayOf(false) }
                 val rectFicha = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
                 if (visibleR && !antes[0]) {
-                    rectFicha[0] = if (r == Ruta.Ficha && !Mov.reducido) OrigenToque.rect.also { OrigenToque.rect = null } else null
-                    creceDePortada[0] = rectFicha[0] != null
+                    rectFicha[0] = OrigenToque.recto()
                 }
                 antes[0] = visibleR
-                val conContenedor = r == Ruta.Ficha && rectFicha[0] != null
                 AnimatedVisibility(
                     visible = visibleR,
-                    // La página «crece» al abrirse (muelle suave, interrumpible) y se encoge al cerrarse.
-                    // Si se abrió tocando una portada (ficha), la página crece DESDE esa portada (container transform de
-                    // ); si no, crece desde el punto tocado.
-                    // Sin portada de origen, : la lista de la fuente es una página normal (un octavo de pantalla +
-                    // fundido de 200) y la ficha y el lector son rutas «de portada» (fundido; el de la ficha es corto porque sus
-                    // piezas entran después, en orden; al cerrar, scaleOut 260 a
-                    // 0,82 desde (0,5, 0,22) + fadeOut 180).
-                    enter = if (Mov.reducido) fadeIn(tween(120)) else if (conContenedor) fadeIn(tween(90))
-                        else if (r == Ruta.FuenteDetalle) slideInHorizontally { it / 8 } + fadeIn(tween(200))
-                        else fadeIn(tween(if (r == Ruta.Ficha) 120 else 300)),
-                    exit = if (Mov.reducido) fadeOut(tween(100)) else if (conContenedor && detalleId == null) fadeOut(tween(200, delayMillis = 380))
-                        else if (r == Ruta.FuenteDetalle) slideOutHorizontally { it / 8 } + fadeOut(tween(200))
-                        else scaleOut(tween(260), targetScale = 0.82f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.22f)) +
-                            fadeOut(tween(180)),
+                    // Como las demás páginas: se descubre desde la portada, la fila o el botón tocado, y al cerrarse regresa a su sitio.
+                    enter = if (Mov.reducido) fadeIn(tween(120)) else androidx.compose.animation.EnterTransition.None,
+                    exit = if (Mov.reducido) fadeOut(tween(100)) else fadeOut(tween(1, delayMillis = RecogeMs)),
                 ) {
-                    val rectOrigen = if (conContenedor && detalleId == null) rectFicha[0] else null
-                    val p by transition.animateFloat(
-                        transitionSpec = {
-                            if (targetState == androidx.compose.animation.EnterExitState.Visible) spring(0.88f, 150f, 0.001f)
-                            else tween(ContenedorCierreMs, easing = CierreEasing)
-                        }, label = "contenedor",
-                    ) { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
+                    val revelado = revelado(transition)
+                    val lector = r == Ruta.LeerOnline
                     AnotarQuieta(r.name, transition, quietas)
                     // Fondo opaco y toques propios: la pantalla de debajo no se ve ni recibe toques. El lector pone el suyo.
-                    Box(Modifier.fillMaxSize().sinPintarSi { tapada(r) }.contenedor(rectOrigen) { p }.gestoAtras(r == ruta).then(if (r == Ruta.LeerOnline) Modifier else Modifier.fondoPantalla()).pointerInput(Unit) { detectTapGestures { } }) {
+                    Box(Modifier.fillMaxSize().sinPintarSi { tapada(r) }.gestoAtras(r == ruta).revela(rectFicha[0], revelado).then(if (lector) Modifier else Modifier.fondoPantalla()).pointerInput(Unit) { detectTapGestures { } }) {
+                        ConEntrada(Unit, { if (lector) null else Entrada.pagina() }) { Box(Modifier.fillMaxSize().then(if (lector) Modifier else Modifier.seApaga(revelado))) {
                         when (r) {
                         Ruta.FuenteDetalle -> estadosPantallas.SaveableStateProvider("fuente_${fuenteId}") { FuenteDetalleScreen(
                             ext, fuenteId ?: 0L,
@@ -825,6 +754,7 @@ fun Inicio(
                         ) { ruta = Ruta.Ficha }
                         else -> Unit
                         }
+                        } }
                     }
                 }
             }
@@ -936,14 +866,59 @@ object OrigenToque {
     var tam = androidx.compose.ui.unit.IntSize.Zero
     /** Portada de origen de cada ficha local abierta (para crecer desde ella y volver a ella). */
     val rectCapa = HashMap<String, androidx.compose.ui.geometry.Rect>()
-    /** Punto desde el que nació cada página abierta, para encogerla hacia él al volver. */
-    val porCapa = HashMap<String, androidx.compose.ui.graphics.TransformOrigin>()
-    fun origen(): androidx.compose.ui.graphics.TransformOrigin =
-        if (!punto.isSpecified || tam.width == 0 || tam.height == 0) androidx.compose.ui.graphics.TransformOrigin.Center
-        else androidx.compose.ui.graphics.TransformOrigin((punto.x / tam.width).coerceIn(0f, 1f), (punto.y / tam.height).coerceIn(0f, 1f))
+    /** Lo que se tocó, para que la página nazca ahí: la portada, la fila a esa altura o el botón de una esquina. */
+    fun recto(): androidx.compose.ui.geometry.Rect? {
+        rect?.let { rect = null; return it }
+        if (!punto.isSpecified || tam.width == 0) return null
+        val x = punto.x; val y = punto.y; val w = tam.width.toFloat(); val u = w / 390f
+        val esquina = y < 130f * u || y > tam.height - 110f * u
+        return if (esquina) androidx.compose.ui.geometry.Rect(x - 21f * u, y - 21f * u, x + 21f * u, y + 21f * u)
+        else androidx.compose.ui.geometry.Rect(16f * u, y - 30f * u, w - 16f * u, y + 30f * u)
+    }
 }
 
-const val ContenedorCierreMs = 560
+/** Qué página se abre encima y si es una que vuelve. */
+private class CambioCapa(var clave: String) { var vuelta = false; var nace: String? = null }
+/** Hacia qué lado va el cambio de pestaña. */
+private class CambioTab(var tab: LectorTab) { var derecha = true; var veces = 0 }
+
+const val RevelaMs = 720
+const val RecogeMs = 520
+
+/** Cómo va una página: [v] de 0 (en lo que se tocó) a 1 (pantalla entera); [letra], lo de dentro, que se apaga antes al cerrar. */
+class Revelado(val v: androidx.compose.runtime.State<Float>, val letra: androidx.compose.runtime.State<Float>, val cerrando: Boolean)
+
+@Composable
+private fun revelado(t: androidx.compose.animation.core.Transition<androidx.compose.animation.EnterExitState>): Revelado {
+    val visible = androidx.compose.animation.EnterExitState.Visible
+    val v = t.animateFloat({ if (Mov.reducido) tween(100) else tween(if (targetState == visible) RevelaMs else RecogeMs, easing = SuaveEasing) }, label = "revela") { if (it == visible) 1f else 0f }
+    val letra = t.animateFloat({ if (targetState == visible) tween(120) else tween(220, 60, SuaveEasing) }, label = "letra") { if (it == androidx.compose.animation.EnterExitState.PostExit) 0f else 1f }
+    return Revelado(v, letra, t.targetState != visible)
+}
+
+private class FormaRevela(val r: androidx.compose.ui.geometry.Rect, val radio: Float) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) =
+        androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(r, androidx.compose.ui.geometry.CornerRadius(radio)))
+}
+
+/** La página se descubre desde [rect] hasta llenar la pantalla; al volver se recoge en él y se apaga al llegar. Solo recorta: no escala nada. */
+private fun Modifier.revela(rect: androidx.compose.ui.geometry.Rect?, e: Revelado): Modifier = graphicsLayer {
+    val v = e.v.value
+    if (Mov.reducido || (v >= 0.9995f && !e.cerrando) || size.width <= 0f) return@graphicsLayer
+    val u = density
+    val r = rect ?: androidx.compose.ui.geometry.Rect(40f * u, size.height / 2 - 30f * u, size.width - 40f * u, size.height / 2 + 30f * u)
+    val p = if (e.cerrando) ((v - 0.2f) / 0.8f).coerceIn(0f, 1f) else v
+    if (e.cerrando) alpha = (v / 0.2f).coerceIn(0f, 1f)
+    val radio = minOf(26f * u, r.height / 2f)
+    shape = FormaRevela(
+        androidx.compose.ui.geometry.Rect(r.left * (1f - p), r.top * (1f - p), size.width + (r.right - size.width) * (1f - p), size.height + (r.bottom - size.height) * (1f - p)),
+        radio + (28f * u - radio) * p,
+    )
+    clip = true
+}
+
+/** Al cerrar, la letra se va antes de que la página llegue a su sitio. */
+private fun Modifier.seApaga(e: Revelado): Modifier = graphicsLayer { if (e.cerrando) alpha = e.letra.value }
 
 /** Ancho máximo de la barra flotante y del mini lector (pantallas anchas). */
 private val AnchoCromoMax = 520.dp
@@ -968,28 +943,6 @@ fun Modifier.tocaOrigen(a: AnclaOrigen): Modifier = this.pointerInput(a) {
         }
     }
 }
-
-/**
- * Container transform: con [p] = 0 la página ocupa exactamente la portada de origen (mismo ancho, recortada a
- * su alto y con sus esquinas); con [p] = 1, la pantalla entera. Se escala por el ancho desde arriba.
- */
-fun Modifier.contenedor(rect: androidx.compose.ui.geometry.Rect?, p: () -> Float): Modifier =
-    if (rect == null) this else this.graphicsLayer {
-        val t = p()
-        if (t >= 0.999f || size.width <= 0f) return@graphicsLayer
-        val e0 = rect.width / size.width
-        val e = e0 + (1f - e0) * t
-        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
-        scaleX = e; scaleY = e
-        translationX = rect.left * (1f - t)
-        translationY = rect.top * (1f - t)
-        val altoVisible = (rect.height / e0) + (size.height - rect.height / e0) * t
-        val radio = (16.dp.toPx() / e0) * (1f - t)
-        shape = androidx.compose.foundation.shape.GenericShape { s, _ ->
-            addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, s.width, altoVisible.coerceAtMost(s.height), androidx.compose.ui.geometry.CornerRadius(radio)))
-        }
-        clip = true
-    }
 
 private fun kotlinx.coroutines.CoroutineScope.launchGesto(bloque: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) =
     this.launch(block = bloque)

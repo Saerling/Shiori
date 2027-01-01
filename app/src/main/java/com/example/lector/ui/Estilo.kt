@@ -1,5 +1,11 @@
 package com.example.lector.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.geometry.toRect
 
 import androidx.compose.animation.core.*
@@ -277,7 +283,7 @@ fun BonesRejilla(filas: Int = 3, columnas: Int = 3) {
 @Immutable
 data class Aviso(val id: Long, val texto: String, val accion: String? = null, val alAccion: (() -> Unit)? = null)
 
-/** Avisos: una píldora que cae desde arriba. Se pueden lanzar desde cualquier hilo; uno nuevo sustituye al anterior. */
+/** Avisos: una píldora abajo (ver [AvisosHost]). Se pueden lanzar desde cualquier hilo; uno nuevo sustituye al anterior. */
 object Avisos {
     private val _actual = MutableStateFlow<Aviso?>(null)
     val actual: StateFlow<Aviso?> = _actual.asStateFlow()
@@ -296,40 +302,107 @@ object Avisos {
     fun ocultar(id: Long) { _actual.update { if (it?.id == id) null else it } }
 }
 
-/** Un aviso «de error» (lleva un punto rojo). */
+/** Un aviso «de error»: el signo va en rojo y no abre los ojos. */
 private fun esError(t: String): Boolean {
     val x = t.lowercase()
     return x.startsWith("no se pudo") || x.startsWith("error") || x.contains("falló") || x.startsWith("no hay")
 }
 
-/** Avisos encima de toda la app. */
+/**
+ * Lo que se está haciendo, mientras el signo trabaja: «Quitado de Inicio» empieza como «Quitando». Solo cuando el aviso cuenta
+ * algo ya hecho; los demás salen directos.
+ */
+internal fun haciendo(t: String): String? {
+    val palabras = t.trimEnd('.', '…').split(' ')
+    val enBajas = t.lowercase()
+    if (esError(t) || enBajas.startsWith("ya ") || " ya " in enBajas) return null
+    fun gerundio(p: String): String? {
+        val raiz = p.trimEnd(',', ':').removeSuffix("s").lowercase()
+        if (raiz.length < 6 || raiz in NoSonHechos) return null
+        return when {
+            raiz == "leído" || raiz == "leída" -> "Marcando"
+            raiz.endsWith("ado") || raiz.endsWith("ada") -> raiz.dropLast(3) + "ando"
+            raiz.endsWith("ido") || raiz.endsWith("ida") -> raiz.dropLast(3) + "iendo"
+            else -> null
+        }?.replaceFirstChar { it.titlecase() }
+    }
+    return gerundio(palabras.first()) ?: palabras.getOrNull(1)?.takeIf { palabras[0].toIntOrNull() != null }?.let(::gerundio)
+        ?: palabras.last().takeIf { palabras.size in 2..5 }?.let(::gerundio)
+}
+
+private val NoSonHechos = setOf("portada", "entrada", "página", "apellido", "contenido", "estado", "listado", "partida", "demasiado")
+
+/**
+ * Avisos de toda la app: una píldora de cristal abajo, con el signo de Shiori. El signo trabaja un momento y, al terminar, se cierra y
+ * abre los ojos mientras entra lo que quedó hecho.
+ */
 @Composable
 fun AvisosHost(modifier: Modifier = Modifier) {
     val aviso by Avisos.actual.collectAsState()
-    LaunchedEffect(aviso?.id) { val a = aviso ?: return@LaunchedEffect; kotlinx.coroutines.delay(if (a.accion != null) 5000 else 2600); Avisos.ocultar(a.id) }
-    Box(modifier.fillMaxWidth().bajoLaHora().padding(top = 8.dp), contentAlignment = Alignment.TopCenter) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    LaunchedEffect(aviso?.id) { val a = aviso ?: return@LaunchedEffect; kotlinx.coroutines.delay((if (a.accion != null) 5000L else 2600L) + if (haciendo(a.texto) != null) TrabajoMs else 0L); Avisos.ocultar(a.id) }
+    Box(modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(bottom = 76.dp), contentAlignment = Alignment.BottomCenter) {
         androidx.compose.animation.AnimatedContent(
-            aviso, label = "aviso",
+            aviso, label = "aviso", contentAlignment = Alignment.BottomCenter, contentKey = { it?.id },
             transitionSpec = {
-                (androidx.compose.animation.slideInVertically(tween(300, easing = EnfasisEasing)) { -it } + androidx.compose.animation.fadeIn(tween(200))) togetherWith
-                    (androidx.compose.animation.slideOutVertically(tween(220)) { -it } + androidx.compose.animation.fadeOut(tween(160)))
+                val baja = with(density) { 16.dp.roundToPx() }
+                ((if (Mov.reducido) androidx.compose.animation.fadeIn(tween(120)) else androidx.compose.animation.slideInVertically(tween(320, easing = ReboteEasing)) { baja } +
+                    androidx.compose.animation.scaleIn(tween(320, easing = ReboteEasing), initialScale = 0.9f) + androidx.compose.animation.fadeIn(tween(200))) togetherWith
+                    (if (Mov.reducido) androidx.compose.animation.fadeOut(tween(100)) else androidx.compose.animation.slideOutVertically(tween(200, easing = SuaveEasing)) { baja * 10 / 16 } + androidx.compose.animation.fadeOut(tween(200)))
+                    ).using(androidx.compose.animation.SizeTransform(clip = false))
             },
         ) { a ->
             if (a == null) { Spacer(Modifier.height(1.dp)); return@AnimatedContent }
-            Row(
-                Modifier.padding(horizontal = 24.dp).widthIn(max = 520.dp)
-                    .shadow(12.dp, CircleShape, clip = false).clip(CircleShape).background(LectorColors.Aviso)
-                    .clickable { Avisos.ocultar(a.id) }.padding(start = 16.dp, end = if (a.accion != null) 6.dp else 18.dp, top = 10.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (esError(a.texto)) { Box(Modifier.size(7.dp).clip(CircleShape).background(LectorColors.Error)); Spacer(Modifier.width(10.dp)) }
-                LText(a.texto, LectorType.Body.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium), Modifier.weight(1f, fill = false), color = Color.White, maxLines = 2)
-                if (a.accion != null) {
-                    Spacer(Modifier.width(10.dp))
-                    LText(a.accion, LectorType.Label.copy(fontWeight = FontWeight.Bold), Modifier.clip(CircleShape).background(Color.White).clickable { a.alAccion?.invoke(); Avisos.ocultar(a.id) }.padding(horizontal = 12.dp, vertical = 7.dp), color = Color.Black)
-                }
-            }
+            PildoraAviso(a)
         }
+    }
+}
+
+private const val TrabajoMs = 620L
+
+@Composable
+private fun PildoraAviso(a: Aviso) {
+    val error = remember(a.id) { esError(a.texto) }
+    val antes = remember(a.id) { if (Mov.reducido) null else haciendo(a.texto) }
+    var hecho by remember(a.id) { androidx.compose.runtime.mutableStateOf(antes == null) }
+    val signo = remember(a.id) { EstadoSigno() }
+    val vaiven = remember(a.id) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(a.id) {
+        if (Mov.reducido) { signo.junto.snapTo(1f); signo.ojos.snapTo(1f); return@LaunchedEffect }
+        if (!error) { // trabaja: late de lado a lado
+            val fin = if (antes != null) 2 else 1
+            repeat(fin) { vaiven.animateTo(1f, tween(155)); vaiven.animateTo(0f, tween(155)) }
+        }
+        hecho = true
+        if (!error) { signo.despertar(); kotlinx.coroutines.delay(900); signo.parpadear() }
+    }
+    val tinta = if (error) LectorColors.Error else androidx.compose.material3.MaterialTheme.colorScheme.primary
+    val forma = RoundedCornerShape(21.dp)
+    Row(
+        Modifier.padding(horizontal = 20.dp).widthIn(max = 520.dp).heightIn(min = 42.dp).vidrioFlotante(forma, 12.dp)
+            .clickable(interactionSource = null, indication = null, onClickLabel = "Cerrar el aviso") { Avisos.ocultar(a.id) }
+            .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
+            .padding(start = 11.dp, end = if (a.accion != null) 5.dp else 17.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.size(23.dp).graphicsLayer { val v = vaiven.value; rotationZ = 5f * v; val e = 1f + 0.07f * v; scaleX = e; scaleY = e }) {
+            with(signo) { pintar(center.x, center.y, size.minDimension * 0.5f, tinta) }
+        }
+        Spacer(Modifier.width(9.dp))
+        val estilo = LectorType.Body.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+        if (antes == null) LText(a.texto, estilo, Modifier.weight(1f, fill = false).padding(vertical = 6.dp), maxLines = 3)
+        else androidx.compose.animation.AnimatedContent(
+            hecho, Modifier.weight(1f, fill = false).padding(vertical = 6.dp), label = "avisoTexto", contentAlignment = Alignment.CenterStart,
+            transitionSpec = {
+                ((androidx.compose.animation.slideInVertically(tween(260, easing = ReboteEasing)) { it / 2 } + androidx.compose.animation.fadeIn(tween(200))) togetherWith androidx.compose.animation.fadeOut(tween(60)))
+                    .using(androidx.compose.animation.SizeTransform(clip = false) { _, _ -> tween(260, easing = SuaveEasing) })
+            },
+        ) { ya -> LText(if (ya) a.texto else antes, estilo, maxLines = 3) }
+        if (a.accion != null) LText(
+            a.accion, estilo, Modifier.clip(CircleShape).clickable(role = androidx.compose.ui.semantics.Role.Button) { a.alAccion?.invoke(); Avisos.ocultar(a.id) }
+                .heightIn(min = 42.dp).wrapContentHeight().padding(horizontal = 12.dp),
+            color = androidx.compose.material3.MaterialTheme.colorScheme.primary, maxLines = 1,
+        )
     }
 }
 

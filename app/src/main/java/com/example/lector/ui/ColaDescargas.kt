@@ -3,12 +3,12 @@ package com.example.lector.ui
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import com.example.lector.ui.ListaPiezas as LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.DropdownMenuItem
+import com.example.lector.ui.OpcionMenu as DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -71,9 +71,9 @@ fun ColaDescargasScreen(almacen: Almacen, onBack: () -> Unit) {
                     BotonRedondoTema(Icons.Rounded.MoreVert, "Más", { menu = true })
                     MenuShiori(expanded = menu, onDismissRequest = { menu = false }) {
                         if (Descargas.errores.isNotEmpty()) {
-                            DropdownMenuItem(text = { Text("Reintentar las fallidas") }, onClick = { menu = false; Descargas.reintentar(ctx) })
+                            DropdownMenuItem(icono = Icons.Rounded.Refresh, text = { Text("Reintentar las fallidas") }, onClick = { menu = false; Descargas.reintentar(ctx) })
                         }
-                        DropdownMenuItem(text = { Text("Cancelar todas") }, onClick = { menu = false; confirmar = true })
+                        DropdownMenuItem(icono = Icons.Rounded.Close, mal = true, text = { Text("Cancelar todas") }, onClick = { menu = false; confirmar = true })
                     }
                 }
             }

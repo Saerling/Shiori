@@ -139,30 +139,6 @@ fun DialogoAlerta(
     )
 }
 
-/**
- * Menú de Shiori: en vez de un desplegable de Material sale como hoja  (HojaFlotante), con cada opción en una
- * píldora de su FilaMenu (ver [FilasMenu]).
- */
-@Composable
-fun MenuShiori(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    // Menú anclado (desplegable) con el aspecto : superficie oscura, esquinas de 20 dp, filas de 14 sp
-    // SemiBold. Antes era una hoja propia en otra ventana y daba fallos al tocar/desplazar.
-    androidx.compose.material3.MaterialTheme(
-        colorScheme = MaterialTheme.colorScheme.copy(onSurface = LectorColors.Text, onSurfaceVariant = LectorColors.Text),
-        typography = MaterialTheme.typography.copy(labelLarge = MaterialTheme.typography.bodyLarge.copy(fontSize = androidx.compose.ui.unit.TextUnit(15f, androidx.compose.ui.unit.TextUnitType.Sp), fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)),
-    ) {
-        androidx.compose.material3.DropdownMenu(
-            expanded = expanded, onDismissRequest = onDismissRequest,
-            modifier = modifier.widthIn(min = 200.dp).padding(horizontal = 6.dp),
-            shape = SuaveShape(24.dp),
-            containerColor = LectorColors.Hoja,
-            tonalElevation = 0.dp, shadowElevation = 12.dp,
-            border = androidx.compose.foundation.BorderStroke(0.8.dp, LectorColors.Linea),
-            content = content,
-        )
-    }
-}
-
 /** Casilla al estilo : cuadrado de 22 dp con esquinas de 7 dp que se rellena con el primario y un muelle. */
 @Composable
 fun CasillaShiori(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {

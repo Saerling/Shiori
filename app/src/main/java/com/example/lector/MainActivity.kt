@@ -348,7 +348,7 @@ fun App(
             ) { Contenido(almacen, destino, alConsumirDestino) }
             com.example.lector.ui.PanelesHost()
             // Aquí y no dentro de Inicio, que no se dibuja mientras lees un cómic tuyo.
-            com.example.lector.ui.AvisosHost(Modifier.align(Alignment.TopCenter))
+            com.example.lector.ui.AvisosHost(Modifier.align(Alignment.BottomCenter))
             if (arranque) ArranqueOverlay { arranque = false }
             if (!bloqueada) com.example.lector.ui.DialogoActualizacion()
             if (bloqueada) PantallaBloqueo(alDesbloquear)
