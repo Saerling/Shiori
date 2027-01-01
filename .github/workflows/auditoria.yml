@@ -52,7 +52,7 @@ jobs:
         escena: ${{ fromJSON(inputs.escenas || '["noche","dia","tablet","movimiento"]') }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: auditoria-apk, path: apk }
       - run: pip install pillow && sudo apt-get install -y -qq ffmpeg >/dev/null
       - name: Activar KVM
