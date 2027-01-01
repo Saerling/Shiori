@@ -32,7 +32,7 @@ jobs:
           grep -E "^e: |FAILED|BUILD|tests completed" capturas.log | head -80 >> "$GITHUB_STEP_SUMMARY" || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           ls -R app/build/tablet 2>/dev/null | head -80 >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: capturas-tablet
