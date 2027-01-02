@@ -108,7 +108,7 @@ private fun FilaCola(t: com.example.lector.TareaDescarga, almacen: Almacen, raya
     FilaDeslizable(null, AccionDeslizar(Trazos.Papelera, "Quitar", LectorColors.Error) { Descargas.cancelar(ctx, t.clave) }, modifier) {
         Box {
             FilaPortada(
-                t.mangaTitulo.ifBlank { "Manga" } + ", " + t.capNombre.ifBlank { "capítulo" }.replaceFirstChar { it.lowercase() },
+                t.mangaTitulo.ifBlank { "Manga" } + ", " + (if (t.capNumero > 0f) "cap. " + (if (t.capNumero % 1f == 0f) "${t.capNumero.toInt()}" else "${t.capNumero}") else t.capNombre.ifBlank { "capítulo" }.replaceFirstChar { it.lowercase() }),
                 when {
                     error != null -> "Error: $error"
                     fraccion != null -> if (fraccion <= 0f) "Empezando" else "${(fraccion * 100).toInt()} %"

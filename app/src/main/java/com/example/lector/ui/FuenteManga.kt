@@ -957,6 +957,15 @@ fun FichaMangaScreen(
             BotonCabecera(Icons.Rounded.Share, "Compartir") { compartirTexto(ctx, if (urlWeb != null) "$tituloFicha\n$urlWeb" else tituloFicha) }
             Box {
                 BotonCabecera(Icons.Rounded.MoreVert, "Más") { menuFicha = true }
+                // El modo propio de esta serie (el mismo que guarda el lector).
+                val claveModo = comic?.id ?: "${f.id}|${manga.url}"
+                var modoSerie by remember(claveModo) { mutableStateOf(almacen.modoVisorDe(claveModo)) }
+                var menuModo by remember { mutableStateOf(false) }
+                LaunchedEffect(menuFicha) { if (menuFicha) modoSerie = almacen.modoVisorDe(claveModo) }
+                MenuModo(menuModo, { menuModo = false }, modoSerie ?: almacen.modoVisor) { m ->
+                    almacen.guardarModoVisor(claveModo, m); modoSerie = m
+                    Avisos.mostrar("Esta serie se lee en " + nombreCortoModo(m))
+                }
                 MenuShiori(expanded = menuFicha, onDismissRequest = { menuFicha = false }) {
                     @Composable fun op(t: String, icono: androidx.compose.ui.graphics.vector.ImageVector, mal: Boolean = false, accion: () -> Unit) =
                         DropdownMenuItem(text = { Text(t) }, icono = icono, mal = mal, onClick = { menuFicha = false; accion() })
@@ -996,6 +1005,7 @@ fun FichaMangaScreen(
                     }
                     if (enBiblioteca != null) op("Unir con otra fuente", Trazos.Rama) { combinando = true }
                     if (fi != null && fi.capitulos.mapNotNull { it.scanlator }.distinct().size > 1) op("Grupos de traducción", Trazos.Personas) { pestanaHoja = 0; hojaCaps = true }
+                    DropdownMenuItem(text = { Text("Modo de lectura") }, icono = Trazos.Columnas, detalle = nombreCortoModo(modoSerie ?: almacen.modoVisor), onClick = { menuFicha = false; menuModo = true })
                     if (enBiblioteca != null) op("Migrar", Trazos.Mover) { migrando = true }
                     op("Buscar en otras fuentes", Trazos.Lupa) { alBuscarGlobal(tituloFicha) }
                     RayaMenu()

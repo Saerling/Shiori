@@ -94,7 +94,7 @@ fun FilaChips(etiquetas: List<String>, elegida: Int, onElegir: (Int) -> Unit) {
 
 private val ORDEN_MODOS = listOf(ModoVisor.DERECHA_IZQUIERDA, ModoVisor.IZQUIERDA_DERECHA, ModoVisor.WEBTOON, ModoVisor.VERTICAL, ModoVisor.CONTINUO)
 
-private fun nombreCortoModo(m: ModoVisor): String = when (m) {
+internal fun nombreCortoModo(m: ModoVisor): String = when (m) {
     ModoVisor.DERECHA_IZQUIERDA -> "Manga"
     ModoVisor.IZQUIERDA_DERECHA -> "Cómic"
     ModoVisor.WEBTOON -> "Webtoon"

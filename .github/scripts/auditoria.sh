@@ -40,7 +40,7 @@ for i in $(seq 1 40); do adb logcat -d | grep -q "restaurar ms=" && break; sleep
 adb shell am force-stop $PKG; ir "" 10
 
 pantallas() {
-  cap inicio-portada; tocar Inicio; cap inicio; bajar; cap inicio-2; bajar; cap inicio-3
+  cap inicio-portada; tocar Inicio; cap inicio; bajar; cap inicio-2; bajar; cap inicio-3; arriba2; arriba2
   mantener "El villano loco*|Las conspiraciones*|La leyenda del faro*" && { cap inicio-mantener; tocar "Escoger varias" && { cap inicio-varias; atras; }; }
   ir probar-pantalla:Library 5; pasear biblioteca; tocar "Filtrar y ordenar" && { cap biblioteca-filtro; atras; }; tocar "Más" && { cap biblioteca-menu; atras; }; ir probar-ruta:VistaBiblioteca; cap biblioteca-vista; atras
   ir probar-pantalla:Library; mantener "El villano loco|Las conspiraciones|La leyenda del faro" && { cap biblioteca-mantener; tocar "Escoger varias" && { cap biblioteca-varias; atras; }; }

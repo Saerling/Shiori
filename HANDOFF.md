@@ -1019,3 +1019,11 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - Las ventanas que abre la web van en su propio `WebView` encima (`ventanas`), con su `opener`: Google, Apple y Facebook devuelven ahí la sesión. Solo se abren las pedidas con un toque. Atrás o la X las cierran.
 - También: video a pantalla completa, aviso de certificado malo, y «Reintentar» crea la página de nuevo si su proceso se cayó.
 - Probarlo: commit con `[web]` o el flujo «Probar el WebView» (`web.sh`, `pruebas/web/`). En una app depurable, `probar-web:<dirección>` abre la pantalla directamente.
+
+## 2cs. PASO 97 (0.93) — Comparada otra vez con la muestra, varias vueltas
+- Pedido de Juan (2 ene): «Vuelve a revisar shiori actual contra la muestra, hazlo varias veces hasta q todo esté de la muestra». Medidas y piezas: DISENO.md, «Igual a la muestra (0.93)».
+- Vuelta 1, 16 diferencias: iconos rellenos, rayas entre filas, peso y tamaños de letra, portada de Inicio, título de la ficha, filas de capítulo, barra, píldoras, filtro y menú de Biblioteca, «Cómo se ve», deslizador y menús del lector, Ajustes, interruptores en color de acento, separadores y duración de avisos.
+- Vuelta 2: las diez páginas de Ajustes, Datos, Seguimiento, Estadísticas, Descargas, Categorías, la página de una extensión, Próximos y los menús de Novedades. Ningún ajuste se quitó: cambiaron de hoja o de sitio.
+- Atrás: `VistaBiblioteca` está en `conOrigen`; «Ajustes de Explorar» usa `ajExplorarSuelto`, porque meterlo en `conOrigen` rompe la vuelta desde «Listados».
+- Distinto a propósito: cinco temas y cinco modos de lectura (la muestra enseña cuatro); la lista de capítulos del lector es completa (la muestra enseña cinco); Explorar conserva su título y sus banderas.
+- La muestra se puede pintar sin navegador: jsdom saca cada pantalla y weasyprint la dibuja (los iconos salen oscuros de noche; es del dibujo, no de la muestra).
