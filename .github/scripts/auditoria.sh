@@ -42,7 +42,7 @@ adb shell am force-stop $PKG; ir "" 10
 pantallas() {
   cap inicio-portada; tocar Inicio; cap inicio; bajar; cap inicio-2; bajar; cap inicio-3
   mantener "El villano loco*|Las conspiraciones*|La leyenda del faro*" && { cap inicio-mantener; tocar "Escoger varias" && { cap inicio-varias; atras; }; }
-  ir probar-pantalla:Library 5; pasear biblioteca; tocar "Filtrar y ordenar" && { cap biblioteca-filtro; atras; }
+  ir probar-pantalla:Library 5; pasear biblioteca; tocar "Filtrar y ordenar" && { cap biblioteca-filtro; atras; }; tocar "Más" && { cap biblioteca-menu; atras; }; ir probar-ruta:VistaBiblioteca; cap biblioteca-vista; atras
   ir probar-pantalla:Library; mantener "El villano loco|Las conspiraciones|La leyenda del faro" && { cap biblioteca-mantener; tocar "Escoger varias" && { cap biblioteca-varias; atras; }; }
   ir probar-pantalla:Library; mantener "El villano loco|Las conspiraciones" && tocar "Categorías" && { cap biblioteca-categorias; atras; }
   ir probar-pantalla:Updates; cap novedades-antes; adb shell input swipe $((W/2)) $((H*35/100)) $((W/2)) $((H*80/100)) 400; sleep 3; cap novedades-buscando; sleep 40; ir probar-pantalla:Updates; pasear novedades
@@ -50,15 +50,21 @@ pantallas() {
   ir probar-pantalla:History; pasear historial
   ir probar-pantalla:More; pasear mas
   for r in Categorias Estadisticas Datos Ajustes Apariencia AjBiblioteca AjSeguimiento AjVisor AjDescargas AjExplorar AjSeguridad AjAvanzado AcercaDe Descargas MigracionesRecientes ListadosExt; do ir "probar-ruta:$r"; cap "r-$r"; bajar; cap "r-$r-2"; bajar; bajar; cap "r-$r-3"; atras; done
+  ir probar-ruta:Apariencia; tocar "Color de acento" && { cap aj-acento; atras; }; tocar "Intensidad del vidrio" && cap aj-vidrio; atras
+  ir probar-ruta:Categorias; tocar "Leyendo*|Pendientes*" && { cap aj-categoria; atras; }; atras
+  ir probar-pantalla:Updates; tocar "Descargar*"; ir probar-ruta:Descargas 3; cap r-Descargas-cola; atras
   ir probar-pantalla:Search 5; pasear explorar; for t in Novedades Extensiones Migrar; do tocar "$t" && { sleep 4; pasear "explorar-$t"; adb shell input swipe $((W/2)) $((H*30/100)) $((W/2)) $((H*80/100)) 200; sleep 1; }; done
   ir probar-pantalla:Search; arriba2; punto Migrar && adb shell input swipe $((W/4)) ${P#* } $((W*3/4)) ${P#* } 200; sleep 1; tocar Fuentes; mantener "Prueba 1001" && { cap fuente-mantener; atras; }
   ir probar-pantalla:Search; tocar "Prueba 1001" && { sleep 5; pasear catalogo; mantener "Tira normal|Resultado 1 de*" && { cap catalogo-mantener; atras; }; }
   ir probar-pantalla:Library; tocar "El villano loco|Las conspiraciones" && { sleep 4; pasear ficha; bajar; cap ficha-3
     tocar "Seguimiento" && { cap ficha-seguimiento; atras; }
+    tocar "Ordenar*" && { cap ficha-ordenar; atras; }
     mantener "Capítulo 3*" && { cap ficha-seleccion; atras; }
     for k in 1 2 3 4; do adb shell input swipe $((W/2)) $((H*30/100)) $((W/2)) $((H*80/100)) 200; done; sleep 1
     tocar "Más|Más opciones|Opciones" && { cap ficha-menu; atras; }; }
-  ir probar-pantalla:Library; tocar "El villano loco|Las conspiraciones"; sleep 3; tocar "Continuar*|Empezar a leer|Reanudar*" && { sleep 6; cap lector; adb shell input tap $((W/2)) $((H/2)); sleep 2; cap lector-barras; tocar "Ajustes*" && { cap lector-ajustes; bajar; cap lector-ajustes-2; atras; }; atras; sleep 2; cap ficha-tras-leer; }
+  ir probar-pantalla:Library; tocar "El villano loco|Las conspiraciones"; sleep 3; tocar "Continuar*|Empezar a leer|Reanudar*" && { sleep 6; cap lector; adb shell input tap $((W/2)) $((H/2)); sleep 2; cap lector-barras
+    for m in Modo Orientación Compartir Ajustes; do tocar "$m|$m de lectura" && { cap "lector-$m"; [ $m = Ajustes ] || { atras; sleep 1; }; }; done
+    tocar "Todos los ajustes*" && { cap lector-ajustes; bajar; cap lector-ajustes-2; atras; }; atras; sleep 2; cap ficha-tras-leer; }
   ir 'abrir-url:prueba' 6; cap busqueda-empieza; sleep 25; pasear busqueda
   ir 'abrir-url:zzz' 3; adb shell svc wifi disable; adb shell svc data disable; ir probar-pantalla:Search; tocar "Prueba 1002" && { sleep 6; cap catalogo-sin-red; }; adb shell svc wifi enable; adb shell svc data enable
   adb shell am force-stop $PKG; ir "" 8; adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 4

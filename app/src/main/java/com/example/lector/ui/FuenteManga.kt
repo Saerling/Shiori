@@ -637,7 +637,7 @@ fun FichaMangaScreen(
                 if (info) {
                 if (generos.isNotEmpty()) {
                     item(key = "generos", contentType = "generos") {
-                        FilaEtiquetas(generos, Modifier.entradaSuave { cas(6) }.padding(horizontal = MargenFicha, vertical = 6.dp)) { alGenero(it) }
+                        FilaEtiquetas(generos, Modifier.entradaSuave { cas(6) }.padding(vertical = 6.dp), MargenFicha) { alGenero(it) }
                     }
                 }
                 item(key = "si_propiedades", contentType = "si_propiedades") {

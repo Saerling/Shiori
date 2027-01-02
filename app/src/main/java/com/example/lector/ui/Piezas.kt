@@ -166,7 +166,7 @@ fun BotonCirculo(
 
 /** Botón principal: cápsula del color del texto (o de acento) con un halo suave debajo. */
 @Composable
-fun BotonLeer(texto: String, onClick: () -> Unit, modifier: Modifier = Modifier, habilitado: Boolean = true, icono: ImageVector = Icons.Rounded.PlayArrow, color: Color = LectorColors.Text) {
+fun BotonLeer(texto: String, onClick: () -> Unit, modifier: Modifier = Modifier, habilitado: Boolean = true, icono: ImageVector = Trazos.Play, color: Color = LectorColors.Text) {
     val tinta = textoSobreSil(color)
     val fuente = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val halo = MaterialTheme.colorScheme.primary

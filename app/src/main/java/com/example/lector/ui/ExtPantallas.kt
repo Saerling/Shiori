@@ -1023,7 +1023,7 @@ private fun HojaVistaCatalogo(almacen: com.example.lector.Almacen, hayFiltrosFue
                     FilaTri("En la biblioteca", almacen.explorarEnBiblioteca) { almacen.explorarEnBiblioteca = it }
                     if (hayFiltrosFuente) {
                         Spacer(Modifier.height(8.dp))
-                        FilaAjuste(Trazos.Embudo, "Filtros de la fuente", "Género, estado, orden… (los de la extensión)", alFiltrosFuente)
+                        FilaAjuste(Trazos.Embudo, "Filtros de la fuente", "Género, estado, orden… (los de la extensión)", onClick = alFiltrosFuente)
                     }
                 }
                 1 -> {

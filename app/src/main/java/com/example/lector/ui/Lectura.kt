@@ -100,14 +100,14 @@ fun PropiedadesFicha(filas: List<Pair<String, String?>>, modifier: Modifier = Mo
 @Composable
 fun EtiquetaObsidian(texto: String, onClick: () -> Unit) {
     LText(
-        texto.trim(), EstiloDatos.copy(fontSize = 13.sp),
-        Modifier.clip(CircleShape).background(LectorColors.CardHigh).pressable(onClick).padding(horizontal = 12.dp, vertical = 7.dp),
+        texto.trim(), LectorType.Body.copy(fontSize = 14.5.sp, lineHeight = 20.sp, letterSpacing = (-0.01).em),
+        Modifier.clip(CircleShape).background(LectorColors.CardHigh).pressable(onClick).padding(horizontal = 15.dp, vertical = 9.dp),
         color = LectorColors.Text, maxLines = 1,
     )
 }
 
 @Composable
-fun FilaEtiquetas(generos: List<String>, modifier: Modifier = Modifier, alTocar: (String) -> Unit) {
+fun FilaEtiquetas(generos: List<String>, modifier: Modifier = Modifier, margen: androidx.compose.ui.unit.Dp = 0.dp, alTocar: (String) -> Unit) {
     val desliza = rememberScrollState()
     // Si no caben todos, un solo vaivén al abrir lo enseña; tocar la fila lo corta y se arrastra con el dedo.
     LaunchedEffect(generos) {
@@ -119,8 +119,8 @@ fun FilaEtiquetas(generos: List<String>, modifier: Modifier = Modifier, alTocar:
         }
     }
     Row(
-        modifier.horizontalScroll(desliza),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier.horizontalScroll(desliza).padding(horizontal = margen),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         generos.forEach { g -> EtiquetaObsidian(g) { alTocar(g) } }
     }
