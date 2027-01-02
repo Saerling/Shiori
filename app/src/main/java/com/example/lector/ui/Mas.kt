@@ -118,7 +118,7 @@ fun MasScreen(almacen: Almacen, onRuta: (Ruta) -> Unit, onAdd: () -> Unit, onAdd
             Modifier.entrada(i++), destacado = pendientes > 0 && !Descargas.pausado,
             onClick = { onRuta(Ruta.Descargas) },
         )
-        BurbujaMas(Icons.Rounded.Menu, "Categorías", null, Modifier.entrada(i++), onClick = { onRuta(Ruta.Categorias) })
+        BurbujaMas(Trazos.Lista, "Categorías", null, Modifier.entrada(i++), onClick = { onRuta(Ruta.Categorias) })
         BurbujaMas(Trazos.Barras, "Estadísticas", "Tu racha y lo que más leíste", Modifier.entrada(i++), onClick = { onRuta(Ruta.Estadisticas) })
         BurbujaMas(Trazos.Mover, "Migraciones recientes", null, Modifier.entrada(i++), onClick = { onRuta(Ruta.MigracionesRecientes) })
         BurbujaMas(Trazos.Caja, "Datos y almacenamiento", null, Modifier.entrada(i++), onClick = { onRuta(Ruta.Datos) })
@@ -128,7 +128,7 @@ fun MasScreen(almacen: Almacen, onRuta: (Ruta) -> Unit, onAdd: () -> Unit, onAdd
         ListaFilas {
         // Biblioteca de animaciones: Command Menu (blocks.so) para saltar a cualquier pantalla escribiendo.
         BurbujaMas(Icons.Rounded.Settings, "Ajustes", null, Modifier.entrada(i++), onClick = { onRuta(Ruta.Ajustes) })
-        BurbujaMas(Icons.Rounded.Face, "Acerca de", null, Modifier.entrada(i), onClick = { onRuta(Ruta.AcercaDe) })
+        BurbujaMas(Trazos.Info, "Acerca de", null, Modifier.entrada(i), onClick = { onRuta(Ruta.AcercaDe) })
         }
     } }
     VeloEstado({ scroll.value.toFloat() })

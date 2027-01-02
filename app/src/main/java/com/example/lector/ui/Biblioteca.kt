@@ -1,5 +1,6 @@
 package com.example.lector.ui
 
+import com.example.lector.Tri
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -321,7 +322,7 @@ fun BibliotecaScreen(
                         BotonCabecera(com.example.lector.ui.actualizaciones.IconoFiltrar, "Filtrar y ordenar", filtrosActivos > 0) { filtros = true }
                         // Como en la muestra: qué se ve y en qué orden, en un solo menú que no se cierra al tocar.
                         MenuShiori(filtros, { filtros = false }) {
-                            @Composable fun filtro(icono: androidx.compose.ui.graphics.vector.ImageVector, t: String, e: Tri, f: (Tri) -> Unit) = OpcionMenu(
+                            @Composable fun filtro(icono: androidx.compose.ui.graphics.vector.ImageVector, t: String, e: Tri, f: (Tri) -> Unit) = DropdownMenuItem(
                                 { Text(t) }, { f(e.siguiente()) }, icono = icono, elegida = e != Tri.IGNORAR, detalle = if (e == Tri.EXCLUIR) "Sin estos" else null,
                                 marca = when (e) { Tri.INCLUIR -> Trazos.Listo; Tri.EXCLUIR -> Trazos.Cerrar; Tri.IGNORAR -> null },
                             )
@@ -333,7 +334,7 @@ fun BibliotecaScreen(
                             filtro(Trazos.Carpeta, "Cómics locales", almacen.fLocales) { almacen.fLocales = it }
                             RayaMenu()
                             Orden.entries.forEach { o ->
-                                OpcionMenu(
+                                DropdownMenuItem(
                                     { Text(nombreOrden(o)) },
                                     {
                                         if (o == Orden.ALEATORIO) semilla = System.currentTimeMillis()
@@ -353,7 +354,7 @@ fun BibliotecaScreen(
                         BotonCabecera(Icons.Rounded.MoreVert, "Más", false) { menu = true }
                         MenuShiori(expanded = menu, onDismissRequest = { menu = false }) {
                             @Composable fun op(icono: androidx.compose.ui.graphics.vector.ImageVector, t: String, d: String? = null, f: () -> Unit) =
-                                OpcionMenu({ Text(t) }, { menu = false; f() }, icono = icono, detalle = d)
+                                DropdownMenuItem({ Text(t) }, { menu = false; f() }, icono = icono, detalle = d)
                             op(Trazos.Cuadricula, "Cómo se ve", f = alVista)
                             op(Trazos.Capas, "Agrupar por", nombreAgrupar(agrupar)) { eligiendoGrupo = true }
                             op(Trazos.Lapiz, "Editar categorías", f = alEditarCategorias)
@@ -368,7 +369,7 @@ fun BibliotecaScreen(
                             op(Trazos.CarpetaMas, "Añadir carpeta", f = alAnadirCarpeta)
                         }
                         MenuShiori(eligiendoGrupo, { eligiendoGrupo = false }) {
-                            Agrupar.entries.forEach { a -> OpcionMenu({ Text(nombreAgrupar(a)) }, { eligiendoGrupo = false; almacen.agrupar = a }, elegida = a == agrupar) }
+                            Agrupar.entries.forEach { a -> DropdownMenuItem({ Text(nombreAgrupar(a)) }, { eligiendoGrupo = false; almacen.agrupar = a }, elegida = a == agrupar) }
                         }
                     }
                     }

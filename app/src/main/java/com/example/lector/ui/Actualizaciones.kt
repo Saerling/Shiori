@@ -217,7 +217,7 @@ fun ActualizacionesScreen(
                                     onClick = { menu = false; verErrores = true },
                                 )
                             }
-                            DropdownMenuItem(icono = Icons.Rounded.DateRange, text = { Text("Próximas actualizaciones") }, onClick = { menu = false; estadoAct.abrirProximos() })
+                            DropdownMenuItem(icono = Trazos.Calendario, text = { Text("Próximas actualizaciones") }, onClick = { menu = false; estadoAct.abrirProximos() })
                             if (filtros.hayFiltros) {
                                 DropdownMenuItem(icono = Icons.Rounded.Clear, text = { Text("Quitar los filtros") }, onClick = { menu = false; filtros.limpiar() })
                             }

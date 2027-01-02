@@ -402,7 +402,7 @@ fun ExtDetalleScreen(ext: ExtManager, pkg: String, onWeb: (String, String) -> Un
             val codigo = urlCodigo(e.pkg)
             if (codigo != null) item(key = "repo") {
                 Column(Modifier.padding(top = 12.dp)) {
-                    FilaAjuste(Iconos.Globo, "Ver el código de la extensión", codigo.removePrefix("https://")) { abrirUrl(ctx, codigo) }
+                    FilaAjuste(Trazos.Globo, "Ver el código de la extensión", codigo.removePrefix("https://")) { abrirUrl(ctx, codigo) }
                 }
             }
             // La misma extensión en otros listados: se puede cambiar de uno a otro.
@@ -484,7 +484,7 @@ fun FuenteDetalleScreen(
             if (f.baseUrl.isNotBlank()) Dato("Sitio", f.baseUrl)
             Divisor()
             if (f.baseUrl.isNotBlank()) {
-                FilaAjuste(Icons.Rounded.Share, "Abrir sitio web", "Se abre en tu navegador") { abrirUrl(ctx, f.baseUrl) }
+                FilaAjuste(Trazos.Globo, "Abrir sitio web", "Se abre en tu navegador") { abrirUrl(ctx, f.baseUrl) }
             }
             LText(
                 "Explorar los títulos de esta fuente dentro de la app necesita el motor de fuentes, que se conecta en el siguiente paso (mira HANDOFF.md).",
@@ -1023,7 +1023,7 @@ private fun HojaVistaCatalogo(almacen: com.example.lector.Almacen, hayFiltrosFue
                     FilaTri("En la biblioteca", almacen.explorarEnBiblioteca) { almacen.explorarEnBiblioteca = it }
                     if (hayFiltrosFuente) {
                         Spacer(Modifier.height(8.dp))
-                        FilaAjuste(Icons.Rounded.Search, "Filtros de la fuente", "Género, estado, orden… (los de la extensión)", alFiltrosFuente)
+                        FilaAjuste(Trazos.Embudo, "Filtros de la fuente", "Género, estado, orden… (los de la extensión)", alFiltrosFuente)
                     }
                 }
                 1 -> {

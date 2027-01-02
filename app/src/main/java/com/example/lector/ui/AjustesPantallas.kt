@@ -361,7 +361,7 @@ fun AjBibliotecaScreen(almacen: Almacen, onBack: () -> Unit, onRuta: (Ruta) -> U
             }
         }
         ListaFilas {
-            FilaAjuste(Icons.Rounded.Menu, "Categorías", "Crear, ordenar, ocultar y renombrar") { onRuta(Ruta.Categorias) }
+            FilaAjuste(Trazos.Marcador, "Categorías", "Crear, ordenar, ocultar y renombrar") { onRuta(Ruta.Categorias) }
             run {
                 val cats = almacen.categorias()
                 val opciones = listOf("" to "Preguntar siempre", "-" to "Ninguna, sin preguntar") + cats.map { it.id to it.nombre }
@@ -448,7 +448,7 @@ fun AjDescargasScreen(almacen: Almacen, onBack: () -> Unit, onRuta: (Ruta) -> Un
         Divisor()
         TituloSeccion("Almacenamiento")
         ListaFilas {
-            FilaAjuste(Icons.Rounded.Delete, "Borrar todas las descargas", espacio?.let { "Ocupan $it" } ?: "Calculando…") { confirmar = true }
+            FilaAjuste(Trazos.Papelera, "Borrar todas las descargas", espacio?.let { "Ocupan $it" } ?: "Calculando…") { confirmar = true }
         }
     }
     if (confirmar) {
@@ -543,8 +543,8 @@ fun AjExplorarScreen(almacen: Almacen, ext: ExtManager, onBack: () -> Unit, onRu
     }
     PaginaAjustes("Explorar", onBack) {
         ListaFilas {
-            FilaAjuste(Icons.Rounded.List, "Listados de extensiones", plural(ext.repos.size, "listado", "listados")) { onRuta(Ruta.ListadosExt) }
-            FilaAjuste(Icons.Rounded.Place, "Idiomas", resumenIdiomas(ext.idiomas)) { idiomas = true }
+            FilaAjuste(Trazos.Enchufe, "Listados de extensiones", plural(ext.repos.size, "listado", "listados")) { onRuta(Ruta.ListadosExt) }
+            FilaAjuste(Trazos.Idiomas, "Idiomas", resumenIdiomas(ext.idiomas)) { idiomas = true }
             FilaSwitch("Mostrar contenido +18", "Fuentes y extensiones para adultos", ext.mostrarNsfw) { ext.alternarNsfw() }
         }
         Divisor()
@@ -563,8 +563,8 @@ fun AjExplorarScreen(almacen: Almacen, ext: ExtManager, onBack: () -> Unit, onRu
                 almacen.revisarExtensiones = it; Programador.programar(ctx)
             }
             FilaSwitch("Extensiones privadas", "Se guardan dentro de Shiori sin instalarse en Android: sin permisos ni confirmaciones", ext.extPrivadas) { ext.cambiarExtPrivadas(it) }
-            FilaAjuste(Icons.Rounded.Add, "Instalar una extensión desde un archivo", "Un .apk de extensión; se instala como privada") { elegirApk.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }
-            FilaAjuste(Icons.Rounded.Refresh, if (revisando) "Revisando…" else "Buscar actualizaciones ahora", null) {
+            FilaAjuste(Trazos.Bajada, "Instalar una extensión desde un archivo", "Un .apk de extensión; se instala como privada") { elegirApk.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }
+            FilaAjuste(Trazos.Otra, if (revisando) "Revisando…" else "Buscar actualizaciones ahora", null) {
                 if (!revisando) {
                     revisando = true
                     scope.launch {
@@ -755,7 +755,7 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onWebdav: () -> Unit, 
                     com.example.lector.CarpetaApp.pedirPermiso(contexto)
                 } else elegirCarpetaApp.launch(null)
             }
-            if (rutaCarpeta != null && permiso) FilaAjuste(Icons.Rounded.Home, "Volver a la carpeta de fábrica", "Trae las descargas de vuelta dentro de la app. Las copias ya hechas se quedan donde están.") { usarCarpeta(null) }
+            if (rutaCarpeta != null && permiso) FilaAjuste(Trazos.Carpeta, "Volver a la carpeta de fábrica", "Trae las descargas de vuelta dentro de la app. Las copias ya hechas se quedan donde están.") { usarCarpeta(null) }
         }
         Divisor()
         TituloSeccion("Copia de seguridad")
@@ -769,7 +769,7 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onWebdav: () -> Unit, 
         ListaFilas {
             FilaTareaCopia(Icons.Rounded.Share, "Crear copia", "Guardar en un archivo .json", "Creando copia") { crear.launch(CopiaSeguridad.nombreArchivo()) }
             FilaTareaCopia(Icons.Rounded.Refresh, "Restaurar copia", "De Shiori (.json) o de Mihon, Komikku, TachiyomiSY… (.tachibk)", "Restaurando copia") { restaurar.launch(arrayOf("*/*")) }
-            FilaAjuste(Icons.Rounded.List, "Exportar la lista de la biblioteca", "Archivo .csv con título, autor, fuente y progreso") { crearCsv.launch("biblioteca-shiori.csv") }
+            FilaAjuste(Trazos.Archivo, "Exportar la lista de la biblioteca", "Archivo .csv con título, autor, fuente y progreso") { crearCsv.launch("biblioteca-shiori.csv") }
             FilaTareaCopia(Icons.Rounded.Share, "Exportar para Mihon / Komikku", "Archivo .tachibk con tus mangas de fuentes, capítulos leídos, categorías e historial", "Creando copia .tachibk") {
                 crearTachibk.launch(com.example.lector.Tachibk.nombreArchivo())
             }
@@ -834,7 +834,7 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onWebdav: () -> Unit, 
                     Avisos.mostrar(if (n == 0) "No había nada que limpiar" else plural(n, "archivo borrado", "archivos borrados"))
                 }
             }
-            FilaAjuste(Icons.Rounded.Delete, "Vaciar la caché de imágenes", "Portadas guardadas: $tamImagenes") {
+            FilaAjuste(Trazos.Caja, "Vaciar la caché de imágenes", "Portadas guardadas: $tamImagenes") {
                 scope.launch {
                     withContext(Dispatchers.IO) { Imagenes.vaciar() }
                     CacheVisor.vaciar()
@@ -842,7 +842,7 @@ fun DatosScreen(almacen: Almacen, alRecargar: () -> Unit, onWebdav: () -> Unit, 
                     Avisos.mostrar("Caché vaciada")
                 }
             }
-            FilaAjuste(Icons.Rounded.Delete, "Vaciar la caché de páginas del visor", "Las páginas leídas que siguen en memoria") {
+            FilaAjuste(Trazos.Caja, "Vaciar la caché de páginas del visor", "Las páginas leídas que siguen en memoria") {
                 CacheVisor.vaciar(); Avisos.mostrar("Caché del visor vaciada")
             }
         }
@@ -933,10 +933,10 @@ fun AjAvanzadoScreen(almacen: Almacen, onBack: () -> Unit) {
     PaginaAjustes("Avanzado", onBack) {
         TituloSeccion("Extensiones")
         ListaFilas {
-            FilaAjuste(Icons.Rounded.Delete, "Revocar la confianza en extensiones desconocidas", "Las que no vienen de tus listados vuelven a pedir «Confiar»") {
+            FilaAjuste(Trazos.Candado, "Revocar la confianza en extensiones desconocidas", "Las que no vienen de tus listados vuelven a pedir «Confiar»") {
                 com.example.lector.ext.ExtManager.obtener(ctx).revocarConfianza(); Avisos.mostrar("Confianza revocada")
             }
-            FilaAjuste(Icons.Rounded.Refresh, "Diagnóstico de extensiones", "Escanea las extensiones instaladas y dice por qué falta alguna. Se puede copiar para enviarlo.") {
+            FilaAjuste(Trazos.Bicho, "Diagnóstico de extensiones", "Escanea las extensiones instaladas y dice por qué falta alguna. Se puede copiar para enviarlo.") {
                 Avisos.mostrar("Escaneando extensiones…")
                 escanear()
             }
@@ -954,7 +954,7 @@ fun AjAvanzadoScreen(almacen: Almacen, onBack: () -> Unit) {
         val prefsUa = remember { ctx.getSharedPreferences("lector", android.content.Context.MODE_PRIVATE) }
         var ua by remember { mutableStateOf(prefsUa.getString("user_agent", "").orEmpty()) }
         ListaFilas {
-            FilaAjuste(Icons.Rounded.Edit, "Agente de usuario", if (ua.isBlank()) "El de fábrica (Chrome en Android)" else ua) { uaAbierto = true }
+            FilaAjuste(Trazos.Globo, "Agente de usuario", if (ua.isBlank()) "El de fábrica (Chrome en Android)" else ua) { uaAbierto = true }
         }
         if (uaAbierto) {
             var texto by remember { mutableStateOf(ua) }
@@ -982,20 +982,20 @@ fun AjAvanzadoScreen(almacen: Almacen, onBack: () -> Unit) {
             Avisos.mostrar("Se aplicará al volver a abrir la app")
         }
         ListaFilas {
-            FilaAjuste(Icons.Rounded.Delete, "Borrar las cookies", "Cierra las sesiones iniciadas en los sitios de las fuentes") {
+            FilaAjuste(Trazos.Galleta, "Borrar las cookies", "Cierra las sesiones iniciadas en los sitios de las fuentes") {
                 CookieManager.getInstance().removeAllCookies { Avisos.mostrar("Cookies borradas") }
             }
-            FilaAjuste(Icons.Rounded.Refresh, "Restablecer el modo de lectura de cada serie", "Todas vuelven al modo general") {
+            FilaAjuste(Trazos.Columnas, "Restablecer el modo de lectura de cada serie", "Todas vuelven al modo general") {
                 Avisos.mostrar(plural(almacen.restablecerModosDeSerie(), "serie restablecida", "series restablecidas"))
             }
-            FilaAjuste(Icons.Rounded.Delete, "Borrar los datos de WebView", "Caché y almacenamiento del navegador interno (Cloudflare, inicios de sesión)") {
+            FilaAjuste(Trazos.Caja, "Borrar los datos de WebView", "Caché y almacenamiento del navegador interno (Cloudflare, inicios de sesión)") {
                 runCatching {
                     android.webkit.WebStorage.getInstance().deleteAllData()
                     android.webkit.WebView(ctx).apply { clearCache(true); clearHistory(); destroy() }
                 }
                 Avisos.mostrar("Datos de WebView borrados")
             }
-            FilaAjuste(Icons.Rounded.Delete, "Vaciar la caché de red", null) {
+            FilaAjuste(Trazos.Caja, "Vaciar la caché de red", null) {
                 File(ctx.cacheDir, "network_cache").deleteRecursively()
                 Avisos.mostrar("Caché de red vaciada")
             }
@@ -1011,7 +1011,7 @@ fun AjAvanzadoScreen(almacen: Almacen, onBack: () -> Unit) {
                     )
                 }
             }
-            FilaAjuste(Icons.Rounded.Build, "Optimización de batería", "Desactívala para que las revisiones automáticas no se retrasen") {
+            FilaAjuste(Trazos.Rayo, "Optimización de batería", "Desactívala para que las revisiones automáticas no se retrasen") {
                 runCatching {
                     ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
@@ -1074,7 +1074,7 @@ fun AcercaDeScreen(onBack: () -> Unit) {
             LectorType.Body, Modifier.padding(24.dp), color = LectorColors.Muted,
         )
         ListaFilas {
-            FilaAjuste(Icons.Rounded.Share, "Komikku en GitHub", "github.com/komikku-app/komikku") {
+            FilaAjuste(Trazos.Globo, "Komikku en GitHub", "github.com/komikku-app/komikku") {
                 runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/komikku-app/komikku")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
         }

@@ -738,16 +738,16 @@ fun FichaMangaScreen(
                             MenuShiori(menuCaps, { menuCaps = false }) {
                                 (0..2).forEach { o ->
                                     val esta = filtroCaps.orden == o
-                                    OpcionMenu(
+                                    DropdownMenuItem(
                                         { Text(nombreOrdenCap(o)) },
                                         { cambiarFiltroCaps(if (esta) filtroCaps.copy(descendente = !filtroCaps.descendente) else filtroCaps.copy(orden = o)) },
                                         icono = Trazos.Orden, elegida = esta, marca = if (!esta) null else if (filtroCaps.descendente) Trazos.Bajar else Trazos.Subir,
                                     )
                                 }
-                                OpcionMenu({ Text("Filtrar capítulos") }, { menuCaps = false; pestanaHoja = 0; hojaCaps = true }, icono = Trazos.Embudo, detalle = filtrosCap.takeIf { it > 0 }?.toString())
-                                OpcionMenu({ Text("Cómo se nombran") }, { menuCaps = false; pestanaHoja = 2; hojaCaps = true }, icono = Trazos.Etiqueta)
+                                DropdownMenuItem({ Text("Filtrar capítulos") }, { menuCaps = false; pestanaHoja = 0; hojaCaps = true }, icono = Trazos.Embudo, detalle = filtrosCap.takeIf { it > 0 }?.toString())
+                                DropdownMenuItem({ Text("Cómo se nombran") }, { menuCaps = false; pestanaHoja = 2; hojaCaps = true }, icono = Trazos.Etiqueta)
                                 RayaMenu()
-                                OpcionMenu({ Text("Escoger varios") }, { menuCaps = false; escogiendo = true }, icono = Trazos.Doble)
+                                DropdownMenuItem({ Text("Escoger varios") }, { menuCaps = false; escogiendo = true }, icono = Trazos.Doble)
                             }
                         }
                     }

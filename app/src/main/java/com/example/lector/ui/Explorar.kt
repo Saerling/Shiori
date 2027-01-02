@@ -197,7 +197,7 @@ fun ExplorarScreen(
                                 BotonCabecera(Icons.Rounded.Menu, "Ordenar") { reordenar = true }
                             }
                         }
-                        if (sub == 0) BotonCabecera(Icons.Rounded.Search, "Búsqueda global") { onBuscarGlobal() }
+                        if (sub == 0) BotonCabecera(Trazos.Lupa, "Búsqueda global") { onBuscarGlobal() }
                         if (sub == 0 || sub == 2) {
                             val on = ext.mostrarNsfw
                             val fondo by animateColorAsState(if (on) Tonos.Primario else Color.Transparent, Muelles.efectos(), label = "nsfw")
@@ -210,10 +210,10 @@ fun ExplorarScreen(
                             Box {
                                 BotonCabecera(Icons.Rounded.MoreVert, "Más") { menu = true }
                                 MenuShiori(expanded = menu, onDismissRequest = { menu = false }) {
-                                    DropdownMenuItem(icono = Icons.Rounded.Search, text = { Text("Búsqueda global") }, onClick = { menu = false; onBuscarGlobal() })
+                                    DropdownMenuItem(icono = Trazos.Lupa, text = { Text("Búsqueda global") }, onClick = { menu = false; onBuscarGlobal() })
                                     DropdownMenuItem(icono = Icons.Rounded.Menu, text = { Text("Listados de extensiones") }, onClick = { menu = false; onRuta(Ruta.ListadosExt) })
-                                    DropdownMenuItem(icono = Iconos.Globo, text = { Text("Idiomas") }, onClick = { menu = false; dialogoIdiomas = true })
-                                    DropdownMenuItem(icono = Icons.Rounded.Refresh, text = { Text("Actualizar lista") }, onClick = {
+                                    DropdownMenuItem(icono = Trazos.Idiomas, text = { Text("Idiomas") }, onClick = { menu = false; dialogoIdiomas = true })
+                                    DropdownMenuItem(icono = Trazos.Otra, text = { Text("Actualizar lista") }, onClick = {
                                         menu = false
                                         Avisos.mostrar("Actualizando la lista…")
                                         ext.actualizarLista { fallo -> Avisos.mostrar(if (fallo == null) "Lista de extensiones al día" else "No se pudo leer $fallo") }
