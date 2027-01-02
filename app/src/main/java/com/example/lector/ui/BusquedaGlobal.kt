@@ -189,7 +189,7 @@ fun BusquedaGlobalScreen(
         }
     }
     MenuMantener(item = retenido, held = fotoRetenida, hazeState = fondoRetenido, onDismiss = ::soltar,
-        onPreviewClick = { (f, m) -> soltar(); onManga(f, m) }, titulo = { it.second.titulo }, subtitulo = { it.first.nombre },
+        onPreviewClick = { (f, m) -> soltar(); onManga(f, m) },
     ) { (f, m) ->
         val esta = "${f.id}|${m.url}" in enBiblioteca
         com.example.lector.ui.herramientas.HeldMenuAction(

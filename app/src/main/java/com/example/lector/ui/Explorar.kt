@@ -557,7 +557,7 @@ private fun NovedadesTab(
             val almM = remember { com.example.lector.Almacen.obtener(ctxM) }
             val enBiblioM = remember(almM.version) { almM.clavesEnLinea() }
             MenuMantener(item = retenido, held = fotoRetenida, hazeState = fondoRetenido, onDismiss = ::soltar,
-                onPreviewClick = { (f, m) -> soltar(); onManga(f, m) }, titulo = { it.second.titulo }, subtitulo = { it.first.nombre },
+                onPreviewClick = { (f, m) -> soltar(); onManga(f, m) },
             ) { (f, m) ->
                 val esta = "${f.id}|${m.url}" in enBiblioM
                 com.example.lector.ui.herramientas.HeldMenuAction(

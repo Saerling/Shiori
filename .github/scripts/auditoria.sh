@@ -57,6 +57,7 @@ pantallas() {
   ir probar-pantalla:Search; tocar "Prueba 1001" && { sleep 5; cap catalogo; tocar "Ajustes de la fuente" && { cap catalogo-menu; atras; }; tocar "Al azar" && { sleep 3; cap catalogo-azar; }; bajar; cap catalogo-2; arriba2; mantener "Tira normal|Resultado 1 de*" && { cap catalogo-mantener; atras; }; }
   ir probar-pantalla:Search 5; pasear explorar; for t in Novedades Extensiones Migrar; do tocar "$t" && { sleep 4; pasear "explorar-$t"; adb shell input swipe $((W/2)) $((H*30/100)) $((W/2)) $((H*80/100)) 200; sleep 1; }; done
   ir probar-pantalla:Library; tocar "El villano loco|Las conspiraciones" && { sleep 4; pasear ficha; bajar; cap ficha-3
+    for k in 1 2 3 4; do adb shell input swipe $((W/2)) $((H*30/100)) $((W/2)) $((H*80/100)) 200; done; sleep 1
     tocar "Seguimiento" && { cap ficha-seguimiento; atras; }
     tocar "Ordenar*" && { cap ficha-ordenar; atras; }
     mantener "Capítulo 3*" && { cap ficha-seleccion; atras; }

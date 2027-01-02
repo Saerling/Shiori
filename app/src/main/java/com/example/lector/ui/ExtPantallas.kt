@@ -842,7 +842,7 @@ private fun NavegarFuente(
     }
     // Personalización → Estilo: hoja , menú elevado  o (Directo) ninguno.
     MenuMantener(item = mangaRetenido, held = fotoRetenida, hazeState = fondoRetenido, onDismiss = ::soltar,
-        onPreviewClick = { m -> soltar(); onManga(m) }, titulo = { it.titulo }, subtitulo = { f.nombre },
+        onPreviewClick = { m -> soltar(); onManga(m) },
     ) { m ->
         val esta = "${f.id}|${m.url}" in enBiblioteca
         com.example.lector.ui.herramientas.HeldMenuAction(

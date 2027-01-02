@@ -395,8 +395,7 @@ fun <T : Any> HeldContextMenu(
 @Composable
 fun HeldMenuAction(icon: ImageVector, text: String, destructive: Boolean = false, onClick: () -> Unit) {
     if (LocalHeldMenuMochy.current) {
-        // Dentro de la hoja: la fila en cápsula de Shiori.
-        com.example.lector.ui.FilaMenuCapsula(icon, text, destructive, onClick)
+        com.example.lector.ui.OpcionMenu({ Text(text) }, onClick, icono = icon, mal = destructive)
         return
     }
     val color = if (destructive) LectorColors.Error else LectorColors.Text
@@ -413,7 +412,7 @@ fun HeldMenuAction(icon: ImageVector, text: String, destructive: Boolean = false
     }
 }
 
-/** true dentro de la hoja de Mochy: [HeldMenuAction] se dibuja como fila de menú de Mochy. */
+/** true dentro de [com.example.lector.ui.MenuShiori]: [HeldMenuAction] se dibuja como una opción de ese menú. */
 val LocalHeldMenuMochy = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 private val CARD_RADIUS = 20.dp

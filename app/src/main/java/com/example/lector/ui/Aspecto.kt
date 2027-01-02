@@ -28,7 +28,7 @@ object Aspecto {
     /** Fondo oscuro grafito (como Obsidian) en vez de negro puro. */
     var grafito by mutableStateOf(true); private set
     /** Qué pasa al mantener pulsada una portada en Explorar. */
-    enum class Mantener(val nombre: String) { HOJA("Tarjeta"), ELEVADO("Elevado"), DIRECTO("Directo") }
+    enum class Mantener(val nombre: String) { HOJA("Menú"), ELEVADO("Elevado"), DIRECTO("Directo") }
     var mantener by mutableStateOf(Mantener.HOJA); private set
     /** Mantener pulsado añade o quita de la biblioteca directamente, sin menú. */
     val accionDirecta: Boolean get() = mantener == Mantener.DIRECTO

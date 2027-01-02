@@ -667,54 +667,23 @@ fun ProgresoLinea(progress: () -> Float, modifier: Modifier = Modifier, color: C
 // ───────────── Menú de mantener pulsado ─────────────
 
 /**
- * Menú al mantener pulsada una portada. Según Aspecto: «Elevado» (la portada se levanta sobre el fondo desenfocado,
- * HeldContextMenu) u «Hoja» (hoja desde abajo con la portada pequeña, el título y las acciones en cápsulas).
+ * Menú al mantener pulsada una portada que no es de la Biblioteca. Según Aspecto: «Menú» (sale junto a la portada, como en la
+ * Biblioteca) o «Elevado» (la portada se levanta sobre el fondo desenfocado, HeldContextMenu).
  */
 @Composable
 fun <T : Any> MenuMantener(
     item: T?, held: com.example.lector.ui.herramientas.HeldItem?, hazeState: com.example.lector.ui.herramientas.HeldBackdrop,
-    onDismiss: () -> Unit, onPreviewClick: ((T) -> Unit)?, titulo: (T) -> String, subtitulo: (T) -> String? = { null },
-    actions: @Composable (T) -> Unit,
+    onDismiss: () -> Unit, onPreviewClick: ((T) -> Unit)?, actions: @Composable (T) -> Unit,
 ) {
     if (Aspecto.mantener == Aspecto.Mantener.ELEVADO) {
         com.example.lector.ui.herramientas.HeldContextMenu(item, held, hazeState, onDismiss, onPreviewClick, actions)
         return
     }
-    val i = item ?: return
-    HojaLector(onDismiss) {
-        Row(
-            Modifier.fillMaxWidth().then(if (onPreviewClick != null) Modifier.clickable { onPreviewClick(i) } else Modifier).padding(horizontal = MargenLateral),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(48.dp, 68.dp).clip(SuaveShape(12.dp)).background(LectorColors.HojaFila)) {
-                val img = held?.image
-                if (img != null) androidx.compose.foundation.Image(img, null, Modifier.matchParentSize(), alignment = Alignment.TopStart, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                LText(titulo(i), EstiloFilaTitulo.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold, lineHeight = 20.sp), maxLines = 2)
-                subtitulo(i)?.takeIf { it.isNotBlank() }?.let { LText(it, EstiloFilaSub.copy(fontSize = 13.sp), color = LectorColors.Muted, maxLines = 1) }
-            }
-        }
-        Spacer(Modifier.height(18.dp))
-        androidx.compose.runtime.CompositionLocalProvider(com.example.lector.ui.herramientas.LocalHeldMenuMochy provides true) {
-            Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { actions(i) }
-        }
-    }
-}
-
-/** Fila de acción en cápsula (dentro de la hoja de mantener pulsado). */
-@Composable
-fun FilaMenuCapsula(icono: ImageVector, texto: String, destructive: Boolean = false, onClick: () -> Unit) {
-    val tinta = if (destructive) LectorColors.Error else LectorColors.Text
-    val fuente = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Row(
-        Modifier.fillMaxWidth().height(54.dp).respuestaFlexible(fuente, 0.97f).esfera(CircleShape, LectorColors.HojaFila, sombra = false)
-            .clickable(fuente, null, onClick = onClick).padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icono, null, tint = tinta, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(14.dp))
-        LText(texto, LectorType.Body.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium), color = tinta)
+    // Lo último que enseñó, para que se cierre con su contenido puesto.
+    var ultimo by remember { mutableStateOf<Pair<T, androidx.compose.ui.geometry.Rect?>?>(null) }
+    if (item != null && ultimo?.first !== item) ultimo = item to held?.bounds
+    val (i, sitio) = ultimo ?: return
+    MenuShiori(item != null, onDismiss, ancla = sitio) {
+        androidx.compose.runtime.CompositionLocalProvider(com.example.lector.ui.herramientas.LocalHeldMenuMochy provides true) { actions(i) }
     }
 }

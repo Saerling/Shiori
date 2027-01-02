@@ -1030,3 +1030,6 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - Auditor aparte sobre todo el cambio: ninguna función perdida, 9 errores y 6 detalles, corregidos.
 - Vuelta 3: 332 capturas (noche, día con letra grande y tableta) con 400 extensiones, sin cierres. Solo faltaba «Modo de lectura» en los tres puntos de la ficha: guarda el mismo modo por serie que el lector.
 - Vuelta 4: el catálogo de una fuente (`NavegarFuente`) seguía con la cabecera vieja de banner e icono. Ahora es título, idioma, buscador, píldoras Recientes, Populares y Al azar, y la cuadrícula de la Biblioteca. «Al azar» baraja una página cualquiera de las populares (`desdeAzar`; si falla o viene vacía, la primera). Ver la web, Cómo se ve, Anclar, incógnito y los ajustes van en la tuerca; «Más reciente», dentro de Filtros. `PaginaPerfil` se quitó.
+- También de la vuelta 4: el «+» de Inicio abre su menú (cómic o carpeta); los textos del menú de descargas de la ficha; borrar el historial pregunta en un menú. El modo de lectura puesto antes de guardar una serie se conserva al añadirla.
+- Ojo: un archivo que importa `OpcionMenu as DropdownMenuItem` no puede usar también `OpcionMenu`: no compila.
+- Gasto con 400 extensiones, 0.92 contra 0.93 (dos medidas): buscar 31,9 y 31,2 s de procesador; leer 6,5 y 5,9; abrir 3,0 y 2,8; escribir 2,9 y 3,1. Quieta, 0.
