@@ -274,7 +274,7 @@ fun ExtDetalleScreen(ext: ExtManager, pkg: String, onWeb: (String, String) -> Un
                 a != null -> FilaAjuste(Trazos.Bajada, if (pr != null) "Reintentar" else "Actualizar", "A la versión ${a.versionName}") { if (pr != null) ext.limpiarError(e.pkg); ext.instalar(a) }
             }
             FilaInterruptor(Trazos.Listo, "Confiar", null, e.confiable) { if (it) ext.confiar(e) else ext.dejarDeConfiar(e) }
-            if (fuentes.isNotEmpty()) FilaInterruptor(Trazos.Enchufe, "Activada", null, fuentes.any { ext.activa(it.id) }) { ext.activarTodas(fuentes.map { f -> f.id }, it) }
+            if (fuentes.isNotEmpty()) FilaInterruptor(Trazos.Enchufe, "Activada", null, fuentes.any { ext.activa(it.id) }) { ext.encenderExtension(e.pkg, fuentes.map { f -> f.id }, it) }
             FilaInterruptor(Trazos.Ojo, "Modo incógnito", "No se anota lo que lees aquí", ext.esIncognita(e.pkg)) { ext.alternarIncognita(e.pkg) }
             val web = fuentes.firstOrNull { it.baseUrl.startsWith("http") }
             if (web != null) FilaAjuste(Trazos.Globo, "Ver la web", web.baseUrl.substringAfter("://").trimEnd('/')) { onWeb(web.baseUrl, web.nombre) }
@@ -286,7 +286,13 @@ fun ExtDetalleScreen(ext: ExtManager, pkg: String, onWeb: (String, String) -> Un
             FilaAjuste(Trazos.Papelera, "Quitar la extensión", mal = true) { ext.desinstalar(e.pkg) }
         }
         if (fuentes.size > 1) {
-            TituloSeccion("Idiomas")
+            Row(verticalAlignment = Alignment.Bottom) {
+                Box(Modifier.weight(1f)) { TituloSeccion("Idiomas") }
+                if (fuentes.any { !ext.activa(it.id) }) LText(
+                    "Activar todos", EstiloDatos.copy(fontSize = 13.5.sp), color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clip(CircleShape).pressable { ext.activarTodas(fuentes.map { it.id }, true) }.padding(horizontal = MargenSeccion, vertical = 9.dp),
+                )
+            }
             ListaFilas {
                 fuentes.forEach { f ->
                     val conf = configurables.firstOrNull { it.id == f.id }

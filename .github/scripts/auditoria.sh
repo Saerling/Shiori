@@ -63,7 +63,7 @@ pantallas() {
     for k in 1 2 3 4; do adb shell input swipe $((W/2)) $((H*30/100)) $((W/2)) $((H*80/100)) 200; done; sleep 1
     tocar "Más|Más opciones|Opciones" && { cap ficha-menu; atras; }; }
   ir probar-pantalla:Library; tocar "El villano loco|Las conspiraciones"; sleep 3; tocar "Continuar*|Empezar a leer|Reanudar*" && { sleep 6; cap lector; adb shell input tap $((W/2)) $((H/2)); sleep 2; cap lector-barras
-    for m in Modo Orientación Compartir Ajustes; do tocar "$m|$m de lectura" && { cap "lector-$m"; [ $m = Ajustes ] || { atras; sleep 1; }; }; done
+    for m in Modo Orientación Compartir Ajustes; do tocar "$m|$m de*|$m del*" && { cap "lector-$m"; [ $m = Ajustes ] || { atras; sleep 1; }; }; done
     tocar "Todos los ajustes*" && { cap lector-ajustes; bajar; cap lector-ajustes-2; atras; }; atras; sleep 2; cap ficha-tras-leer; }
   ir 'abrir-url:prueba' 6; cap busqueda-empieza; sleep 25; pasear busqueda
   ir 'abrir-url:zzz' 3; adb shell svc wifi disable; adb shell svc data disable; ir probar-pantalla:Search; tocar "Prueba 1002" && { sleep 6; cap catalogo-sin-red; }; adb shell svc wifi enable; adb shell svc data enable

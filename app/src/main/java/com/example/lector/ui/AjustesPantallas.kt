@@ -175,7 +175,7 @@ private val AJUSTES_BUSCABLES: List<Triple<String, String, Ruta>> = listOf(
     Triple("Categoría por defecto al añadir", "categoría añadir biblioteca", Ruta.AjBiblioteca),
     Triple("Revisión inteligente", "actualizar capítulos ritmo", Ruta.AjBiblioteca),
     Triple("Saltar los completados", "revisión actualizar terminados sin leer no empezados", Ruta.AjBiblioteca),
-    Triple("Descargar los capítulos nuevos", "descarga automática", Ruta.AjBiblioteca),
+    Triple("Descargar los capítulos nuevos", "descarga automática", Ruta.AjDescargas),
     Triple("Fuentes a la vez", "descargas simultáneas paralelas", Ruta.AjDescargas),
     Triple("Cola de descargas", "pendientes pausar", Ruta.AjDescargas),
     Triple("Borrar todas las descargas", "espacio eliminar", Ruta.AjDescargas),
@@ -211,7 +211,7 @@ fun AparienciaScreen(almacen: Almacen, onBack: () -> Unit) {
         GrupoBotones(temas.map { nombreTema(it) }, temas.indexOf(almacen.modoTema), { almacen.modoTema = temas[it] }, Modifier.padding(horizontal = MargenLateral).padding(bottom = 9.dp))
         ListaFilas {
             FilaSwitch("Portadas panorámicas", null, Aspecto.panoramica) { Aspecto.elegirPanoramica(it) }
-            FilaSwitch("Nombre debajo de la portada", null, almacen.vista == Vista.CUADRICULA_COMODA) { almacen.elegirVista(if (it) Vista.CUADRICULA_COMODA else Vista.CUADRICULA_COMPACTA) }
+            if (almacen.vista == Vista.CUADRICULA_COMODA || almacen.vista == Vista.CUADRICULA_COMPACTA) FilaSwitch("Nombre debajo de la portada", null, almacen.vista == Vista.CUADRICULA_COMODA) { almacen.elegirVista(if (it) Vista.CUADRICULA_COMODA else Vista.CUADRICULA_COMPACTA) }
             FilaSwitch("Color de la portada en la ficha", "Y en el lector", almacen.colorPortada) { almacen.elegirColorPortada(it) }
             FilaSwitch("Efecto luminoso", "Bordes de luz en botones y progreso", Aspecto.luminoso) { Aspecto.elegirLuminoso(it) }
             FilaSwitch("Ahorro de batería", "Apaga los brillos que se repiten", Aspecto.ahorroFx) { Aspecto.elegirAhorroFx(it) }
@@ -288,7 +288,10 @@ fun AjBibliotecaScreen(almacen: Almacen, onBack: () -> Unit, onRuta: (Ruta) -> U
         val cada = listOf("Solo a mano", "Cada 6 horas", "Cada 12 horas", "Cada día", "Cada 2 días", "Cada semana")
         val h = horas.indexOf(almacen.intervaloActualizacion).coerceAtLeast(0)
         ListaFilas {
-            FilaSwitch("Buscar capítulos nuevos sola", cada[h], h > 0) { almacen.intervaloActualizacion = if (it) 12 else 0; reprogramar() }
+            FilaSwitch("Buscar capítulos nuevos sola", cada[h], h > 0) {
+                if (!it) almacen.intervaloAntes = almacen.intervaloActualizacion
+                almacen.intervaloActualizacion = if (it) almacen.intervaloAntes.takeIf { n -> n > 0 } ?: 24 else 0; reprogramar()
+            }
             if (h > 0) {
                 FilaSwitch("Solo con Wi‑Fi", null, almacen.actSoloWifi) { almacen.actSoloWifi = it; reprogramar() }
                 FilaSwitch("Solo cargando", null, almacen.actSoloCargando) { almacen.actSoloCargando = it; reprogramar() }

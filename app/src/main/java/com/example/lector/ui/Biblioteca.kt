@@ -291,7 +291,7 @@ fun BibliotecaScreen(
         Column(Modifier.fillMaxSize().bajoLaHora()) {
             // ---- Cabecera ----
             val acentoCab = MaterialTheme.colorScheme.primary
-            CabeceraCambiante(seleccion.size, seleccion = { n ->
+            CabeceraCambiante(seleccion.size, enSeleccion, seleccion = { n ->
                 CabeceraSeleccion(
                     n, onCerrar = { seleccion = emptySet(); escogiendo = false },
                     onTodo = { seleccion = seleccion + grupoActual.comics.map { it.id } },

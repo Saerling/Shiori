@@ -1324,6 +1324,13 @@ class ExtManager private constructor(private val app: Context) {
         prefs.edit().putStringSet("desactivadas", desactivadas).apply()
     }
 
+    /** Apaga todas las fuentes de una extensión recordando cuáles estaban encendidas, y al volver enciende solo esas. */
+    fun encenderExtension(pkg: String, ids: Collection<Long>, si: Boolean) {
+        if (!si) prefs.edit().putStringSet("encendidas_$pkg", ids.filter { activa(it) }.map { it.toString() }.toSet()).apply()
+        val antes = if (si) prefs.getStringSet("encendidas_$pkg", null).orEmpty().mapNotNull { it.toLongOrNull() }.filter { it in ids } else emptyList()
+        activarTodas(if (si && antes.isNotEmpty()) antes else ids, si)
+    }
+
     fun activarTodas(ids: Collection<Long>, si: Boolean) {
         val s = ids.map { it.toString() }.toSet()
         desactivadas = if (si) desactivadas - s else desactivadas + s

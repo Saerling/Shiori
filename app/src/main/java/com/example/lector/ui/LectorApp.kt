@@ -87,16 +87,18 @@ fun Inicio(
 
     var ruta by rememberSaveable { mutableStateOf<Ruta?>(null) }
     // Estas se abren desde Más (o una pestaña) o desde Ajustes: atrás vuelve a donde estabas.
-    val conOrigen = remember { setOf(Ruta.Datos, Ruta.AcercaDe, Ruta.Categorias, Ruta.Descargas, Ruta.ListadosExt) }
+    val conOrigen = remember { setOf(Ruta.VistaBiblioteca, Ruta.Datos, Ruta.AcercaDe, Ruta.Categorias, Ruta.Descargas, Ruta.ListadosExt) }
     var origenRuta by rememberSaveable { mutableStateOf<Ruta?>(null) }
     var rutaPrevia by rememberSaveable { mutableStateOf<Ruta?>(null) }
     var webUrl by rememberSaveable { mutableStateOf("") }
     var webTitulo by rememberSaveable { mutableStateOf("") }
     var webDesdeExt by rememberSaveable { mutableStateOf(false) }
+    var ajExplorarSuelto by rememberSaveable { mutableStateOf(false) }
     val abrirWeb: (String, String) -> Unit = { u, t -> webDesdeExt = ruta == Ruta.ExtDetalle; webUrl = u; webTitulo = t; ruta = Ruta.Web }
     fun volverDe(r: Ruta?): Ruta? = when (r) {
         null -> null
         in conOrigen -> origenRuta
+        Ruta.AjExplorar -> if (ajExplorarSuelto) null else Ruta.Ajustes // desde el menú de Explorar se vuelve a Explorar
         Ruta.Web -> if (webDesdeExt) Ruta.ExtDetalle else null
         else -> r.padre()
     }
@@ -164,6 +166,7 @@ fun Inicio(
             (vueltas.map { it.claveGlobal } + claveGlobal).forEach { estadosPantallas.removeState(it) }
             vueltas.clear()
         }
+        if (ruta == Ruta.AjExplorar && antes?.padre() != ruta && antes != Ruta.ListadosExt) ajExplorarSuelto = antes == null
         if (ruta in conOrigen && antes?.padre() != ruta) origenRuta = antes?.takeIf { it !in conOrigen && (it == Ruta.Ajustes || it.padre() == Ruta.Ajustes) }
         rutaPrevia = ruta
     }
@@ -645,7 +648,7 @@ fun Inicio(
                 else -> estadosPantallas.SaveableStateProvider("r_$clave") { when (Ruta.valueOf(clave)) {
                     Ruta.Categorias -> EditarCategoriasScreen(almacen) { ruta = volverDe(Ruta.Categorias) }
                     Ruta.VistaBiblioteca -> VistaBibliotecaScreen(almacen) { ruta = volverDe(Ruta.VistaBiblioteca) }
-                    Ruta.Estadisticas -> EstadisticasScreen(visibles, almacen, ext, { ruta = Ruta.Replay }, { f, u, t, p -> abrirEnLinea(f, u, t, p, null) }) { ruta = null }
+                    Ruta.Estadisticas -> EstadisticasScreen(visibles, almacen, ext, { ruta = Ruta.Replay }, { f, u, t, p -> abrirEnLinea(f, u, t, p, null); vueltaFicha = Ruta.Estadisticas }) { ruta = null }
                     Ruta.Replay -> com.example.lector.ui.herramientas.ReplayScreen(almacen) { ruta = Ruta.Estadisticas }
                     Ruta.Datos -> DatosScreen(almacen, alRecargar, { ruta = Ruta.Webdav }) { ruta = volverDe(Ruta.Datos) }
                     Ruta.Webdav -> com.example.lector.ui.herramientas.WebdavScreen { ruta = Ruta.Datos }
@@ -655,7 +658,7 @@ fun Inicio(
                     Ruta.AjSeguimiento -> AjSeguimientoScreen(almacen) { ruta = Ruta.Ajustes }
                     Ruta.AjVisor -> AjustesVisorScreen(almacen) { ruta = Ruta.Ajustes }
                     Ruta.AjDescargas -> AjDescargasScreen(almacen, { ruta = Ruta.Ajustes }) { ruta = it }
-                    Ruta.AjExplorar -> AjExplorarScreen(almacen, ext, { ruta = Ruta.Ajustes }) { ruta = it }
+                    Ruta.AjExplorar -> AjExplorarScreen(almacen, ext, { ruta = volverDe(Ruta.AjExplorar) }) { ruta = it }
                     Ruta.AjSeguridad -> AjSeguridadScreen(almacen) { ruta = Ruta.Ajustes }
                     Ruta.AjAvanzado -> AjAvanzadoScreen(almacen) { ruta = Ruta.Ajustes }
                     Ruta.AcercaDe -> AcercaDeScreen { ruta = volverDe(Ruta.AcercaDe) }

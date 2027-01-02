@@ -175,11 +175,11 @@ fun ProximosScreen(almacen: Almacen, onVolver: () -> Unit, onAbrir: (Comic) -> U
             val r = withContext(Dispatchers.IO) { runCatching { calcularProximos(almacen) }.getOrDefault(emptyList()) }
             est.proximos = r
             est.versionProximos = version
-            // De entrada, el primer día en que se espera algo.
-            if (!est.diaTocado) r.map { it.fecha }.filter { !it.isBefore(LocalDate.now()) }.minOrNull()?.let { est.diaSeleccionado = it }
         }
     }
     val items = est.proximos
+    // De entrada, el primer día en que se espera algo.
+    LaunchedEffect(items) { if (!est.diaTocado) items?.map { it.fecha }?.filter { !it.isBefore(LocalDate.now()) }?.minOrNull()?.let { est.diaSeleccionado = it } }
     val porDia = remember(items) { items.orEmpty().groupBy { it.fecha } }
     val hoy = remember { LocalDate.now() }
     val base = remember { YearMonth.from(hoy).minusMonths(PAGINA_HOY.toLong()) }
@@ -260,7 +260,7 @@ fun ProximosScreen(almacen: Almacen, onVolver: () -> Unit, onAbrir: (Comic) -> U
                         LText(if (items == null) "Calculando…" else plural(n, "manga", "mangas"), EstiloDatos.copy(fontSize = 13.sp), color = LectorColors.Muted)
                         if (seleccion != null) LText(
                             "Ver todos", EstiloDatos.copy(fontSize = 13.5.sp), color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 12.dp).clickable { est.diaTocado = true; est.diaSeleccionado = null },
+                            modifier = Modifier.clip(CircleShape).clickable { est.diaTocado = true; est.diaSeleccionado = null }.padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
                         )
                     },
                 )

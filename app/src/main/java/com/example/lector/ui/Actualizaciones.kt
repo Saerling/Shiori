@@ -188,9 +188,9 @@ fun ActualizacionesScreen(
     else Box(Modifier.fillMaxSize()) {
         val acento = MaterialTheme.colorScheme.primary
         Column(Modifier.fillMaxSize()) {
-            CabeceraCambiante(seleccion.size, seleccion = { n ->
+            CabeceraCambiante(seleccion.size, enSeleccion, seleccion = { n ->
                 CabeceraSeleccion(
-                    n, onCerrar = { seleccion = emptySet() },
+                    n, onCerrar = { seleccion = emptySet(); escogiendo = false },
                     onTodo = { seleccion = visibles.map { clave(it) }.toSet() },
                     onInvertir = { seleccion = visibles.map { clave(it) }.toSet() - seleccion },
                 )
@@ -245,8 +245,11 @@ fun ActualizacionesScreen(
                                 DropdownMenuItem(icono = Trazos.Doble, text = { Text("Escoger varios") }, onClick = { menu = false; escogiendo = true; Avisos.mostrar("Toca los que quieras") })
                                 DropdownMenuItem(icono = Trazos.Bajar, text = { Text("Descargar todos") }, onClick = {
                                     menu = false
-                                    val faltan = visibles.filter { !almacen.estaDescargado(it.fuenteId, it.urlManga, it.capUrl) }
+                                    scope.launch {
+                                    val todas = visibles
+                                    val faltan = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { todas.filter { !almacen.estaDescargado(it.fuenteId, it.urlManga, it.capUrl) } }
                                     if (faltan.isEmpty()) Avisos.mostrar("Ya están todos descargados") else if (faltan.size > 30) bajarTodos = faltan else AccionesCapitulos.descargarNovedades(ctx, faltan)
+                                    }
                                 })
                             }
                             DropdownMenuItem(icono = Trazos.Calendario, text = { Text("Próximas actualizaciones") }, onClick = { menu = false; estadoAct.abrirProximos() })

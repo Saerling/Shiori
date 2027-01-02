@@ -117,12 +117,12 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
                                 .then(if (moviendo) Modifier.shadow(10.dp, forma).clip(forma).background(LectorColors.Hoja) else Modifier),
                         ) {
                             Row(
-                                Modifier.fillMaxSize().clip(forma).pressable { renombrar = c }.padding(start = 11.dp, end = 12.dp),
+                                Modifier.fillMaxSize().clip(forma).pressable { renombrar = c }.padding(start = 6.dp, end = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 // Asa: arrastrar para cambiar el orden.
                                 Box(
-                                    Modifier.size(38.dp).clip(CircleShape).background(LectorColors.CardHigh).pointerInput(c.id) {
+                                    Modifier.size(48.dp, AltoFila).pointerInput(c.id) {
                                         detectDragGestures(
                                             onDragStart = { tirado[0] = 0f; arrastreY = lugar.value; arrastrandoId = c.id },
                                             onDragEnd = { soltar() },
@@ -135,8 +135,8 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
                                         )
                                     },
                                     Alignment.Center,
-                                ) { Icon(Trazos.Asa, "Arrastrar para ordenar", tint = LectorColors.Text, modifier = Modifier.size(20.dp)) }
-                                Spacer(Modifier.width(15.dp))
+                                ) { Box(Modifier.size(38.dp).clip(CircleShape).background(LectorColors.CardHigh), Alignment.Center) { Icon(Trazos.Asa, "Arrastrar para ordenar", tint = LectorColors.Text, modifier = Modifier.size(20.dp)) } }
+                                Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     LText(c.nombre, EstiloFilaTitulo, maxLines = 1)
                                     LText(plural(cuenta[c.id] ?: 0, "entrada", "entradas") + if (c.oculta) ", oculta" else "", EstiloFilaSub, color = LectorColors.Muted, maxLines = 1)
@@ -183,7 +183,7 @@ private fun DialogoNombreCategoria(titulo: String, inicial: String, otras: List<
     var esconder by remember { mutableStateOf(oculta) }
     var texto by remember { mutableStateOf(inicial) }
     // Con dos iguales, al restaurar una copia se juntarían en una.
-    val repetida = otras.any { it.trim().equals(texto.trim(), ignoreCase = true) }
+    val repetida = texto.trim() != inicial.trim() && otras.any { it.trim().equals(texto.trim(), ignoreCase = true) }
     DialogoAlerta(
         onDismissRequest = alCancelar,
         title = { Text(titulo) },

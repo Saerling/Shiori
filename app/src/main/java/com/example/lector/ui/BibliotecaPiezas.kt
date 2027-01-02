@@ -41,16 +41,16 @@ import com.example.lector.ext.bandera
  * [cantidad] = seleccionados (0 = la cabecera normal).
  */
 @Composable
-fun CabeceraCambiante(cantidad: Int, seleccion: @Composable (Int) -> Unit, normal: @Composable () -> Unit) {
+fun CabeceraCambiante(cantidad: Int, activa: Boolean = cantidad > 0, seleccion: @Composable (Int) -> Unit, normal: @Composable () -> Unit) {
     var alto by remember { mutableIntStateOf(0) }
     val ultima = remember { intArrayOf(1) } // mientras se va, sigue diciendo cuántos había
-    if (cantidad > 0) ultima[0] = cantidad
+    if (activa) ultima[0] = cantidad
     val ms = if (Mov.reducido) 0 else 160
     AnimatedContent(
-        cantidad > 0, Modifier.pieza(0), transitionSpec = { (fadeIn(tween(ms)) togetherWith fadeOut(tween(ms))) using null },
+        activa, Modifier.pieza(0), transitionSpec = { (fadeIn(tween(ms)) togetherWith fadeOut(tween(ms))) using null },
         contentAlignment = Alignment.CenterStart, label = "cabecera",
     ) { sel ->
-        if (sel) Box(Modifier.fillMaxWidth().heightIn(min = with(LocalDensity.current) { alto.toDp() }), Alignment.CenterStart) { seleccion(if (cantidad > 0) cantidad else ultima[0]) }
+        if (sel) Box(Modifier.fillMaxWidth().heightIn(min = with(LocalDensity.current) { alto.toDp() }), Alignment.CenterStart) { seleccion(if (activa) cantidad else ultima[0]) }
         else Box(Modifier.fillMaxWidth().onSizeChanged { alto = it.height }) { normal() }
     }
 }

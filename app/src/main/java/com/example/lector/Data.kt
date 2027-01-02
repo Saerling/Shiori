@@ -391,6 +391,7 @@ class Almacen private constructor(private val contexto: Context) {
 
     // ---- Actualizaciones automáticas de la biblioteca (WorkManager) ----
     var intervaloActualizacion by prefInt(prefs, "act_intervalo", 24) // horas; 0 = solo a mano
+    var intervaloAntes by prefInt(prefs, "act_intervalo_antes", 24) // el que tenía al apagarlo
     var actSoloWifi by prefBool(prefs, "act_wifi", true)
     var actSoloCargando by prefBool(prefs, "act_cargando", false)
     var actSaltarTerminados by prefBool(prefs, "act_saltar_terminados", true)

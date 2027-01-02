@@ -1,5 +1,8 @@
 package com.example.lector.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material3.Text
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -113,7 +116,7 @@ fun OpcionMenu(
     val forma = SuaveShape(18.dp)
     Row(
         modifier.fillMaxWidth().heightIn(min = 44.dp).alpha(if (enabled) 1f else 0.4f).clip(forma).background(if (pulsada || elegida) LectorColors.Text.copy(alpha = 0.07f) else Color.Transparent)
-            .clickable(fuente, null, enabled, role = Role.Button) { Tacto.tic(); onClick() }.padding(horizontal = 12.dp, vertical = 8.dp),
+            .clickable(fuente, null, enabled, role = Role.Button) { Tacto.tic(); onClick() }.then(if (elegida) Modifier.semantics { selected = true } else Modifier).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (icono != null) Icon(icono, null, tint = if (mal) tinta else LectorColors.Muted, modifier = Modifier.size(20.dp)) else leadingIcon?.invoke()
@@ -128,7 +131,8 @@ fun OpcionMenu(
 /** Filtro de tres estados en un menú: todos, solo estos o sin estos. El menú no se cierra al tocarla. */
 @Composable
 fun OpcionTri(icono: ImageVector, texto: String, estado: com.example.lector.Tri, alCambiar: (com.example.lector.Tri) -> Unit) = OpcionMenu(
-    { Text(texto) }, { alCambiar(estado.siguiente()) }, icono = icono, elegida = estado != com.example.lector.Tri.IGNORAR,
+    { Text(texto) }, { alCambiar(estado.siguiente()) },
+    Modifier.semantics { stateDescription = when (estado) { com.example.lector.Tri.INCLUIR -> "Solo estos"; com.example.lector.Tri.EXCLUIR -> "Sin estos"; com.example.lector.Tri.IGNORAR -> "Sin filtrar" } }, icono = icono, elegida = estado != com.example.lector.Tri.IGNORAR,
     detalle = if (estado == com.example.lector.Tri.EXCLUIR) "Sin estos" else null,
     marca = when (estado) { com.example.lector.Tri.INCLUIR -> Trazos.Listo; com.example.lector.Tri.EXCLUIR -> Trazos.Cerrar; com.example.lector.Tri.IGNORAR -> null },
 )
