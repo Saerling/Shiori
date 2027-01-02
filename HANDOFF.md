@@ -1033,3 +1033,5 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - También de la vuelta 4: el «+» de Inicio abre su menú (cómic o carpeta); los textos del menú de descargas de la ficha; borrar el historial pregunta en un menú. El modo de lectura puesto antes de guardar una serie se conserva al añadirla.
 - Ojo: un archivo que importa `OpcionMenu as DropdownMenuItem` no puede usar también `OpcionMenu`: no compila.
 - Gasto con 400 extensiones, 0.92 contra 0.93 (dos medidas): buscar 31,9 y 31,2 s de procesador; leer 6,5 y 5,9; abrir 3,0 y 2,8; escribir 2,9 y 3,1. Quieta, 0.
+- Mantener una portada en una fuente, en Novedades de Explorar o en la búsqueda abre el mismo menú que en la Biblioteca (`MenuMantener` usa `MenuShiori` con la portada de ancla). En Aspecto, «Tarjeta» se llama ahora «Menú».
+- Vuelta 5 y última: 226 capturas de noche y de día y 32 movimientos, sin cierres. «Auditar pantallas» tiene la escena `mantener`, corta, para los menús de mantener pulsado.

@@ -54,12 +54,12 @@ pantallas() {
   ir probar-ruta:Categorias; tocar "Leyendo*|Pendientes*" && { cap aj-categoria; atras; }; atras
   ir probar-pantalla:Updates; tocar "Descargar*"; ir probar-ruta:Descargas 3; cap r-Descargas-cola; atras
   ir probar-pantalla:Search; mantener "Prueba 1001" && { cap fuente-mantener; atras; }
-  ir probar-pantalla:Search; tocar "Prueba 1001" && { sleep 5; cap catalogo; tocar "Ajustes de la fuente" && { cap catalogo-menu; atras; }; tocar "Al azar" && { sleep 3; cap catalogo-azar; }; bajar; cap catalogo-2; arriba2; mantener "Tira normal|Resultado 1 de*" && { cap catalogo-mantener; atras; }; }
+  ir probar-pantalla:Search; tocar "Prueba 1001" && { sleep 5; cap catalogo; tocar "Ajustes de la fuente" && { cap catalogo-menu; atras; }; tocar "Al azar" && { sleep 3; cap catalogo-azar; }; bajar; cap catalogo-2; arriba2; mantener "Resultado*|Tira*|Manga pag*" && { cap catalogo-mantener; atras; }; }
   ir probar-pantalla:Search 5; pasear explorar; for t in Novedades Extensiones Migrar; do tocar "$t" && { sleep 4; pasear "explorar-$t"; adb shell input swipe $((W/2)) $((H*30/100)) $((W/2)) $((H*80/100)) 200; sleep 1; }; done
   ir probar-pantalla:Library; tocar "El villano loco|Las conspiraciones" && { sleep 4; pasear ficha; bajar; cap ficha-3
     for k in 1 2 3 4; do adb shell input swipe $((W/2)) $((H*30/100)) $((W/2)) $((H*80/100)) 200; done; sleep 1
     tocar "Seguimiento" && { cap ficha-seguimiento; atras; }
-    tocar "Ordenar*" && { cap ficha-ordenar; atras; }
+    bajar; tocar "Ordenar*" && { cap ficha-ordenar; atras; }
     mantener "Capítulo 3*" && { cap ficha-seleccion; atras; }
     for k in 1 2 3 4; do adb shell input swipe $((W/2)) $((H*30/100)) $((W/2)) $((H*80/100)) 200; done; sleep 1
     tocar "Más|Más opciones|Opciones" && { cap ficha-menu; atras; }; tocar "Descargar capítulos" && { cap ficha-descargar; atras; }; }
@@ -87,6 +87,13 @@ for i,x in enumerate(im): o.paste(x,((i%c)*(w+4),(i//c)*(h+4)))
 o.save(f'caps/mov-{sys.argv[1]}.png'); print(sys.argv[1],len(f),'fotogramas distintos'); [os.remove(x) for x in f]
 P
 }
+# Solo los menús de mantener pulsado fuera de la Biblioteca (rápida, para probar un arreglo).
+mantenidos() {
+  ir probar-pantalla:Search; tocar "Prueba 1001" && { sleep 5; mantener "Resultado*|Tira*" && { cap catalogo-mantener; tocar "Añadir a la biblioteca" && cap catalogo-anadido; }; }
+  ir 'abrir-url:prueba' 20; mantener "Resultado*|Tira*" && { cap busqueda-mantener; atras; cap busqueda-suelta; }
+  ir probar-pantalla:Library; tocar "El villano loco|Las conspiraciones" && { sleep 4; tocar "Más opciones|Más" && tocar "Modo de lectura*" && { cap ficha-modo; tocar Webtoon && cap ficha-modo-aviso; }; }
+  ir probar-pantalla:Library; mantener "El villano loco|Las conspiraciones" && tocar "Marcar como leído" && cap aviso
+}
 toca_tira() { punto "$2" && tira "$1" input tap $P; }
 movimiento() {
   adb shell settings put global animator_duration_scale 6; adb shell am force-stop $PKG; ir "" 14
@@ -107,7 +114,7 @@ movimiento() {
 # Volver de un manga a la búsqueda global: tiene que seguir donde iba.
 volver_busqueda() { ir 'abrir-url:prueba' 40; cap 1-buscando; for i in 1 2 3 4 5 6; do adb shell input swipe $((W/2)) $((H*80/100)) $((W/2)) $((H*30/100)) 150; sleep 0.6; done; cap 2-abajo
   tocar "Resultado *" 4; echo "toqué en $P" >> $OUT; cap 3-toque; sleep 10; cap 4-manga; adb shell input keyevent 4; sleep 2; cap 5-vuelta; sleep 15; cap 6-sigue; adb shell input swipe $((W/2)) $((H*30/100)) $((W/2)) $((H*80/100)) 150; sleep 2; cap 7-arriba; }
-case $E in mov*) movimiento;; busca) volver_busqueda;; *) pantallas;; esac
+case $E in mov*) movimiento;; busca) volver_busqueda;; mantener) mantenidos;; *) pantallas;; esac
 adb logcat -d | grep -E "FATAL EXCEPTION|OutOfMemoryError|ANR in" -A12 | head -60 >> $OUT
 cat $OUT
 python3 - "$E" <<'P'
