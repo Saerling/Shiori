@@ -17,6 +17,8 @@ object EstadoActualizaciones {
 
     /** Día elegido en el calendario (null: se ven todos). */
     var diaSeleccionado by mutableStateOf<LocalDate?>(null)
+    /** Ya eligió un día (o todos) a mano: no se le cambia solo. */
+    var diaTocado = false
 
     /** Página del calendario (mes) y desplazamiento de la lista de «Próximos». */
     var paginaMes: Int? = null
@@ -31,7 +33,7 @@ object EstadoActualizaciones {
 
     fun cerrarProximos() {
         verProximos = false
-        diaSeleccionado = null
+        diaSeleccionado = null; diaTocado = false
         paginaMes = null
         listaIndice = 0
         listaDesplazamiento = 0

@@ -3,6 +3,12 @@
 // paginador y días con la portada del manga previsto.
 package com.example.lector.ui.actualizaciones
 
+import com.example.lector.ui.formaPortada
+import com.example.lector.ui.contorno
+import com.example.lector.ui.EstiloFilaSub
+import com.example.lector.ui.EstiloFilaTitulo
+import com.example.lector.ui.EstiloDatos
+import com.example.lector.ui.TituloSeccionS
 import com.example.lector.ui.fondoPestana
 import com.example.lector.ui.*
 import androidx.activity.compose.BackHandler
@@ -169,6 +175,8 @@ fun ProximosScreen(almacen: Almacen, onVolver: () -> Unit, onAbrir: (Comic) -> U
             val r = withContext(Dispatchers.IO) { runCatching { calcularProximos(almacen) }.getOrDefault(emptyList()) }
             est.proximos = r
             est.versionProximos = version
+            // De entrada, el primer día en que se espera algo.
+            if (!est.diaTocado) r.map { it.fecha }.filter { !it.isBefore(LocalDate.now()) }.minOrNull()?.let { est.diaSeleccionado = it }
         }
     }
     val items = est.proximos
@@ -179,6 +187,12 @@ fun ProximosScreen(almacen: Almacen, onVolver: () -> Unit, onAbrir: (Comic) -> U
     val estadoLista = rememberLazyListState(est.listaIndice, est.listaDesplazamiento)
     val scope = rememberCoroutineScope()
     LaunchedEffect(pager.settledPage) { est.paginaMes = pager.settledPage }
+    LaunchedEffect(est.diaSeleccionado) {
+        if (!est.diaTocado) est.diaSeleccionado?.let { d ->
+            val pag = ChronoUnit.MONTHS.between(base, YearMonth.from(d)).toInt()
+            if (pag in 0 until PAGINAS_MES && pag != pager.currentPage) pager.scrollToPage(pag)
+        }
+    }
     DisposableEffect(Unit) {
         onDispose {
             est.listaIndice = estadoLista.firstVisibleItemIndex
@@ -186,29 +200,24 @@ fun ProximosScreen(almacen: Almacen, onVolver: () -> Unit, onAbrir: (Comic) -> U
         }
     }
     val seleccion = est.diaSeleccionado
-    val formatoDia = remember { DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", Locale("es")) }
+    val formatoDia = remember { DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", Locale("es")) }
     val primerDia = remember { WeekFields.of(Locale.getDefault()).firstDayOfWeek.value }
     val diasSemana = remember { (0 until DIAS_SEMANA).map { DayOfWeek.of((primerDia - 1 + it) % DIAS_SEMANA + 1) } }
 
     Column(modifier.fillMaxSize().fondoPestana()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = MargenLateral, end = MargenLateral, top = 14.dp, bottom = 2.dp),
+            Modifier.fillMaxWidth().padding(horizontal = MargenLateral, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BotonCabecera(Icons.Rounded.ArrowBack, "Volver", false, onVolver)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                LText("Próximos", LectorType.Section.copy(fontWeight = FontWeight.Bold))
-                LText(
-                    items?.let { if (it.isEmpty()) "Sin fechas previstas" else plural(it.size, "manga", "mangas") + " con fecha prevista" } ?: "Calculando…",
-                    LectorType.Label, color = LectorColors.Muted,
-                )
-            }
-            val enHoy = pager.currentPage == PAGINA_HOY && seleccion == null
-            Pastilla("Hoy", activa = !enHoy) {
-                est.diaSeleccionado = null
-                scope.launch { pager.animateScrollToPage(PAGINA_HOY) }
-            }
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.height(42.dp).clip(CircleShape).background(LectorColors.Card).contorno(CircleShape).clickable {
+                    est.diaTocado = true; est.diaSeleccionado = hoy
+                    scope.launch { pager.animateScrollToPage(PAGINA_HOY) }
+                }.padding(horizontal = 17.dp),
+                Alignment.Center,
+            ) { LText("Hoy", EstiloFilaTitulo) }
         }
 
         LazyColumn(Modifier.fillMaxSize(), state = estadoLista, contentPadding = PaddingValues(bottom = 190.dp)) {
@@ -224,8 +233,8 @@ fun ProximosScreen(almacen: Almacen, onVolver: () -> Unit, onAbrir: (Comic) -> U
                 Row(Modifier.fillMaxWidth().padding(horizontal = MargenLateral - 4.dp, vertical = 6.dp)) {
                     diasSemana.forEach {
                         LText(
-                            it.getDisplayName(TextStyle.SHORT, Locale("es")).trimEnd('.').uppercase(),
-                            LectorType.Label.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, textAlign = TextAlign.Center),
+                            it.getDisplayName(TextStyle.SHORT, Locale("es")).take(2).uppercase(),
+                            LectorType.Label.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
                             Modifier.weight(1f), color = LectorColors.Muted,
                         )
                     }
@@ -237,35 +246,24 @@ fun ProximosScreen(almacen: Almacen, onVolver: () -> Unit, onAbrir: (Comic) -> U
                     contentPadding = PaddingValues(horizontal = MargenLateral - 4.dp), pageSpacing = 8.dp,
                     verticalAlignment = Alignment.Top,
                 ) { pagina ->
-                    MesCalendario(base.plusMonths(pagina.toLong()), diasSemana, porDia, hoy, seleccion, almacen) { d ->
+                    MesCalendario(base.plusMonths(pagina.toLong()), diasSemana, porDia, hoy, seleccion) { d ->
                         Tacto.alternar(true)
-                        est.diaSeleccionado = if (seleccion == d) null else d
+                        est.diaTocado = true; est.diaSeleccionado = if (seleccion == d) null else d
                     }
                 }
             }
             item(key = "titulo_lista", contentType = "titulo") {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = MargenLateral, end = MargenLateral, top = 22.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AnimatedContent(
-                        seleccion, Modifier.weight(1f),
-                        transitionSpec = { fadeIn(tween(180)).togetherWith(fadeOut(tween(120))) }, label = "tituloLista",
-                    ) { d ->
-                        Column {
-                            LText(
-                                d?.let { formatoDia.format(it).replaceFirstChar { c -> c.titlecase() } } ?: "Todas las fechas",
-                                LectorType.Section.copy(fontWeight = FontWeight.Bold, fontSize = 20.sp),
-                            )
-                            val n = if (d != null) porDia[d]?.size ?: 0 else items?.size ?: 0
-                            LText(
-                                (d?.let { relativo(hoy, it) + ", " } ?: "") + if (n == 1) "1 manga" else "$n mangas",
-                                LectorType.Label, color = LectorColors.Muted,
-                            )
-                        }
-                    }
-                    if (seleccion != null) Pastilla("Ver todos", activa = true) { est.diaSeleccionado = null }
-                }
+                val n = if (seleccion != null) porDia[seleccion]?.size ?: 0 else items?.size ?: 0
+                TituloSeccionS(
+                    seleccion?.let { formatoDia.format(it).replaceFirstChar { c -> c.titlecase() } } ?: "Todas las fechas",
+                    trailing = {
+                        LText(if (items == null) "Calculando…" else plural(n, "manga", "mangas"), EstiloDatos.copy(fontSize = 13.sp), color = LectorColors.Muted)
+                        if (seleccion != null) LText(
+                            "Ver todos", EstiloDatos.copy(fontSize = 13.5.sp), color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 12.dp).clickable { est.diaTocado = true; est.diaSeleccionado = null },
+                        )
+                    },
+                )
             }
             if (items?.isEmpty() == true) item(key = "vacio") {
                 LText(
@@ -290,7 +288,7 @@ fun ProximosScreen(almacen: Almacen, onVolver: () -> Unit, onAbrir: (Comic) -> U
                     item(key = "h_$dia", contentType = "cabecera") {
                         Row(
                             Modifier.animateItem().fillMaxWidth().clickable {
-                                est.diaSeleccionado = dia
+                                est.diaTocado = true; est.diaSeleccionado = dia
                                 val pag = ChronoUnit.MONTHS.between(base, YearMonth.from(dia)).toInt()
                                 if (pag in 0 until PAGINAS_MES) scope.launch { pager.animateScrollToPage(pag) }
                             }.padding(horizontal = MargenLateral, vertical = 10.dp),
@@ -320,15 +318,6 @@ private fun relativo(hoy: LocalDate, d: LocalDate): String = when (val n = Chron
 }
 
 @Composable
-private fun Pastilla(texto: String, activa: Boolean, onClick: () -> Unit) {
-    val fondo by animateColorAsState(if (activa) LectorColors.CardHigh else LectorColors.Card, label = "pastilla")
-    val color by animateColorAsState(if (activa) LectorColors.Text else LectorColors.Muted, label = "pastillaTexto")
-    Box(
-        Modifier.clip(CircleShape).background(fondo).clickable(enabled = activa, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
-    ) { LText(texto, LectorType.Label.copy(fontWeight = FontWeight.SemiBold), color = color) }
-}
-
-@Composable
 private fun FilaProximo(p: MangaProximo, hoy: LocalDate, almacen: Almacen, modifier: Modifier, onClick: () -> Unit) {
     val zona = remember { ZoneId.systemDefault() }
     FilaPortada(
@@ -337,21 +326,10 @@ private fun FilaProximo(p: MangaProximo, hoy: LocalDate, almacen: Almacen, modif
             com.example.lector.ui.etiquetaDia(p.ultima.atStartOfDay(zona).toInstant().toEpochMilli()).lowercase(),
         onClick = onClick,
         onLongClick = null,
-        modifier = modifier.fillMaxWidth().padding(horizontal = MargenLateral, vertical = 3.dp),
-        cover = { ComicCover(p.comic, almacen, Modifier.origenTransicion().size(TamPortadaFila), SuaveShape(RadioPortadaFila)) },
-        trailing = {
-            val hoyEs = p.fecha == hoy
-            Box(
-                Modifier.clip(CircleShape)
-                    .background(if (hoyEs) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else LectorColors.CardHigh)
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-            ) {
-                LText(
-                    relativo(hoy, p.fecha), LectorType.Label.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (hoyEs) MaterialTheme.colorScheme.primary else LectorColors.Muted,
-                )
-            }
-        },
+        modifier = modifier.fillMaxWidth().padding(horizontal = MargenLateral),
+        subtitleColor = MaterialTheme.colorScheme.primary,
+        cover = { ComicCover(p.comic, almacen, Modifier.origenTransicion().size(TamPortadaFila), formaPortada(0.8f)) },
+        trailing = { LText(relativo(hoy, p.fecha), EstiloFilaSub.copy(fontSize = 14.sp), color = LectorColors.Muted, maxLines = 1) },
     )
 }
 
@@ -362,7 +340,7 @@ private fun CabeceraMes(
     mes: YearMonth, puedeAtras: Boolean, puedeAdelante: Boolean, onAnterior: () -> Unit, onSiguiente: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(start = MargenLateral, end = MargenLateral, top = 18.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(start = MargenLateral, end = MargenLateral, top = 4.dp, bottom = 6.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
         AnimatedContent(
@@ -377,17 +355,17 @@ private fun CabeceraMes(
         ) { m ->
             Column {
                 LText(
-                    m.year.toString(), LectorType.Label.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp),
+                    m.year.toString(), LectorType.Body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.primary,
                 )
                 LText(
                     m.month.getDisplayName(TextStyle.FULL_STANDALONE, Locale("es")).replaceFirstChar { it.titlecase() },
-                    LectorType.Hero.copy(fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp),
+                    LectorType.Display,
                     maxLines = 1,
                 )
             }
         }
-        Row(Modifier.padding(bottom = 4.dp)) {
+        Row {
             Box(Modifier.graphicsLayer { alpha = if (puedeAtras) 1f else 0.35f }) {
                 BotonCabecera(Icons.Rounded.KeyboardArrowLeft, "Mes anterior", false) { if (puedeAtras) onAnterior() }
             }
@@ -403,19 +381,19 @@ private fun CabeceraMes(
 @Composable
 private fun MesCalendario(
     mes: YearMonth, diasSemana: List<DayOfWeek>, porDia: Map<LocalDate, List<MangaProximo>>, hoy: LocalDate,
-    seleccion: LocalDate?, almacen: Almacen, onDia: (LocalDate) -> Unit,
+    seleccion: LocalDate?, onDia: (LocalDate) -> Unit,
 ) {
     val celdas = remember(mes, diasSemana) {
         val vacios = diasSemana.indexOf(mes.atDay(1).dayOfWeek)
         val dias: List<LocalDate?> = List(vacios) { null } + (1..mes.lengthOfMonth()).map { mes.atDay(it) }
         dias + List(FILAS_MES * DIAS_SEMANA - dias.size) { null }
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         celdas.chunked(DIAS_SEMANA).forEach { semana ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth()) {
                 semana.forEach { d ->
-                    Box(Modifier.weight(1f).aspectRatio(0.74f)) {
-                        if (d != null) DiaCalendario(d, porDia[d].orEmpty(), hoy, d == seleccion, almacen) { onDia(d) }
+                    Box(Modifier.weight(1f).height(44.dp)) {
+                        if (d != null) DiaCalendario(d, !porDia[d].isNullOrEmpty(), hoy, d == seleccion) { onDia(d) }
                     }
                 }
             }
@@ -423,70 +401,19 @@ private fun MesCalendario(
     }
 }
 
+/** Un día: con algo previsto lleva su recuadro; el elegido, lleno; hoy, en el color de acento. */
 @Composable
-private fun DiaCalendario(
-    fecha: LocalDate, mangas: List<MangaProximo>, hoy: LocalDate, elegido: Boolean, almacen: Almacen, onClick: () -> Unit,
-) {
-    val acento = MaterialTheme.colorScheme.primary
-    val escala by animateFloatAsState(
-        if (elegido) 1.08f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "escalaDia",
-    )
-    val borde by animateColorAsState(
-        when {
-            elegido -> acento
-            fecha == hoy -> acento.copy(alpha = 0.55f)
-            else -> Color.Transparent
-        },
-        label = "bordeDia",
-    )
+private fun DiaCalendario(fecha: LocalDate, conAlgo: Boolean, hoy: LocalDate, elegido: Boolean, onClick: () -> Unit) {
     val forma = SuaveShape(14.dp)
-    val pasado = fecha.isBefore(hoy)
-    val conPortada = mangas.isNotEmpty()
+    val fondo by animateColorAsState(if (elegido) LectorColors.Text else if (conAlgo) LectorColors.Card else Color.Transparent, label = "fondoDia")
     Box(
-        Modifier.fillMaxSize()
-            .graphicsLayer { scaleX = escala; scaleY = escala }
-            .clip(forma)
-            .background(
-                when {
-                    conPortada -> LectorColors.CardHigh
-                    elegido -> acento.copy(alpha = 0.16f)
-                    pasado -> Color.Transparent
-                    else -> LectorColors.Card
-                },
-            )
-            .border(if (elegido) 2.dp else 1.5.dp, borde, forma)
-            .clickable(onClick = onClick),
+        Modifier.fillMaxSize().clip(forma).background(fondo).then(if (conAlgo && !elegido) Modifier.contorno(forma) else Modifier).clickable(onClick = onClick),
+        Alignment.Center,
     ) {
-        if (conPortada) {
-            ComicCover(mangas.first().comic, almacen, Modifier.fillMaxSize(), RoundedCornerShape(0.dp))
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.35f)),
-                ),
-            )
-        }
         LText(
             fecha.dayOfMonth.toString(),
-            LectorType.Body.copy(fontSize = 14.sp, fontWeight = if (fecha == hoy || elegido) FontWeight.Black else FontWeight.SemiBold),
-            Modifier.align(if (conPortada) Alignment.TopStart else Alignment.Center).padding(if (conPortada) 6.dp else 0.dp),
-            color = when {
-                conPortada -> Color.White
-                fecha == hoy || elegido -> acento
-                pasado -> LectorColors.Text.copy(alpha = 0.3f)
-                else -> LectorColors.Text
-            },
+            LectorType.Body.copy(fontSize = 15.5.sp, fontFeatureSettings = "tnum", fontWeight = if (fecha == hoy) FontWeight.Bold else if (conAlgo || elegido) FontWeight.SemiBold else FontWeight.Normal),
+            color = if (elegido) LectorColors.Bg else if (fecha == hoy) MaterialTheme.colorScheme.primary else if (conAlgo) LectorColors.Text else LectorColors.Muted,
         )
-        if (mangas.size > 1) {
-            Box(
-                Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(CircleShape).background(acento)
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
-            ) {
-                LText("+${mangas.size - 1}", LectorType.Label.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold), color = com.example.lector.textoSobre(acento))
-            }
-        }
-        if (fecha == hoy && !conPortada) {
-            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(4.dp).clip(CircleShape).background(acento))
-        }
     }
 }

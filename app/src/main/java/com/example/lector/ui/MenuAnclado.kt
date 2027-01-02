@@ -1,5 +1,6 @@
 package com.example.lector.ui
 
+import androidx.compose.material3.Text
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -123,6 +124,14 @@ fun OpcionMenu(
         if (marca != null) Icon(marca, null, tint = LectorColors.Text, modifier = Modifier.size(18.dp))
     }
 }
+
+/** Filtro de tres estados en un menú: todos, solo estos o sin estos. El menú no se cierra al tocarla. */
+@Composable
+fun OpcionTri(icono: ImageVector, texto: String, estado: com.example.lector.Tri, alCambiar: (com.example.lector.Tri) -> Unit) = OpcionMenu(
+    { Text(texto) }, { alCambiar(estado.siguiente()) }, icono = icono, elegida = estado != com.example.lector.Tri.IGNORAR,
+    detalle = if (estado == com.example.lector.Tri.EXCLUIR) "Sin estos" else null,
+    marca = when (estado) { com.example.lector.Tri.INCLUIR -> Trazos.Listo; com.example.lector.Tri.EXCLUIR -> Trazos.Cerrar; com.example.lector.Tri.IGNORAR -> null },
+)
 
 /** Raya entre grupos del menú. */
 @Composable

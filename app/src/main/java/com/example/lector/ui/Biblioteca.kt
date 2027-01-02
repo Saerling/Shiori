@@ -319,19 +319,15 @@ fun BibliotecaScreen(
                         buscando = !buscando; if (!buscando) consulta = ""
                     }
                     Box {
-                        BotonCabecera(com.example.lector.ui.actualizaciones.IconoFiltrar, "Filtrar y ordenar", filtrosActivos > 0) { filtros = true }
+                        BotonCabecera(Trazos.Embudo, "Filtrar y ordenar", filtrosActivos > 0) { filtros = true }
                         // Como en la muestra: qué se ve y en qué orden, en un solo menú que no se cierra al tocar.
                         MenuShiori(filtros, { filtros = false }) {
-                            @Composable fun filtro(icono: androidx.compose.ui.graphics.vector.ImageVector, t: String, e: Tri, f: (Tri) -> Unit) = DropdownMenuItem(
-                                { Text(t) }, { f(e.siguiente()) }, icono = icono, elegida = e != Tri.IGNORAR, detalle = if (e == Tri.EXCLUIR) "Sin estos" else null,
-                                marca = when (e) { Tri.INCLUIR -> Trazos.Listo; Tri.EXCLUIR -> Trazos.Cerrar; Tri.IGNORAR -> null },
-                            )
-                            filtro(Trazos.Bajar, "Descargados", almacen.fDescargados) { almacen.fDescargados = it }
-                            filtro(Trazos.Ojo, "Sin leer", almacen.fSinLeer) { almacen.fSinLeer = it }
-                            filtro(Trazos.Play, "Empezados", almacen.fEmpezados) { almacen.fEmpezados = it }
-                            filtro(Trazos.Visto, "Terminados", almacen.fTerminados) { almacen.fTerminados = it }
-                            filtro(Trazos.Recargar, "Con seguimiento", almacen.fSeguimiento) { almacen.fSeguimiento = it }
-                            filtro(Trazos.Carpeta, "Cómics locales", almacen.fLocales) { almacen.fLocales = it }
+                            OpcionTri(Trazos.Bajar, "Descargados", almacen.fDescargados) { almacen.fDescargados = it }
+                            OpcionTri(Trazos.Ojo, "Sin leer", almacen.fSinLeer) { almacen.fSinLeer = it }
+                            OpcionTri(Trazos.Play, "Empezados", almacen.fEmpezados) { almacen.fEmpezados = it }
+                            OpcionTri(Trazos.Visto, "Terminados", almacen.fTerminados) { almacen.fTerminados = it }
+                            OpcionTri(Trazos.Recargar, "Con seguimiento", almacen.fSeguimiento) { almacen.fSeguimiento = it }
+                            OpcionTri(Trazos.Carpeta, "Cómics locales", almacen.fLocales) { almacen.fLocales = it }
                             RayaMenu()
                             Orden.entries.forEach { o ->
                                 DropdownMenuItem(

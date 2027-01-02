@@ -130,6 +130,7 @@ fun ActualizacionesScreen(
     var confirmarLimpiar by remember { mutableStateOf(false) }
     var verErrores by remember { mutableStateOf(false) }
     var verFiltros by remember { mutableStateOf(false) }
+    var menuFiltros by remember { mutableStateOf(false) }
     val estadoAct = com.example.lector.ui.actualizaciones.EstadoActualizaciones
     val filtros = com.example.lector.ui.actualizaciones.FiltrosActualizaciones
     remember { filtros.iniciar(ctx) }
@@ -207,7 +208,21 @@ fun ActualizacionesScreen(
                         else Icon(Icons.Rounded.Refresh, "Buscar capítulos nuevos", tint = acento, modifier = Modifier.size(21.dp))
                     }
                     BotonCabecera(Icons.Rounded.DateRange, "Próximos", false) { estadoAct.abrirProximos() }
-                    BotonCabecera(com.example.lector.ui.actualizaciones.IconoFiltrar, "Filtrar", filtros.hayFiltros) { verFiltros = true }
+                    Box {
+                        BotonCabecera(Trazos.Embudo, "Filtrar", filtros.hayFiltros) { menuFiltros = true }
+                        MenuShiori(menuFiltros, { menuFiltros = false }) {
+                            OpcionTri(Trazos.Bajar, "Descargados", filtros.descargados, filtros::fijarDescargados)
+                            OpcionTri(Trazos.Ojo, "Sin leer", filtros.noLeidos, filtros::fijarNoLeidos)
+                            OpcionTri(Trazos.Play, "Empezados", filtros.empezados, filtros::fijarEmpezados)
+                            OpcionTri(Trazos.Marcador, "Marcados", filtros.marcados, filtros::fijarMarcados)
+                            RayaMenu()
+                            DropdownMenuItem(icono = Trazos.Capas, text = { Text("Agrupar por manga") }, onClick = { filtros.fijarAgrupar(!filtros.agrupar) }, elegida = filtros.agrupar)
+                            if (lista.any { it.fuenteId != lista.first().fuenteId } || filtros.fuentesOcultas.isNotEmpty()) DropdownMenuItem(
+                                icono = Trazos.Globo, text = { Text("Fuentes") }, detalle = filtros.fuentesOcultas.size.takeIf { it > 0 }?.let { "$it ocultas" }, onClick = { menuFiltros = false; verFiltros = true },
+                            )
+                            if (filtros.hayFiltros) DropdownMenuItem(icono = Trazos.Cerrar, text = { Text("Quitar los filtros") }, onClick = { menuFiltros = false; filtros.limpiar() })
+                        }
+                    }
                     Box {
                         BotonCabecera(Icons.Rounded.MoreVert, "Más", false) { menu = true }
                         MenuShiori(expanded = menu, onDismissRequest = { menu = false }) {
@@ -343,7 +358,7 @@ fun ActualizacionesScreen(
     }
 
     if (verFiltros) {
-        com.example.lector.ui.actualizaciones.HojaFiltroActualizaciones(lista, ext) { verFiltros = false }
+        com.example.lector.ui.actualizaciones.HojaFuentesNovedades(lista, ext) { verFiltros = false }
     }
 
     if (confirmarLimpiar) {
