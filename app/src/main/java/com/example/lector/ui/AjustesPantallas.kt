@@ -504,7 +504,7 @@ private fun rememberEspacio(almacen: com.example.lector.Almacen, version: Int): 
 @Composable
 private fun FilaTareaCopia(icono: androidx.compose.ui.graphics.vector.ImageVector, titulo: String, detalle: String?, tarea: String, onClick: () -> Unit) {
     val e = TareaCopia.estado?.takeIf { it.titulo == tarea }
-    FilaAjuste(icono, titulo, if (e == null) detalle else "${e.detalle}, ${(e.fraccion * 100).toInt()} %", onClick)
+    FilaAjuste(icono, titulo, if (e == null) detalle else "${e.detalle}, ${(e.fraccion * 100).toInt()} %", onClick = onClick)
 }
 
 @Composable

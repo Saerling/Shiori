@@ -146,6 +146,12 @@ fun FilaSwitch(titulo: String, detalle: String? = null, activado: Boolean, onCha
     FilaSilencio(null, titulo, detalle, { Tacto.alternar(!activado); onChange(!activado) }, final = { InterruptorSilencio(activado, null) }, interruptor = activado)
 }
 
+/** Fila con icono y un interruptor al final. */
+@Composable
+fun FilaInterruptor(icono: ImageVector, titulo: String, detalle: String? = null, activado: Boolean, onChange: (Boolean) -> Unit) {
+    FilaSilencio(icono, titulo, detalle, { Tacto.alternar(!activado); onChange(!activado) }, final = { InterruptorSilencio(activado, null) }, interruptor = activado)
+}
+
 /** Fila con unas pocas opciones: enseña la elegida y, al tocarla, las despliega en un menú. */
 @Composable
 fun FilaElegir(icono: ImageVector?, titulo: String, opciones: List<String>, elegida: Int, valor: String? = opciones.getOrNull(elegida), iconos: List<ImageVector>? = null, alElegir: (Int) -> Unit) {

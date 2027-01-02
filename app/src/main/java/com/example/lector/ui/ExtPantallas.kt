@@ -242,15 +242,6 @@ fun ExtDetalleScreen(ext: ExtManager, pkg: String, onWeb: (String, String) -> Un
         }
         Unit
     }
-    val listaEstado = rememberLazyListState()
-    val alturaBanner = altoCabeceraPerfil(0.5f)
-    val alturaBannerPx = with(LocalDensity.current) { alturaBanner.toPx() }
-    val progreso = remember(listaEstado, alturaBannerPx) {
-        derivedStateOf {
-            if (listaEstado.firstVisibleItemIndex > 0) 1f
-            else (listaEstado.firstVisibleItemScrollOffset / alturaBannerPx).coerceIn(0f, 1f)
-        }
-    }
     // Las suyas de verdad (también las desactivadas); las del listado solo mientras no se sepan.
     val fuentes = remember(ext.fuentes, ext.disponibles, pkg) {
         ext.fuentes.filter { it.pkg == pkg }.map { FuenteInfo(it.id, it.nombre, it.lang, it.baseUrl, pkg) }
@@ -258,184 +249,68 @@ fun ExtDetalleScreen(ext: ExtManager, pkg: String, onWeb: (String, String) -> Un
     }
     val pr = ext.progreso[e.pkg]
     val problema = pr?.error ?: e.errorCarga ?: ext.erroresCarga[e.pkg]
+    val borrarCookies = {
+        val n = runCatching {
+            val cm = android.webkit.CookieManager.getInstance()
+            ext.fuentes.filter { it.pkg == e.pkg && it.baseUrl.startsWith("http") }.map { it.baseUrl }.distinct().sumOf { url ->
+                val cs = cm.getCookie(url)?.split(';').orEmpty()
+                cs.forEach { c -> cm.setCookie(url, c.substringBefore('=').trim() + "=; Max-Age=-1") }
+                cs.size
+            }.also { cm.flush() }
+        }.getOrDefault(0)
+        Avisos.mostrar(if (n == 0) "No había cookies" else plural(n, "cookie borrada", "cookies borradas"))
+    }
     Box(Modifier.fillMaxSize()) {
-    PaginaPerfil(
-        title = e.nombre, bannerHeight = alturaBanner, scrollProgress = progreso, onBack = onBack,
-        banner = { FondoIcono(e.pkg) },
+    PaginaAjustes(
+        e.nombre, onBack, sub = (if (e.lang == "all") "Extensión en varios idiomas" else "Extensión en " + nombreIdioma(e.lang).lowercase()) + ", versión ${e.versionName}" + if (e.nsfw) ", +18" else "",
+        acciones = { Box(Modifier.size(42.dp).clip(CircleShape)) { IconoExt(e.pkg, null, Modifier.fillMaxSize()) } },
     ) {
-        LazyColumn(
-            state = listaEstado,
-            contentPadding = WindowInsets.navigationBars.asPaddingValues(),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            item(key = "header", contentType = "header") {
-                Column(
-                    Modifier.fillMaxWidth()
-                        .padding(top = alturaBanner * AvatarPerfilEn)
-                        .padding(start = MargenFicha - 3.dp, end = MargenFicha)
-                ) {
-                    AvatarPerfil { IconoExt(e.pkg, null, Modifier.fillMaxSize()) }
-                    Spacer(Modifier.height(14.dp))
-                    NombrePerfil(e.nombre)
-                    Spacer(Modifier.height(4.dp))
-                    DatosPerfil(
-                        listOfNotNull(
-                            "${bandera(e.lang)} ${nombreIdioma(e.lang)}", "v${e.versionName}",
-                            if (e.confiable) "De confianza" else "Sin confianza",
-                        ).joinToString(", ")
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    AccionesPerfil {
-                        val a = e.actualizacion
-                        when {
-                            pr?.fase == Fase.DESCARGANDO -> BotonLeer("Descargando ${pr.porcentaje} %", {}, habilitado = false, icono = Icons.Rounded.Refresh)
-                            pr?.fase == Fase.INSTALANDO -> BotonLeer("Instalando…", {}, habilitado = false, icono = Icons.Rounded.Refresh)
-                            pr != null && a != null -> BotonLeer("Reintentar", icono = Icons.Rounded.Refresh, onClick = { ext.limpiarError(e.pkg); ext.instalar(a) })
-                            a != null -> BotonLeer("Actualizar a ${a.versionName}", icono = Icons.Rounded.Refresh, onClick = { ext.instalar(a) })
-                            !e.confiable -> BotonLeer("Confiar", icono = Icons.Rounded.Check, onClick = { ext.confiar(e) })
-                            else -> BotonLeer("Información", abrirInfo, icono = Icons.Rounded.Info)
-                        }
-                        if (a != null && !e.confiable) AccionRedonda(Icons.Rounded.Check, "Confiar", { ext.confiar(e) })
-                        if (e.confiable) AccionRedonda(Icons.Rounded.Close, "Dejar de confiar", { ext.dejarDeConfiar(e) })
-                        if (a != null || !e.confiable) AccionRedonda(Icons.Rounded.Info, "Información de la app", abrirInfo)
-                        AccionRedonda(Icons.Rounded.Refresh, "Borrar cookies", {
-                            val n = runCatching {
-                                val cm = android.webkit.CookieManager.getInstance()
-                                ext.fuentes.filter { it.pkg == e.pkg && it.baseUrl.startsWith("http") }.map { it.baseUrl }.distinct().sumOf { url ->
-                                    val cs = cm.getCookie(url)?.split(';').orEmpty()
-                                    cs.forEach { c -> cm.setCookie(url, c.substringBefore('=').trim() + "=; Max-Age=-1") }
-                                    cs.size
-                                }.also { cm.flush() }
-                            }.getOrDefault(0)
-                            Avisos.mostrar(if (n == 0) "No había cookies" else plural(n, "cookie borrada", "cookies borradas"))
-                        })
-                        AccionRedonda(Icons.Rounded.Delete, "Desinstalar", { ext.desinstalar(e.pkg) })
-                    }
-                }
+        if (problema != null) LText(problema, LectorType.Label.copy(fontSize = 13.sp, lineHeight = 18.sp), Modifier.padding(start = MargenSeccion, end = MargenSeccion, bottom = 10.dp), color = LectorColors.Error, maxLines = 6)
+        ListaFilas {
+            val a = e.actualizacion
+            when {
+                pr?.fase == Fase.DESCARGANDO -> FilaSilencio(Trazos.Bajada, "Descargando", "${pr.porcentaje} %", null)
+                pr?.fase == Fase.INSTALANDO -> FilaSilencio(Trazos.Bajada, "Instalando…", null, null)
+                a != null -> FilaAjuste(Trazos.Bajada, if (pr != null) "Reintentar" else "Actualizar", "A la versión ${a.versionName}") { if (pr != null) ext.limpiarError(e.pkg); ext.instalar(a) }
             }
-            if (problema != null) item(key = "problema", contentType = "card") {
-                TarjetaPerfil(Modifier.padding(start = MargenFicha - 3.dp, end = MargenFicha - 3.dp, top = 22.dp), tint = LectorColors.Error) {
-                    Column {
-                        Text("Problema", style = EstiloTarjeta, color = LectorColors.Error)
-                        Spacer(Modifier.height(5.dp))
-                        Text(problema, style = EstiloCuerpo, color = LectorColors.Text.copy(alpha = 0.74f), maxLines = 6)
-                    }
-                }
-            }
-            // Como Komikku: aviso de contenido para adultos.
-            if (e.nsfw) item(key = "nsfw", contentType = "card") {
-                TarjetaPerfil(Modifier.padding(start = MargenFicha - 3.dp, end = MargenFicha - 3.dp, top = 22.dp), tint = LectorColors.Error) {
-                    Column {
-                        Text("+18", style = EstiloTarjeta, color = LectorColors.Error)
-                        Spacer(Modifier.height(5.dp))
-                        Text("Esta extensión puede mostrar contenido para adultos.", style = EstiloCuerpo, color = LectorColors.Text.copy(alpha = 0.74f))
-                    }
-                }
-            }
-            item(key = "incognito", contentType = "switch") {
-                Column(Modifier.padding(top = 18.dp)) {
-                    FilaSwitch(
-                        "Modo incógnito", "Lo que leas de esta extensión no se guarda en el historial",
-                        ext.esIncognita(e.pkg),
-                    ) { ext.alternarIncognita(e.pkg) }
-                }
-            }
-            item(key = "info_title", contentType = "shelf_title") {
-                TituloSeccionS("Información", Modifier.padding(top = 30.dp, bottom = 8.dp))
-            }
-            item(key = "info", contentType = "card") {
-                TarjetaPerfil(Modifier.padding(horizontal = MargenFicha - 3.dp)) {
-                    Column {
-                        FilaPropiedad("Paquete", e.pkg)
-                        FilaPropiedad("Versión", e.versionName)
-                        FilaPropiedad("Listado", e.repoSigla?.let { "@$it" } ?: "—")
-                        FilaPropiedad("Estado", if (e.confiable) "De confianza" else "Sin confianza")
-                        FilaPropiedad("Clasificación", if (e.nsfw) "+18" else "Para todos")
-                    }
-                }
-            }
-            item(key = "fuentes_title", contentType = "shelf_title") {
-                Row(Modifier.fillMaxWidth().padding(end = MargenFicha - 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TituloSeccionS("Fuentes", Modifier.weight(1f).padding(top = 30.dp, bottom = 4.dp), count = fuentes.size)
-                    if (fuentes.size > 1) {
-                        val todasActivas = fuentes.all { ext.activa(it.id) }
-                        androidx.compose.material3.TextButton(
-                            onClick = { ext.activarTodas(fuentes.map { it.id }, !todasActivas) },
-                            modifier = Modifier.padding(top = 26.dp),
-                        ) { Text(if (todasActivas) "Desactivar todas" else "Activar todas") }
-                    }
-                }
-            }
-            items(fuentes.size, contentType = { "fuente" }) { i ->
-                val f = fuentes[i]
-                // fila de pista : 46 dp de «portada» (la bandera), título y subtítulo
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = MargenFicha - 3.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(46.dp).clip(FormaFila).background(LectorColors.Text.copy(alpha = 0.08f)), Alignment.Center) {
-                        LText(bandera(f.lang), LectorType.Section.copy(fontSize = 22.sp))
-                    }
-                    Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
-                        Text(f.nombre, style = EstiloFilaTitulo.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold), color = LectorColors.Text, maxLines = 1)
-                        Text("${nombreIdioma(f.lang)}, ${f.baseUrl}", style = EstiloFilaSub, color = LectorColors.Text.copy(alpha = 0.6f), maxLines = 1)
-                    }
-                    if (f.baseUrl.startsWith("http")) {
-                        Box(
-                            Modifier.size(40.dp).pressable { onWeb(f.baseUrl, f.nombre) }.clip(CircleShape).background(LectorColors.PillFill),
-                            Alignment.Center,
-                        ) { Icon(Iconos.Globo, "Ver la web", tint = LectorColors.Text, modifier = Modifier.size(20.dp)) }
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    // Ajustes de esa fuente (si los tiene) y su interruptor, como en Komikku.
-                    if (configurables.any { it.id == f.id }) {
-                        Box(
-                            Modifier.size(40.dp).pressable { ajustesDe = configurables.firstOrNull { it.id == f.id } }.clip(CircleShape).background(LectorColors.PillFill),
-                            Alignment.Center,
-                        ) { Icon(Icons.Rounded.Settings, "Ajustes de ${f.nombre}", tint = LectorColors.Text, modifier = Modifier.size(20.dp)) }
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Interruptor(ext.activa(f.id), { ext.activar(f.id, it) })
-                }
-            }
+            FilaInterruptor(Trazos.Listo, "Confiar", null, e.confiable) { if (it) ext.confiar(e) else ext.dejarDeConfiar(e) }
+            if (fuentes.isNotEmpty()) FilaInterruptor(Trazos.Enchufe, "Activada", null, fuentes.any { ext.activa(it.id) }) { ext.activarTodas(fuentes.map { f -> f.id }, it) }
+            FilaInterruptor(Trazos.Ojo, "Modo incógnito", "No se anota lo que lees aquí", ext.esIncognita(e.pkg)) { ext.alternarIncognita(e.pkg) }
+            val web = fuentes.firstOrNull { it.baseUrl.startsWith("http") }
+            if (web != null) FilaAjuste(Trazos.Globo, "Ver la web", web.baseUrl.substringAfter("://").trimEnd('/')) { onWeb(web.baseUrl, web.nombre) }
+            FilaAjuste(Trazos.Galleta, "Borrar cookies") { borrarCookies() }
+            if (configurables.size == 1) FilaAjuste(Trazos.Tuerca, "Ajustes") { ajustesDe = configurables.first() }
+            FilaAjuste(Trazos.Info, "Información de la app", e.pkg) { abrirInfo() }
             // Código de la extensión (Komikku: «Abrir repositorio»). Para las de Keiyoushi se sabe la carpeta exacta.
-            val codigo = urlCodigo(e.pkg)
-            if (codigo != null) item(key = "repo") {
-                Column(Modifier.padding(top = 12.dp)) {
-                    FilaAjuste(Trazos.Globo, "Ver el código de la extensión", codigo.removePrefix("https://")) { abrirUrl(ctx, codigo) }
+            urlCodigo(e.pkg)?.let { codigo -> FilaAjuste(Trazos.Rama, "Ver el código", e.repoSigla?.let { "Del listado @$it" }) { abrirUrl(ctx, codigo) } }
+            FilaAjuste(Trazos.Papelera, "Quitar la extensión", mal = true) { ext.desinstalar(e.pkg) }
+        }
+        if (fuentes.size > 1) {
+            TituloSeccion("Idiomas")
+            ListaFilas {
+                fuentes.forEach { f ->
+                    val conf = configurables.firstOrNull { it.id == f.id }
+                    FilaSilencio(null, nombreIdioma(f.lang).let { n -> if (fuentes.any { it !== f && it.lang == f.lang }) "${f.nombre}, $n" else n }, f.baseUrl.substringAfter("://").trimEnd('/').ifBlank { null }, null, final = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (f.baseUrl.startsWith("http")) GlifoCampo(Trazos.Globo, "Ver la web", { onWeb(f.baseUrl, f.nombre) }, Modifier.size(40.dp))
+                            if (conf != null) GlifoCampo(Trazos.Tuerca, "Ajustes de ${f.nombre}", { ajustesDe = conf }, Modifier.size(40.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Interruptor(ext.activa(f.id), { ext.activar(f.id, it) })
+                        }
+                    })
                 }
             }
-            // La misma extensión en otros listados: se puede cambiar de uno a otro.
-            val otras = ext.alternativas(e.pkg).filter { d -> e.firmas.none { it.equals(d.firma, true) } || d.versionCode != e.versionCode }
-            if (otras.isNotEmpty()) {
-                item(key = "otros_title", contentType = "shelf_title") {
-                    TituloSeccionS("En otros listados", Modifier.padding(top = 30.dp, bottom = 4.dp), count = otras.size)
-                }
-                items(otras.size, contentType = { "otro_listado" }) { i ->
-                    val d = otras[i]
+        }
+        // La misma extensión en otros listados: se puede cambiar de uno a otro.
+        val otras = ext.alternativas(e.pkg).filter { d -> e.firmas.none { it.equals(d.firma, true) } || d.versionCode != e.versionCode }
+        if (otras.isNotEmpty()) {
+            TituloSeccion("En otros listados")
+            ListaFilas {
+                otras.forEach { d ->
                     val misma = e.firmas.any { it.equals(d.firma, true) }
-                    FilaAjuste(
-                        Icons.Rounded.Refresh, "@${d.repoSigla}  •  v${d.versionName}",
-                        if (misma) "Misma firma: se instala encima" else "Otra firma: primero se desinstala la actual",
-                    ) { ext.instalarDe(d) }
+                    FilaAjuste(Trazos.Mover, "@${d.repoSigla}, versión ${d.versionName}", if (misma) "Se instala encima" else "Otra firma: primero se quita la actual") { ext.instalarDe(d) }
                 }
             }
-            if (configurables.isNotEmpty()) {
-                item(key = "ajustes_title", contentType = "shelf_title") {
-                    TituloSeccionS("Ajustes de las fuentes", Modifier.padding(top = 30.dp, bottom = 4.dp))
-                }
-                items(configurables.size, contentType = { "ajuste" }) { i ->
-                    val c = configurables[i]
-                    FilaAjuste(Icons.Rounded.Settings, c.name, "Dominio, inicio de sesión, calidad…") { ajustesDe = c }
-                }
-            } else item(key = "sin_ajustes") {
-                LText(
-                    if (e.confiable && e.errorCarga == null) "Esta extensión no tiene ajustes propios (o todavía se está cargando)."
-                    else "Los ajustes propios de cada fuente aparecen cuando la extensión es de confianza y se puede cargar.",
-                    LectorType.Label, Modifier.padding(horizontal = MargenFicha, vertical = 24.dp), color = LectorColors.Muted
-                )
-            }
-            item(key = "bottom_spacer") { Spacer(Modifier.height(50.dp)) }
         }
     }
     CapaEncima(ajustesDe) { c ->
