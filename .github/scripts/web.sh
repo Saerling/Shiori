@@ -14,7 +14,8 @@ adb shell settings put global hide_error_dialogs 1; adb shell settings put secur
 adb install -r app/build/outputs/apk/silencio/app-silencio.apk >/dev/null; adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
 adb shell am start -n $ACT >/dev/null; sleep 20
 abrir http://10.0.2.2:8000/index.html 20; cap 01-pagina
-tocar "Campo de abajo"; sleep 2; cap 02-teclado; adb shell input keyevent 4; sleep 2
+adb shell input tap 540 1247; sleep 4; cap 02-teclado
+adb shell dumpsys input_method | grep -q "mInputShown=true" && { adb shell input keyevent 4; sleep 2; } || echo "  el teclado no salió" >> $OUT
 tocar "Abrir ventana"; cap 03-ventana; tocar "Entrar"; cap 04-tras-entrar
 tocar "Enlace nuevo"; cap 05-enlace-nuevo; adb shell input keyevent 4; sleep 2; cap 06-atras-cierra-ventana
 tocar "Más"; cap 07-menu; adb shell input keyevent 4; sleep 1
@@ -22,8 +23,10 @@ adb shell settings put system accelerometer_rotation 0; adb shell settings put s
 tocar "Cerrar"; cap 09-cerrado
 abrir "https://manta.net/en/series/7389" 22; cap 10-manta-obra; tocar "Decline all" && cap 11-manta-sin-aviso
 abrir "https://manta.net/en/episodes/267964" 25; cap 12-manta-episodio18
-tocar "Continue with Google*" && { sleep 8; cap 13-google; adb shell input keyevent 4; sleep 3; cap 14-vuelta-google; }
-tocar "Continue with Facebook" && { sleep 8; cap 15-facebook; adb shell input keyevent 4; sleep 3; }
-abrir "https://manta.net/en/episodes/266685" 25; cap 16-manta-lector
+tocar "Decline all"; adb shell input tap 540 740; sleep 5; cap 13-manta-entrar
+adb shell input keyevent 4; sleep 2; punto "Continue with Google*" || { adb shell input tap 540 740; sleep 4; }
+tocar "Continue with Google*" && { sleep 9; cap 14-google; tocar "Cerrar ventana"; cap 15-vuelta-google; }
+tocar "Continue with Facebook" && { sleep 9; cap 16-facebook; tocar "Cerrar ventana"; }
+abrir "https://manta.net/en/episodes/266685" 25; cap 17-manta-lector
 adb logcat -d | grep -E "FATAL EXCEPTION|ANR in" -A20 | head -60 >> $OUT
-cat $OUT
+cat $OUT; pkill -f "http.server 8000"; true

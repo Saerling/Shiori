@@ -103,7 +103,7 @@ fun WebViewScreen(url: String, tituloInicial: String, cabeceras: Map<String, Str
     BackHandler {
         val v = ventanas.lastOrNull()
         when {
-            completa != null -> completa?.second?.onCustomViewHidden()
+            completa != null -> { completa?.second?.onCustomViewHidden(); completa = null }
             v != null -> if (v.canGoBack()) v.goBack() else cerrarVentana(v)
             web?.canGoBack() == true -> web?.goBack()
             else -> alVolver()
