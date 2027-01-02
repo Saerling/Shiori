@@ -1010,3 +1010,12 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - Auditor aparte: ninguna función perdida, 12 detalles; corregidos los que importan. Emulador con 400 extensiones: noche 99, día con letra grande 99 y tableta 101 capturas, 64 movimientos, sin cierres.
 - Gasto: buscar en todas, leer y estar quieta, igual que la 0.91. Abrir: 2,4 s de procesador contra 1,8 de la 0.90.5 (10 medidas de cada una); el trabajo de la app es el mismo (0,2 s) y la diferencia es dibujar la apertura, que el emulador hace con el procesador.
 - En LazyVerticalGrid, `offset.x` de cada celda no cuenta el margen de los lados (se sumaba mal y cortaba la última columna al entrar).
+
+## 2cr. PASO 96 (0.92.1) — El WebView, entero y sin nada encima
+- Pedido de Juan (1 ene): la página no se veía bien, la tapaban cosas de la app y fallaba.
+- El `WebView` se crea con tamaño MATCH_PARENT. Sin eso Android lo mide «lo que ocupe» y lo fijo de la web (barras, ventanas, `100vh`) sale fuera de sitio.
+- Una sola barra arriba (cerrar, título y dominio, atrás, recargar y «Más»); la de abajo se quitó y sus botones pasaron al menú. «Verificación superada» va en su propia fila y se va a los 10 s.
+- La app descuenta las barras del sistema, la cámara y el teclado, y el WebView recibe esos márgenes ya consumidos: si no, se restan dos veces.
+- Las ventanas que abre la web van en su propio `WebView` encima (`ventanas`), con su `opener`: Google, Apple y Facebook devuelven ahí la sesión. Solo se abren las pedidas con un toque. Atrás o la X las cierran.
+- También: video a pantalla completa, aviso de certificado malo, y «Reintentar» crea la página de nuevo si su proceso se cayó.
+- Probarlo: commit con `[web]` o el flujo «Probar el WebView» (`web.sh`, `pruebas/web/`). En una app depurable, `probar-web:<dirección>` abre la pantalla directamente.

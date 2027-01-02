@@ -23,8 +23,6 @@ adb shell settings put system accelerometer_rotation 0; adb shell settings put s
 tocar "Cerrar"; cap 09-cerrado
 abrir "https://manta.net/en/series/7389" 22; cap 10-manta-obra; tocar "Decline all" && cap 11-manta-sin-aviso
 abrir "https://manta.net/en/episodes/267964" 25; cap 12-manta-episodio18
-tocar "Decline all"; adb shell input tap 540 740; sleep 5; cap 13-manta-entrar
-adb shell input keyevent 4; sleep 2; punto "Continue with Google*" || { adb shell input tap 540 740; sleep 4; }
 tocar "Continue with Google*" && { sleep 9; cap 14-google; tocar "Cerrar ventana"; cap 15-vuelta-google; }
 tocar "Continue with Facebook" && { sleep 9; cap 16-facebook; tocar "Cerrar ventana"; }
 abrir "https://manta.net/en/episodes/266685" 25; cap 17-manta-lector
