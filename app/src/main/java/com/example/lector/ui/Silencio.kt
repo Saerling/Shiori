@@ -309,7 +309,7 @@ fun PaginaSilencio(
     Box(Modifier.fillMaxSize().fondoPantalla()) {
         ColumnaPiezas(Modifier.fillMaxSize().verticalScroll(scroll).bajoLaHora().padding(bottom = 120.dp).anchoLectura()) {
             Spacer(Modifier.height(60.dp))
-            LText(titulo, LectorType.Display, modifier = Modifier.padding(horizontal = MargenLateral + 3.dp).graphicsLayer { alpha = 1f - alfa(); translationY = scroll.value * 0.25f }, maxLines = 2)
+            LText(titulo, LectorType.Display, modifier = Modifier.fillMaxWidth().padding(horizontal = MargenLateral + 3.dp).graphicsLayer { alpha = 1f - alfa(); translationY = scroll.value * 0.25f }, maxLines = 2)
             if (sub != null) LText(sub, LectorType.Body.copy(fontSize = 15.sp, lineHeight = 20.sp), Modifier.padding(horizontal = MargenLateral + 3.dp).padding(top = 3.dp, bottom = 4.dp), color = LectorColors.Muted)
             Spacer(Modifier.height(10.dp))
             content()

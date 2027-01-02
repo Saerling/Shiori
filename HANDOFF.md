@@ -1005,7 +1005,7 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 ## 2cq. PASO 95 (0.92) — La app como la muestra, también en movimiento
 - Pedido de Juan (1 ene): a la 0.91 no pasó todo lo de la muestra (https://claude.ai/artifact/2G7FdxR3jbq3T46PaaQ18g). Qué se hizo y con qué piezas: DISENO.md, «Movimiento (0.92)».
 - El reloj de entrada va en `LocalEntrada`. `Modifier.entrada`, `entradaSuave` y las letras de los títulos se quedan quietos mientras corre, para no mover dos veces lo mismo.
-- Distinto a propósito: los avisos duran 2,6 s (5 con Deshacer) porque algunos textos son largos; el filtro de Biblioteca sigue en su hoja completa; las categorías siguen deslizándose con el dedo.
+- Distinto a propósito (corregido en el PASO 97): los avisos duraban 2,6 s y el filtro de Biblioteca era una hoja; las categorías siguen deslizándose con el dedo.
 - «Auditar pantallas» tiene `movimiento` (noche) y `movdia`: graba lento y acelera, y deja cada movimiento en video a su velocidad real.
 - Auditor aparte: ninguna función perdida, 12 detalles; corregidos los que importan. Emulador con 400 extensiones: noche 99, día con letra grande 99 y tableta 101 capturas, 64 movimientos, sin cierres.
 - Gasto: buscar en todas, leer y estar quieta, igual que la 0.91. Abrir: 2,4 s de procesador contra 1,8 de la 0.90.5 (10 medidas de cada una); el trabajo de la app es el mismo (0,2 s) y la diferencia es dibujar la apertura, que el emulador hace con el procesador.

@@ -211,7 +211,8 @@ fun AparienciaScreen(almacen: Almacen, onBack: () -> Unit) {
         GrupoBotones(temas.map { nombreTema(it) }, temas.indexOf(almacen.modoTema), { almacen.modoTema = temas[it] }, Modifier.padding(horizontal = MargenLateral).padding(bottom = 9.dp))
         ListaFilas {
             FilaSwitch("Portadas panorámicas", null, Aspecto.panoramica) { Aspecto.elegirPanoramica(it) }
-            FilaSwitch("Color de la portada", "En la ficha y el lector", almacen.colorPortada) { almacen.elegirColorPortada(it) }
+            FilaSwitch("Nombre debajo de la portada", null, almacen.vista == Vista.CUADRICULA_COMODA) { almacen.elegirVista(if (it) Vista.CUADRICULA_COMODA else Vista.CUADRICULA_COMPACTA) }
+            FilaSwitch("Color de la portada en la ficha", "Y en el lector", almacen.colorPortada) { almacen.elegirColorPortada(it) }
             FilaSwitch("Efecto luminoso", "Bordes de luz en botones y progreso", Aspecto.luminoso) { Aspecto.elegirLuminoso(it) }
             FilaSwitch("Ahorro de batería", "Apaga los brillos que se repiten", Aspecto.ahorroFx) { Aspecto.elegirAhorroFx(it) }
         }
@@ -219,12 +220,11 @@ fun AparienciaScreen(almacen: Almacen, onBack: () -> Unit) {
             FilaAcento(opciones, almacen.paleta) { almacen.elegirPaleta(it) }
             FilaDeslizador(Trazos.Capas, "Intensidad del vidrio", "${(Aspecto.vidrio * 100).roundToInt()} %", Aspecto.vidrio, 0f..1f) { Aspecto.elegirVidrio(it) }
             FilaDeslizador(Trazos.Cuadro, "Redondeo de portadas", "${Aspecto.radioPortada.toInt()}", Aspecto.radioPortada, 0f..28f) { Aspecto.elegirRadioPortada(it.roundToInt().toFloat()) }
-            val vistas = listOf(Vista.CUADRICULA_COMODA to "Cómoda", Vista.CUADRICULA_COMPACTA to "Compacta", Vista.SOLO_PORTADA to "Portadas", Vista.LISTA to "Lista")
-            FilaElegir(Trazos.Cuadricula, "Cómo se ve la Biblioteca", vistas.map { it.second }, vistas.indexOfFirst { it.first == almacen.vista }, nombreVista(almacen.vista)) { almacen.elegirVista(vistas[it].first) }
             val velocidades = VelocidadesAnimacion
             FilaElegir(
                 Trazos.Rayo, "Movimiento y animaciones", listOf("Sin animaciones") + velocidades.map { textoVelocidad(it) },
                 if (!MovimientoApp.activado) 0 else velocidades.indexOf(MovimientoApp.velocidad) + 1,
+                if (!MovimientoApp.activado) "Ninguna" else if (MovimientoApp.velocidad == 1f) "Todas" else "Todas, a ${textoVelocidad(MovimientoApp.velocidad)}",
             ) { if (it == 0) MovimientoApp.elegirActivado(false) else { MovimientoApp.elegirActivado(true); MovimientoApp.elegirVelocidad(velocidades[it - 1]) } }
             FilaElegir(Trazos.Libro, "Animación al abrir", AnimArranque.entries.map { it.nombre }, Aspecto.arranque.ordinal) { Aspecto.elegir(AnimArranque.entries[it]); ArranqueRevelado.repetir++ }
             FilaAjuste(Trazos.Brillos, "Ver la animación") { ArranqueRevelado.repetir++ }

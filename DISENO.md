@@ -51,6 +51,18 @@ Metadatos en Inter con cifras tabulares (nada de monoespaciada ni mayúsculas es
 - **Paneles** (`HojaLector`): lo corto crece donde tocaste y vive en `PanelesHost` (raíz de la app, sin ventana aparte); los avisos
   que salen solos van `centrado`; la hoja de abajo (`abajo = true`) queda solo para los ajustes del lector.
 
+## Igual a la muestra (0.93, pedido por Juan el 2 ene 2027)
+
+Medidas y piezas que salen de la muestra; no volver a las de antes.
+
+- **Iconos** (`Trazos.kt`): de línea, trazo 1,9 sobre 24, puntas redondas (Lucide, ISC). `Icons.Rounded.X` de este paquete ya apunta a ellos: no importar los de Material. Lleno solo el de la pestaña elegida, el corazón, el marcador y «reproducir» sobre una portada.
+- **Letra**: Inter. En la muestra los pesos 500 a 600 se ven SemiBold, así que `Medium` carga la SemiBold.
+- **Tarjetas de filas** (`ListaFilas` + `FilaSilencio`): una tarjeta por grupo, raya de 1 dp que empieza donde el texto. Interruptor encendido en el color del texto, no en el de acento.
+- **Ajustes**: primero la tarjeta de interruptores y debajo la de filas; sin títulos de sección ni explicaciones largas. Un valor entre varios es `FilaElegir` (menú con visto), uno que se arrastra es `FilaDeslizador` y una nota corta al final es `NotaAjuste`. `GrupoBotones` es el selector de arriba (tema, modo del lector).
+- **Menús**: `OpcionMenu` con `elegida` y `marca`; `OpcionTri` para todos, solo estos o sin estos. Los filtros son menús, no hojas.
+- **Separadores**: comas en los textos («Capítulo 20, hoy»), nunca puntos en medio ni rayas.
+- **Páginas con cuenta debajo del título**: `PaginaAjustes(titulo, onBack, sub = …)`.
+
 ## Vida (diciembre 2026)
 
 `Vida.kt` reúne lo que hace que la interfaz responda como un objeto (ideas de iOS 26/27 y HyperOS 3/4):
