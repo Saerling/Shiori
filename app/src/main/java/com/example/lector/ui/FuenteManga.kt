@@ -964,7 +964,10 @@ fun FichaMangaScreen(
                 var modoSerie by remember(claveModo) { mutableStateOf(almacen.modoVisorDe(claveModo)) }
                 var menuModo by remember { mutableStateOf(false) }
                 LaunchedEffect(menuFicha) { if (menuFicha) modoSerie = almacen.modoVisorDe(claveModo) }
-                MenuModo(menuModo, { menuModo = false }, modoSerie ?: almacen.modoVisor) { m ->
+                MenuModo(menuModo, { menuModo = false }, modoSerie, comoAjustes = {
+                    almacen.guardarModoVisor(claveModo, null); modoSerie = null
+                    Avisos.mostrar("Esta serie sigue el modo de Ajustes")
+                }) { m ->
                     almacen.guardarModoVisor(claveModo, m); modoSerie = m
                     Avisos.mostrar("Esta serie se lee en " + nombreCortoModo(m))
                 }

@@ -21,7 +21,6 @@ import android.util.LruCache
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -1308,37 +1307,6 @@ internal fun SeccionExplorar(texto: String, cantidad: Int? = null, acentuado: Bo
                 )
             }
         }
-    }
-}
-
-/**
- * Chip expresivo de Explorar: la esquina se redondea con muelle y se llena de acento al elegirlo
- * (el resto, tonal). Con [onLongClick] admite mantener pulsado.
- */
-@Composable
-internal fun ChipExplorar(
-    texto: String, seleccionado: Boolean, icono: ImageVector? = null,
-    onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
-) {
-    val acento = MaterialTheme.colorScheme.primary
-    val radio by animateDpAsState(
-        if (seleccionado) 20.dp else 12.dp, if (Mov.reducido) tween(100) else Muelles.espacialRapido(), label = "radioChipExp",
-    )
-    val fondo by animateColorAsState(if (seleccionado) acento else LectorColors.Card, Muelles.efectos(), label = "fondoChipExp")
-    val tinta by animateColorAsState(
-        if (seleccionado) MaterialTheme.colorScheme.onPrimary else LectorColors.Text, Muelles.efectos(), label = "tintaChipExp"
-    )
-    Row(
-        Modifier.pressable(onLongClick) { Tacto.tic(); onClick() }.clip(RoundedCornerShape(radio))
-            .background(fondo).height(38.dp).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val ic = if (seleccionado) Icons.Rounded.Check else icono
-        if (ic != null) {
-            Icon(ic, null, tint = tinta, modifier = Modifier.size(17.dp))
-            Spacer(Modifier.width(6.dp))
-        }
-        LText(texto, LectorType.Body, color = tinta, maxLines = 1)
     }
 }
 

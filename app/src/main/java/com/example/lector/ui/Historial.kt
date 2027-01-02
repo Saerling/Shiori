@@ -128,8 +128,9 @@ fun HistorialScreen(
                     BotonCabecera(Icons.Rounded.Delete, "Borrar el historial", false) { confirmarTodo = true }
                     // Tu progreso de lectura no se borra: solo la lista.
                     MenuShiori(confirmarTodo, { confirmarTodo = false }) {
+                        LText("Tu progreso de lectura no se borra", LectorType.Label.copy(fontSize = 13.sp), Modifier.padding(horizontal = 12.dp, vertical = 9.dp), color = LectorColors.Muted)
                         OpcionMenu({ Text("No, dejarlo") }, { confirmarTodo = false })
-                        OpcionMenu({ Text("Sí, borrar todo") }, { confirmarTodo = false; almacen.limpiarHistorial(); Avisos.mostrar("Historial borrado. Tu progreso sigue") }, icono = Trazos.Papelera, mal = true)
+                        OpcionMenu({ Text("Sí, borrar todo") }, { confirmarTodo = false; almacen.limpiarHistorial(); Avisos.mostrar("Historial borrado") }, icono = Trazos.Papelera, mal = true)
                     }
                 }
             }

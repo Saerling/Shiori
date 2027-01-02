@@ -497,8 +497,9 @@ private fun NavegarFuente(
         1 -> motor.recientes(f, p)
         3 -> {
             val lejos = if (p == 1 && desdeAzar > 1) try { motor.populares(f, desdeAzar).takeIf { it.mangas.isNotEmpty() } }
-                catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { null } else null
-            if (p == 1 && lejos == null) desdeAzar = 1
+                // Sin red, o frenada por la memoria, no es que falten páginas: que lo diga, sin pedir otra vez.
+                catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: java.io.IOException) { throw e } catch (e: Throwable) { null } else null
+            if (p == 1 && lejos == null) { EstadoListaFuente.topeAzar[f.id] = (desdeAzar - 1).coerceAtLeast(1); desdeAzar = 1 }
             val r = lejos ?: motor.populares(f, desdeAzar + p - 1)
             r.copy(mangas = r.mangas.shuffled())
         }
@@ -680,7 +681,7 @@ private fun NavegarFuente(
                         when (i) {
                             0 -> modo = 1
                             1 -> modo = 0
-                            else -> { desdeAzar = (1..10).random(); if (modo == 3) recarga++ else modo = 3 }
+                            else -> { desdeAzar = (1..(EstadoListaFuente.topeAzar[f.id] ?: 10)).random(); if (modo == 3) recarga++ else modo = 3 }
                         }
                     }, Modifier.sangrar(MargenLateral))
                     // Búsquedas guardadas (TachiyomiSY/Komikku): tocar = repetirla, mantener pulsado = borrarla.
@@ -949,6 +950,8 @@ private class EstadoListaFuente(
 ) {
     // Pocas: sus filtros sujetan el código de la extensión, que si no ya se habría soltado de la memoria.
     companion object {
+        /** Hasta qué página se puede saltar en «Al azar» en cada fuente, cuando se supo que tiene menos de diez. */
+        val topeAzar = HashMap<Long, Int>()
         val ultimo = object : LinkedHashMap<Long, EstadoListaFuente>(16, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, EstadoListaFuente>?) = size > 8
         }

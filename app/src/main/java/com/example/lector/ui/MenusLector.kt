@@ -13,13 +13,17 @@ import kotlinx.coroutines.launch
 
 /** Los menús de la barra de abajo del lector, como en la muestra: salen del botón que tocas y lo elegido lleva su visto. */
 @Composable
-internal fun MenuModo(abierto: Boolean, cerrar: () -> Unit, modo: ModoVisor, elegir: (ModoVisor) -> Unit) = MenuShiori(abierto, cerrar) {
+internal fun MenuModo(abierto: Boolean, cerrar: () -> Unit, modo: ModoVisor?, comoAjustes: (() -> Unit)? = null, elegir: (ModoVisor) -> Unit) = MenuShiori(abierto, cerrar) {
     ModoVisor.entries.forEach { m ->
         val nombre = when (m) {
             ModoVisor.DERECHA_IZQUIERDA -> "Manga"; ModoVisor.IZQUIERDA_DERECHA -> "Cómic"; ModoVisor.VERTICAL -> "Vertical"
             ModoVisor.WEBTOON -> "Webtoon"; ModoVisor.CONTINUO -> "Vertical continuo"
         }
         OpcionMenu({ Text(nombre) }, { cerrar(); if (m != modo) elegir(m) }, elegida = m == modo)
+    }
+    if (comoAjustes != null) {
+        RayaMenu()
+        OpcionMenu({ Text("El de Ajustes") }, { cerrar(); if (modo != null) comoAjustes() }, elegida = modo == null)
     }
 }
 

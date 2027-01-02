@@ -351,8 +351,8 @@ private fun CabeceraInicio(nuevos: Int, sobrePortada: Boolean, onNovedades: () -
             if (sobrePortada) BotonCirculo(Icons.Rounded.Add, "Añadir", { menu = true }, tam = 42.dp, tinte = Color(0xFF17181A), relleno = Color.White.copy(alpha = 0.88f))
             else BotonCirculo(Icons.Rounded.Add, "Añadir", { menu = true }, tam = 42.dp)
             MenuShiori(menu, { menu = false }) {
-                OpcionMenu({ Text("Añadir cómic") }, { menu = false; onAdd() }, icono = Trazos.Mas, detalle = ".cbz, .pdf")
-                OpcionMenu({ Text("Añadir carpeta") }, { menu = false; onAddFolder() }, icono = Trazos.CarpetaMas)
+                DropdownMenuItem({ Text("Añadir cómic") }, { menu = false; onAdd() }, icono = Trazos.Mas, detalle = ".cbz, .pdf")
+                DropdownMenuItem({ Text("Añadir carpeta") }, { menu = false; onAddFolder() }, icono = Trazos.CarpetaMas)
             }
         }
     }

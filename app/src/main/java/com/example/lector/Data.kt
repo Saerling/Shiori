@@ -1691,6 +1691,8 @@ class Almacen private constructor(private val contexto: Context) {
             descripcion = descripcion,
         )
         modificar { l -> l + comic }
+        // El modo de lectura que se le puso antes de guardarla.
+        modoVisorDe("$fuenteId|$urlManga")?.let { guardarModoVisor(id, it) }
         catDefecto.takeIf { d -> d.isNotBlank() && d != "-" && categorias().any { it.id == d } }?.let { asignarCategorias(id, setOf(it)) }
         return comic
     }
