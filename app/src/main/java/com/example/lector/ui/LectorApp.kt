@@ -239,6 +239,8 @@ fun Inicio(
             else -> {
                 val depurable = (contexto.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
                 if (destino?.startsWith(Notificaciones.DESTINO_MANGA) == true) mangaPedido = destino.removePrefix(Notificaciones.DESTINO_MANGA)
+                // «probar-web:https://…» abre el WebView en esa dirección (web.sh).
+                if (destino?.startsWith("probar-web:") == true && depurable) { ruta = null; abrirWeb(destino.removePrefix("probar-web:"), "Prueba") }
                 // Prueba del emulador: «probar-ruta:AjBiblioteca» abre esa pantalla de ajustes directamente.
                 if (destino?.startsWith("probar-ruta:") == true && depurable) {
                     runCatching { Ruta.valueOf(destino.removePrefix("probar-ruta:")) }.getOrNull()?.let { ruta = it }
