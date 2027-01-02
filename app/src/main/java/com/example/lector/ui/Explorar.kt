@@ -179,7 +179,7 @@ fun ExplorarScreen(
         val nExt = ext.instaladas.size
         val pendientes = remember(ext.instaladas) { ext.instaladas.count { it.actualizacion != null } }
         val resumen = remember(nFuentes, nExt, pendientes) {
-            "${plural(nFuentes, "fuente", "fuentes")} · ${plural(nExt, "extensión", "extensiones")}" + if (pendientes > 0) " · $pendientes por actualizar" else ""
+            "${plural(nFuentes, "fuente", "fuentes")}, ${plural(nExt, "extensión", "extensiones")}" + if (pendientes > 0) ", $pendientes por actualizar" else ""
         }
         CabeceraBusqueda(
             progressProvider = progressProvider,
@@ -1215,7 +1215,7 @@ private fun MigrarTab(
     }
     val grupos = remember(series, ext.fuentes, ext.nombres.version) {
         val porId = ext.fuentes.associateBy { it.id }
-        series.groupBy { c -> porId[c.fuenteId]?.nombre ?: ext.nombreConocido(c.fuenteId)?.let { "$it · no instalada" } ?: "Fuente no instalada" }
+        series.groupBy { c -> porId[c.fuenteId]?.nombre ?: ext.nombreConocido(c.fuenteId)?.let { "$it, no instalada" } ?: "Fuente no instalada" }
             .toSortedMap(compareBy { it.lowercase() })
     }
     val abajo = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -1253,7 +1253,7 @@ private fun MigrarTab(
                     },
                     title = c.titulo,
                     // Lo guardado (de la copia o de la biblioteca); al tocar se ve su ficha guardada y desde ahí se migra.
-                    subtitle = if (c.paginas > 0) "${c.paginas} capítulos · ${c.ultimaPagina} leídos" else "Ver lo guardado y migrar",
+                    subtitle = if (c.paginas > 0) "${c.paginas} capítulos, ${c.ultimaPagina} leídos" else "Ver lo guardado y migrar",
                     onClick = { onMigrar(c) },
                     trailing = { GlifoCampo(Icons.Rounded.ArrowForward, "Migrar", { onMigrar(c) }) },
                 )

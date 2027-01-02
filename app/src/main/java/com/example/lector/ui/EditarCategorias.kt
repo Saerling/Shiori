@@ -67,7 +67,7 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
     val tirado = remember { FloatArray(1) }
     val sitio = remember { FloatArray(1) } // dónde empieza la lista en la pantalla
     val cuenta by produceState(emptyMap<String, Int>(), almacen.version) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { almacen.cargar().flatMap { it.categorias }.groupingBy { it }.eachCount() }
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { almacen.asignaciones().values.flatten().groupingBy { it }.eachCount() }
     }
     val minimo = with(LocalDensity.current) { 12.dp.toPx() }
 

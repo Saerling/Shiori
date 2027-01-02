@@ -219,7 +219,7 @@ private fun ProgresoGlobal(terminadas: Int, total: Int, quieto: Boolean = false)
             PuntosCarga(paso = terminadas.takeIf { total > MUCHAS || quieto })
             Spacer(Modifier.width(12.dp))
             Text(
-                "Buscando · $terminadas de $total fuentes",
+                "Buscando, $terminadas de $total fuentes",
                 style = TipoBase.bodySmall.copy(fontSize = 12.sp),
                 color = Tonos.Secundario, maxLines = 1,
             )

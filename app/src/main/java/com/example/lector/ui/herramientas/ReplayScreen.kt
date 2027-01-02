@@ -72,7 +72,7 @@ fun ReplayTarjeta(almacen: Almacen, onClick: () -> Unit) {
         LText("Replay", LectorType.Hero, color = acento)
         Spacer(Modifier.height(4.dp))
         LText(
-            r?.let { if (it.vacio) "Lee unos capítulos y aquí verás tu resumen" else plural(it.capitulos, "capítulo", "capítulos") + " este mes · racha de " + plural(it.rachaActual, "día", "días") }
+            r?.let { if (it.vacio) "Lee unos capítulos y aquí verás tu resumen" else plural(it.capitulos, "capítulo", "capítulos") + " este mes, racha de " + plural(it.rachaActual, "día", "días") }
                 ?: "Tu lectura en resumen",
             LectorType.Body, color = LectorColors.Muted,
         )

@@ -170,8 +170,8 @@ fun WebdavScreen(onBack: () -> Unit) {
                         null, e.displayName,
                         buildString {
                             if (e.lastModified > 0) append(hace(e.lastModified))
-                            if (e.size > 0) { if (isNotEmpty()) append(" · "); append(android.text.format.Formatter.formatShortFileSize(ctx, e.size)) }
-                            if (isNotEmpty()) append(" · ")
+                            if (e.size > 0) { if (isNotEmpty()) append(", "); append(android.text.format.Formatter.formatShortFileSize(ctx, e.size)) }
+                            if (isNotEmpty()) append(", ")
                             append("Toca para restaurar")
                         },
                     ) { confirmar = e }

@@ -282,7 +282,7 @@ fun ExtDetalleScreen(ext: ExtManager, pkg: String, onWeb: (String, String) -> Un
                         listOfNotNull(
                             "${bandera(e.lang)} ${nombreIdioma(e.lang)}", "v${e.versionName}",
                             if (e.confiable) "De confianza" else "Sin confianza",
-                        ).joinToString(" · ")
+                        ).joinToString(", ")
                     )
                     Spacer(Modifier.height(14.dp))
                     AccionesPerfil {
@@ -378,7 +378,7 @@ fun ExtDetalleScreen(ext: ExtManager, pkg: String, onWeb: (String, String) -> Un
                     }
                     Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
                         Text(f.nombre, style = EstiloFilaTitulo.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold), color = LectorColors.Text, maxLines = 1)
-                        Text("${nombreIdioma(f.lang)}  ·  ${f.baseUrl}", style = EstiloFilaSub, color = LectorColors.Text.copy(alpha = 0.6f), maxLines = 1)
+                        Text("${nombreIdioma(f.lang)}, ${f.baseUrl}", style = EstiloFilaSub, color = LectorColors.Text.copy(alpha = 0.6f), maxLines = 1)
                     }
                     if (f.baseUrl.startsWith("http")) {
                         Box(
@@ -802,7 +802,7 @@ private fun NavegarFuente(
                     NombrePerfil(f.nombre)
                     Spacer(Modifier.height(4.dp))
                     val idioma = remember(f.lang) { "${bandera(f.lang)} ${nombreIdioma(f.lang)}" }
-                    DatosPerfil(if (lista.isNotEmpty()) "$idioma · ${plural(lista.size, "título", "títulos")}" else idioma)
+                    DatosPerfil(if (lista.isNotEmpty()) "$idioma, ${plural(lista.size, "título", "títulos")}" else idioma)
                     Spacer(Modifier.height(14.dp))
                     AccionesPerfil {
                         if (f.baseUrl.isNotBlank()) BotonLeer("WebView", icono = Icons.Rounded.Share, onClick = { webAbierta = true })

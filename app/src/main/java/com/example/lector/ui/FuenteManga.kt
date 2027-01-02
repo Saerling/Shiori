@@ -685,7 +685,7 @@ fun FichaMangaScreen(
                                     val fid = k.substringBefore('|').toLongOrNull() ?: return@forEach
                                     val url = k.substringAfter('|')
                                     val fu = ext.fuente(fid)
-                                    ChipSel(fu?.nombre ?: ext.nombreConocido(fid)?.let { "$it · no instalada" } ?: "Fuente no instalada", k == esta, onLongClick = {
+                                    ChipSel(fu?.nombre ?: ext.nombreConocido(fid)?.let { "$it, no instalada" } ?: "Fuente no instalada", k == esta, onLongClick = {
                                         if (k != principal) { ext.separar(principal, k); Avisos.mostrar("Separada: vuelve a la biblioteca") }
                                     }) {
                                         val c = almacen.comicEnLinea(fid, url)
@@ -816,7 +816,7 @@ fun FichaMangaScreen(
                             subtitle = listOfNotNull(
                                 if (paginaGuardada > 0 && leido) "Pág: ${paginaGuardada + 1}" else null,
                                 fechaTexto(c.fecha).takeIf { it.isNotEmpty() }, c.scanlator,
-                            ).joinToString(" · "),
+                            ).joinToString(", "),
                             read = leido, accent = acento,
                             progressLabel = if (paginaGuardada > 0 && !leido) "Pág. ${paginaGuardada + 1}" else null,
                             leading = if (marcado) { { Icon(Iconos.Marca, "Marcado", tint = ColorMarca, modifier = Modifier.size(14.dp)) } } else null,
@@ -1219,7 +1219,7 @@ fun FichaMangaScreen(
             )
             candidatas.forEach { c ->
                 val nombre = ext.fuente(c.fuenteId)?.nombre ?: "otra fuente"
-                OpcionPildora("${c.titulo} · $nombre", false) {
+                OpcionPildora("${c.titulo}, $nombre", false) {
                     ext.fusionar(principal, "${c.fuenteId}|${c.urlManga}")
                     Tacto.confirmar(); Avisos.mostrar("Combinadas: en la biblioteca queda una sola entrada")
                     combinando = false

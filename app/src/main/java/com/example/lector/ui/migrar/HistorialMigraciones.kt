@@ -129,7 +129,7 @@ internal fun textoMigracion(m: Migracion): String {
         "categoria" -> "Categoría: ${m.deNombre} → ${m.aNombre}"
         else -> "${m.deNombre} → ${m.aNombre}"
     }
-    return if (m.tipo == "migrar") "$que · ${com.example.lector.ui.plural(m.leidos, "leído", "leídos")} · $hora" else "$que · $hora"
+    return if (m.tipo == "migrar") "$que, ${com.example.lector.ui.plural(m.leidos, "leído", "leídos")}, $hora" else "$que, $hora"
 }
 
 /** Fila compacta de una migración (también la usa la pestaña Explorar → Migrar). */

@@ -69,8 +69,8 @@ fun TarjetaExtension(ext: ExtManager, fuenteId: Long, modifier: Modifier = Modif
     val (titulo, estado) = when {
         inst != null && !inst.confiable -> inst.nombre to "Instalada, pero no es de confianza: sus fuentes no se usan."
         inst?.errorCarga != null -> inst.nombre to "Instalada, pero no carga: ${inst.errorCarga}"
-        inst != null -> inst.nombre to "Instalada (v${inst.versionName})" + (if (ext.fuentes.none { it.id == fuenteId }) " · la fuente ya no está en ella" else "")
-        disp != null -> disp.nombre to "No instalada · está en tu listado @${disp.repoSigla} (v${disp.versionName})"
+        inst != null -> inst.nombre to "Instalada (v${inst.versionName})" + (if (ext.fuentes.none { it.id == fuenteId }) ", la fuente ya no está en ella" else "")
+        disp != null -> disp.nombre to "No instalada, está en tu listado @${disp.repoSigla} (v${disp.versionName})"
         perdida != null -> perdida.nombre + (if (perdida.lang.isNotEmpty()) " (${nombreIdioma(perdida.lang)})" else "") to
             "Ninguno de tus listados la ofrece. Pasa el manga a otra fuente para seguir leyéndolo."
         else -> "Extensión desconocida" to "Ninguno de tus listados ofrece esta fuente (id $fuenteId). Añade el listado que la tenía."
@@ -82,7 +82,7 @@ fun TarjetaExtension(ext: ExtManager, fuenteId: Long, modifier: Modifier = Modif
         if (pkg != null) IconoExt(pkg, disp?.iconoUrl, Modifier.size(40.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            LText(titulo + (nombreFuente?.takeIf { it != titulo }?.let { " · $it" } ?: ""), LectorType.Body, maxLines = 2)
+            LText(titulo + (nombreFuente?.takeIf { it != titulo }?.let { ", $it" } ?: ""), LectorType.Body, maxLines = 2)
             LText(estado, LectorType.Label, Modifier.padding(top = 2.dp), color = LectorColors.Muted, maxLines = 3)
         }
         Spacer(Modifier.width(8.dp))
@@ -110,7 +110,7 @@ fun FilaExtPendiente(ext: ExtManager, e: ExtInstalada) {
         Column(Modifier.weight(1f).alpha(0.6f)) {
             LText(e.nombre, LectorType.Body, maxLines = 1)
             val por = if (!e.confiable) "Sin confianza" else "No carga: ${e.errorCarga}"
-            val lista = if (fuentes.isEmpty()) "" else " · " + fuentes.take(4).joinToString { "${it.nombre} (${it.lang})" } + (if (fuentes.size > 4) " y ${fuentes.size - 4} más" else "")
+            val lista = if (fuentes.isEmpty()) "" else ", " + fuentes.take(4).joinToString { "${it.nombre} (${it.lang})" } + (if (fuentes.size > 4) " y ${fuentes.size - 4} más" else "")
             LText(por + lista, LectorType.Label, color = LectorColors.Muted, maxLines = 2)
         }
         if (!e.confiable) TextButton(onClick = { ext.confiar(e); Avisos.mostrar("${e.nombre}: de confianza") }) { Text("Confiar") }

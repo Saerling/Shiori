@@ -304,7 +304,7 @@ fun WebViewScreen(url: String, tituloInicial: String, cabeceras: Map<String, Str
                 ) {
                     Icon(Icons.Rounded.Check, null, tint = LectorColors.Bg, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    LText("Verificación superada · Volver", LectorType.Body.copy(fontWeight = FontWeight.SemiBold), color = LectorColors.Bg)
+                    LText("Verificación superada: volver", LectorType.Body.copy(fontWeight = FontWeight.SemiBold), color = LectorColors.Bg)
                 }
             }
             Box(Modifier.fillMaxWidth().height(2.dp)) {

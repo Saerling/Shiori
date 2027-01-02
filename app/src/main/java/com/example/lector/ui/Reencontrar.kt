@@ -209,7 +209,7 @@ fun FuenteNoDisponible(
                         fuentes.isEmpty() -> "No tienes otras fuentes. Instala una extensión en Explorar → Extensiones."
                         enviada.isBlank() -> "Escribe un título y pulsa buscar."
                         hechas < fuentes.size -> "Buscando en tus fuentes… $hechas de ${fuentes.size}" +
-                            (if (conAlgo > 0) " · aparece en $conAlgo" else "")
+                            (if (conAlgo > 0) ", aparece en $conAlgo" else "")
                         conAlgo == 0 -> "No apareció en ninguna de tus ${fuentes.size} fuentes. Prueba con otro título " +
                             "(el nombre en inglés, en japonés o sin subtítulo)."
                         else -> "Aparece en $conAlgo de ${plural(fuentes.size, "fuente", "fuentes")}." +
@@ -252,7 +252,7 @@ private fun InfoSinFuente(
     val (instalada, disponible) = ext.extensionDeFuente(fuenteId)
     com.example.lector.ui.migrar.InfoGuardada(
         ext, almacen, fuenteId, manga.url, enBiblioteca, manga.titulo, manga.portadaUrl,
-        fuenteTexto = "Fuente no instalada" + ((instalada?.nombre ?: disponible?.nombre ?: ext.nombres.de(fuenteId)?.nombre)?.let { " · $it" } ?: " · id $fuenteId"),
+        fuenteTexto = "Fuente no instalada" + ((instalada?.nombre ?: disponible?.nombre ?: ext.nombres.de(fuenteId)?.nombre)?.let { ", $it" } ?: ", id $fuenteId"),
         fuenteFalta = true,
         accion = if (enBiblioteca != null) "Migrar" else "Buscar en otras fuentes",
         iconoAccion = Icons.Rounded.Refresh,

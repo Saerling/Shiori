@@ -37,7 +37,7 @@ fun DialogoActualizacion() {
             LText("Shiori ${v.nombre}", LectorType.Display)
             Spacer(Modifier.height(4.dp))
             LText(
-                listOfNotNull("compilación ${v.codigo}", if (v.tamano > 0) "%.1f MB".format(v.tamano / 1048576f) else null).joinToString(" · "),
+                listOfNotNull("compilación ${v.codigo}", if (v.tamano > 0) "%.1f MB".format(v.tamano / 1048576f) else null).joinToString(", "),
                 EstiloDatos, color = LectorColors.Muted,
             )
             Spacer(Modifier.height(14.dp))

@@ -266,7 +266,7 @@ private fun summary(activas: Int, fallidas: Int): String {
         esperando.takeIf { it > 0 }?.let { "$it en cola" },
         fallidas.takeIf { it > 0 }?.let { "$it con error" },
     )
-    return if (parts.isEmpty()) "Nada descargándose" else parts.joinToString(" · ")
+    return if (parts.isEmpty()) "Nada descargándose" else parts.joinToString(", ")
 }
 
 /** The progress ring in the pill. */

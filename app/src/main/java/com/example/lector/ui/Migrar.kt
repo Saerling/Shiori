@@ -152,7 +152,7 @@ fun MigrarScreen(
                     LText(
                         when {
                             fuentes.isEmpty() -> "No hay otras fuentes instaladas y de confianza."
-                            hechas < fuentes.size -> "Buscando… $hechas de ${plural(fuentes.size, "fuente", "fuentes")} · aparece en $conAlgo"
+                            hechas < fuentes.size -> "Buscando… $hechas de ${plural(fuentes.size, "fuente", "fuentes")}, aparece en $conAlgo"
                             else -> "Aparece en $conAlgo de ${plural(fuentes.size, "fuente", "fuentes")}. Toca el que quieras."
                         },
                         LectorType.Label, Modifier.padding(horizontal = 24.dp, vertical = 6.dp), color = LectorColors.Muted,

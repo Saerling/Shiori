@@ -311,7 +311,7 @@ fun BibliotecaScreen(
                             val estiloSub = EstiloFilaSub.copy(fontSize = 12.sp)
                             Odometro("${filtrados.size}", estiloSub, color = Tonos.Secundario)
                             LText(if (filtrados.size == 1) " entrada" else " entradas", estiloSub, color = Tonos.Secundario, maxLines = 1)
-                            if (mostrarOcultas) LText(" · ocultas visibles", estiloSub, color = acentoCab, maxLines = 1)
+                            if (mostrarOcultas) LText(", ocultas visibles", estiloSub, color = acentoCab, maxLines = 1)
                         }
                     }
                     PastillaCabecera {

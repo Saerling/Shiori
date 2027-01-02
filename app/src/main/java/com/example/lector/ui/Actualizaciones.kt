@@ -194,7 +194,7 @@ fun ActualizacionesScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     BloqueTitulo(
-                        "Novedades", "Última revisión: ${hace(almacen.ultimaActualizacion)}", Modifier.weight(1f),
+                        "Novedades", if (almacen.ultimaActualizacion > 0) "Revisado ${hace(almacen.ultimaActualizacion)}" else "Sin revisar todavía", Modifier.weight(1f),
                         subtitleContent = if (!Actualizador.corriendo) null else ({ AvanceRevision() }),
                     )
                     PastillaCabecera {
@@ -242,7 +242,7 @@ fun ActualizacionesScreen(
                 ) {
                     Icon(Icons.Rounded.Warning, null, tint = LectorColors.Error, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
-                    LText(plural(almacen.erroresActualizacion.size, "no se pudo revisar", "no se pudieron revisar") + " · ver", LectorType.Label, color = LectorColors.Error)
+                    LText(plural(almacen.erroresActualizacion.size, "no se pudo revisar", "no se pudieron revisar") + ", ver", LectorType.Label, color = LectorColors.Error)
                 }
             }
 
@@ -372,8 +372,8 @@ fun ActualizacionesScreen(
                             val fi = enRepo?.fuentes?.firstOrNull { it.id == id }
                             Text(
                                 when {
-                                    enRepo != null -> "${fi?.nombre ?: enRepo.nombre} · instala «${enRepo.nombre}» (${enRepo.repoSigla})" + (fi?.baseUrl?.takeIf { it.isNotBlank() }?.let { "\n$it" } ?: "")
-                                    else -> "$fuente · no está en tus repositorios"
+                                    enRepo != null -> "${fi?.nombre ?: enRepo.nombre}, instala «${enRepo.nombre}» (${enRepo.repoSigla})" + (fi?.baseUrl?.takeIf { it.isNotBlank() }?.let { "\n$it" } ?: "")
+                                    else -> "$fuente, no está en tus repositorios"
                                 },
                                 style = LectorType.Label.copy(fontWeight = FontWeight.Bold),
                                 color = if (enRepo != null) MaterialTheme.colorScheme.primary else LectorColors.Muted,

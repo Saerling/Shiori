@@ -113,7 +113,7 @@ fun MasScreen(almacen: Almacen, onRuta: (Ruta) -> Unit, onAdd: () -> Unit, onAdd
                     if (Descargas.pausado && pendientes > 0) "En pausa" else null,
                     if (fallidas > 0) "$fallidas con error" else null,
                     if (pendientes > 0) plural(pendientes, "pendiente", "pendientes") else null,
-                ).joinToString(" · ")
+                ).joinToString(", ")
             },
             Modifier.entrada(i++), destacado = pendientes > 0 && !Descargas.pausado,
             onClick = { onRuta(Ruta.Descargas) },

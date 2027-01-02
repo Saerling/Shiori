@@ -137,7 +137,7 @@ fun HistorialScreen(
             ) {
                 Icon(Icons.Rounded.Lock, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                LText("Modo incógnito: no se anota nada · tocar para salir", LectorType.Label, color = MaterialTheme.colorScheme.onPrimary)
+                LText("Modo incógnito: no se anota nada. Toca para salir", LectorType.Label, color = MaterialTheme.colorScheme.onPrimary)
             }
         }
         AnimatedVisibility(

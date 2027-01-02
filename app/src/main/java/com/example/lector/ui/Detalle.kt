@@ -81,7 +81,7 @@ fun DetalleScreen(
     val porcentaje = (comic.progresoLectura() * 100).toInt()
     val estado = when {
         comic.terminado() -> "Terminado"
-        comic.enCurso() -> "En curso · $porcentaje%"
+        comic.enCurso() -> "En curso, $porcentaje%"
         else -> "Sin leer"
     }
 
@@ -98,7 +98,7 @@ fun DetalleScreen(
                 portada = { m -> ComicCover(comic, almacen, m, SuaveShape(20.dp)) },
                 desplazado = { scroll.value.toFloat() }, cascada = cas,
                 title = comic.titulo, creators = listOfNotNull(comic.autor?.takeIf { it.isNotBlank() }),
-                stats = listOf(plural(comic.paginas, "página", "páginas"), estado).joinToString(" · "),
+                stats = listOf(plural(comic.paginas, "página", "páginas"), estado).joinToString(", "),
                 playLabel = if (comic.enCurso()) "Reanudar" else "Leer", playEnabled = true, onPlayClick = onRead, acento = acento,
             ) {
                 BotonCirculo(Trazos.Marcador, "Categorías", { dCategorias = true }, tam = 46.dp, activo = propias.isNotEmpty())
@@ -273,7 +273,7 @@ fun DialogoSeguimientoComic(comic: Comic, almacen: Almacen, leidoHasta: Int = co
                     if (resultados?.isEmpty() == true) Text("No apareció. Prueba con otro título.", color = LectorColors.Muted)
                     resultados?.forEach { r ->
                         TextButton(onClick = { elegido = r.id to r.titulo }) {
-                            Text(r.titulo + (r.formato?.let { " · $it" } ?: ""))
+                            Text(r.titulo + (r.formato?.let { ", $it" } ?: ""))
                         }
                     }
                 }

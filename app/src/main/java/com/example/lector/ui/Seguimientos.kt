@@ -214,7 +214,7 @@ private fun TarjetaPista(p: Pista, leidoLocal: Int, alTraer: ((Int) -> Unit)?, a
                 }
                 if (!p.volumenes && leidoLocal > x.capitulo) {
                     Box(Modifier.pressable { e = x.copy(capitulo = leidoLocal) }.padding(vertical = 4.dp)) {
-                        LText("En la app vas por el $leidoLocal · usarlo", LectorType.Label, color = androidx.compose.material3.MaterialTheme.colorScheme.primary)
+                        LText("En la app vas por el $leidoLocal: usarlo", LectorType.Label, color = androidx.compose.material3.MaterialTheme.colorScheme.primary)
                     }
                 }
                 // Estado

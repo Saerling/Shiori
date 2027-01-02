@@ -55,7 +55,7 @@ fun InformeCopia() {
         Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 28.dp)) {
             LText(informe.titulo, LectorType.Hero)
             LText(
-                (if (informe.conErrores) "Terminó con errores" else "Terminó bien") + " · " + TareaCopia.duracion(informe.duracionMs),
+                (if (informe.conErrores) "Terminó con errores" else "Terminó bien") + ", " + TareaCopia.duracion(informe.duracionMs),
                 LectorType.Label, color = LectorColors.Muted,
             )
             Spacer(Modifier.height(16.dp))

@@ -114,7 +114,7 @@ private fun FilaFiltro(filtro: Filter<*>, tick: Int, alCambiar: () -> Unit) {
         is Filter.Select<*> -> FilaSeleccion(filtro, alCambiar)
         is Filter.Sort -> Plegable(
             filtro.name,
-            filtro.state?.let { st -> filtro.values.getOrNull(st.index)?.let { "$it · " + if (st.ascending) "ascendente" else "descendente" } },
+            filtro.state?.let { st -> filtro.values.getOrNull(st.index)?.let { "$it, " + if (st.ascending) "ascendente" else "descendente" } },
         ) {
             filtro.values.forEachIndexed { i, nombre ->
                 val actual = filtro.state?.takeIf { it.index == i }
@@ -143,7 +143,7 @@ private fun FilaFiltro(filtro: Filter<*>, tick: Int, alCambiar: () -> Unit) {
             val incl = hijos.count { (it is Filter.CheckBox && it.state) || (it is Filter.TriState && it.state == Filter.TriState.STATE_INCLUDE) }
             val excl = hijos.count { it is Filter.TriState && it.state == Filter.TriState.STATE_EXCLUDE }
             val resumen = listOfNotNull(incl.takeIf { it > 0 }?.let { plural(it, "incluido", "incluidos") }, excl.takeIf { it > 0 }?.let { plural(it, "excluido", "excluidos") })
-                .joinToString(" · ").ifBlank { null }
+                .joinToString(", ").ifBlank { null }
             Plegable(filtro.name, resumen) {
                 // Géneros y etiquetas como fichas (tocar: incluir → excluir → nada), mucho más fácil de recorrer
                 // que una lista larga de casillas. Si el grupo mezcla otros tipos, se pinta como lista.

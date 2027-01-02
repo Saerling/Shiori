@@ -259,7 +259,7 @@ fun ProximosScreen(almacen: Almacen, onVolver: () -> Unit, onAbrir: (Comic) -> U
                             )
                             val n = if (d != null) porDia[d]?.size ?: 0 else items?.size ?: 0
                             LText(
-                                (d?.let { relativo(hoy, it) + " · " } ?: "") + if (n == 1) "1 manga" else "$n mangas",
+                                (d?.let { relativo(hoy, it) + ", " } ?: "") + if (n == 1) "1 manga" else "$n mangas",
                                 LectorType.Label, color = LectorColors.Muted,
                             )
                         }
@@ -333,7 +333,7 @@ private fun FilaProximo(p: MangaProximo, hoy: LocalDate, almacen: Almacen, modif
     val zona = remember { ZoneId.systemDefault() }
     FilaPortada(
         title = p.comic.titulo,
-        subtitle = "Cada ${p.intervalo} ${if (p.intervalo == 1) "día" else "días"} · último " +
+        subtitle = "Cada ${p.intervalo} ${if (p.intervalo == 1) "día" else "días"}, último " +
             com.example.lector.ui.etiquetaDia(p.ultima.atStartOfDay(zona).toInstant().toEpochMilli()).lowercase(),
         onClick = onClick,
         onLongClick = null,

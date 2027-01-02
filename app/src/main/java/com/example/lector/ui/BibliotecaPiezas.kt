@@ -156,7 +156,7 @@ fun FilaBiblioteca(
     val sub = listOfNotNull(
         if (lang != null && almacen.insigniaIdioma) bandera(lang) else null,
         c.autor?.takeIf { it.isNotBlank() }, if (almacen.mostrarPagina) c.etiquetaProgreso() else null,
-    ).joinToString(" · ")
+    ).joinToString(", ")
     val origen = remember { AnclaOrigen() }
     FilaPortada(
         c.titulo, sub, onClick, Modifier.tocaOrigen(origen).padding(horizontal = MargenLateral), onLongClick = { origen.tocar(); onLargo() },

@@ -115,7 +115,7 @@ fun FuenteParecida(ext: ExtManager, almacen: Almacen, fuenteId: Long, titulo: St
                 Column(Modifier.weight(1f)) {
                     LText("${c.nombre} (${nombreIdioma(c.lang)})", LectorType.Body, maxLines = 2)
                     LText(
-                        c.disponible?.let { "No instalada · está en tu listado @${it.repoSigla}" } ?: "Instalada",
+                        c.disponible?.let { "No instalada, está en tu listado @${it.repoSigla}" } ?: "Instalada",
                         LectorType.Label, Modifier.padding(top = 2.dp), color = LectorColors.Muted, maxLines = 2,
                     )
                 }
