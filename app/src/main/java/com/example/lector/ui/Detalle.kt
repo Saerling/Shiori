@@ -16,8 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import com.example.lector.ui.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -102,8 +101,8 @@ fun DetalleScreen(
                 stats = listOf(plural(comic.paginas, "página", "páginas"), estado).joinToString(" · "),
                 playLabel = if (comic.enCurso()) "Reanudar" else "Leer", playEnabled = true, onPlayClick = onRead, acento = acento,
             ) {
-                BotonCirculo(Icons.Rounded.Menu, "Categorías", { dCategorias = true }, tam = 46.dp, activo = propias.isNotEmpty())
-                BotonCirculo(Icons.Rounded.Settings, "Modo de lectura", { dModo = true }, tam = 46.dp)
+                BotonCirculo(Trazos.Marcador, "Categorías", { dCategorias = true }, tam = 46.dp, activo = propias.isNotEmpty())
+                BotonCirculo(Trazos.Columnas, "Modo de lectura", { dModo = true }, tam = 46.dp)
             }
             Column(Modifier.entradaSuave { cas(6) }) {
             Column(Modifier.padding(horizontal = MargenFicha, vertical = 12.dp)) {
@@ -124,9 +123,9 @@ fun DetalleScreen(
             )
             Spacer(Modifier.height(10.dp))
             ListaFilas {
-            FilaSilencio(Icons.Rounded.Menu, "Categorías", if (propias.isEmpty()) "Sin categoría" else propias.joinToString(", ") { it.nombre }, { dCategorias = true })
+            FilaSilencio(Trazos.Marcador, "Categorías", if (propias.isEmpty()) "Sin categoría" else propias.joinToString(", ") { it.nombre }, { dCategorias = true })
             FilaSilencio(Icons.Rounded.Refresh, "Seguimiento", vinculo?.let { "AniList: ${it.titulo}" } ?: "Sin vincular", { dSeguimiento = true })
-            FilaSilencio(Icons.Rounded.Settings, "Modo de lectura", nombreModo(modo), { dModo = true })
+            FilaSilencio(Trazos.Columnas, "Modo de lectura", nombreModo(modo), { dModo = true })
             FilaSilencio(Icons.Rounded.Delete, "Eliminar", "Quitar de la biblioteca y borrar la copia", { dBorrar = true })
             }
             }

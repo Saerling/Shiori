@@ -4,6 +4,7 @@ package com.example.lector.ui
 // desenfocada que se funde con el fondo; título, autor y datos; «Leer» y acciones; luego propiedades, #etiquetas
 // y los capítulos como una lista de pistas. Arriba, una barra que aparece al desplazar.
 
+import androidx.compose.material3.Text
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
@@ -11,11 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Refresh
+import com.example.lector.ui.Icons
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,17 +102,28 @@ fun CabeceraFichaS(
                 if (d > 0f) alpha = 1f - (d / 900f).coerceIn(0f, 0.9f)
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
             }
-                .height(alto - 40.dp).aspectRatio(2f / 3f)
+                .height((alto - 40.dp).coerceAtMost(300.dp)).aspectRatio(206f / 300f)
                 .shadow(24.dp, forma, clip = false, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.6f))
                 .clip(forma).border(0.6.dp, Color.White.copy(alpha = 0.1f), forma).clickable(onClick = onCoverClick),
         )
-        Spacer(Modifier.height(18.dp))
-        Box(Modifier.entradaSuave { cas(1) }.padding(horizontal = MargenFicha).tocar(onTitleLongClick, onTitleClick)) {
-            LText(title, LectorType.Hero.copy(textAlign = TextAlign.Center), maxLines = 3)
-        }
-        if (creators.isNotEmpty()) LText(creators.joinToString(", "), LectorType.Body.copy(fontSize = 15.sp, textAlign = TextAlign.Center), Modifier.entradaSuave { cas(2) }.padding(horizontal = MargenFicha, vertical = 2.dp), color = acento, maxLines = 2)
-        if (stats.isNotEmpty()) LText(stats, EstiloDatos.copy(textAlign = TextAlign.Center), Modifier.entradaSuave { cas(3) }.padding(horizontal = MargenFicha), color = LectorColors.Muted, maxLines = 1)
         Spacer(Modifier.height(16.dp))
+        Box(Modifier.entradaSuave { cas(1) }.padding(horizontal = MargenFicha).tocar(onTitleLongClick, onTitleClick)) {
+            LText(title, (if (title.length > 42) LectorType.Hero else LectorType.Display).copy(textAlign = TextAlign.Center), maxLines = 3)
+        }
+        // «Lee Do-gyeom, en emisión en MangaDex»: quién y dónde, en una sola frase.
+        if (creators.isNotEmpty() || stats.isNotEmpty()) Text(
+            androidx.compose.ui.text.buildAnnotatedString {
+                append(creators.joinToString(", "))
+                if (stats.isNotEmpty()) {
+                    val desde = length
+                    append(if (creators.isEmpty()) stats else ", " + stats.replaceFirstChar { it.lowercase() })
+                    addStyle(androidx.compose.ui.text.SpanStyle(color = LectorColors.Muted), desde, length)
+                }
+            },
+            Modifier.entradaSuave { cas(2) }.padding(horizontal = MargenFicha).padding(top = 2.dp), color = LectorColors.Text,
+            style = LectorType.Body.copy(fontSize = 14.5.sp, lineHeight = 20.sp, textAlign = TextAlign.Center), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(14.dp))
         // Una acción principal, con todo el ancho que dejan una o dos redondas: así su texto no se corta («Continuar cap. 260»).
         Row(
             Modifier.entradaSuave { cas(4) }.padding(horizontal = MargenFicha).fillMaxWidth(),
@@ -126,8 +134,8 @@ fun CabeceraFichaS(
         }
         if (!description.isNullOrBlank()) {
             Spacer(Modifier.height(16.dp))
-            Box(Modifier.entradaSuave { cas(5) }.fillMaxWidth().padding(horizontal = MargenFicha).clickable(onClick = onDescriptionLongClick)) {
-                LText(description, EstiloCuerpo, color = LectorColors.Text.copy(alpha = 0.78f), maxLines = 4)
+            Box(Modifier.entradaSuave { cas(5) }.fillMaxWidth().padding(horizontal = MargenFicha + 3.dp).clickable(onClick = onDescriptionLongClick)) {
+                LText(description, EstiloCuerpo, maxLines = 4)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -150,7 +158,7 @@ fun BarraFicha(
         Box(Modifier.matchParentSize().graphicsLayer { alpha = if (eligiendoAhora) 1f else progreso() }.background(fondo.value.copy(alpha = 0.96f)))
         if (pegada) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(0.6.dp).background(LectorColors.Linea))
         AnimatedContent(seleccion != null, label = "barraFicha") { eligiendo ->
-            Row(Modifier.fillMaxWidth().bajoLaHora().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().bajoLaHora().height(56.dp).padding(horizontal = MargenFicha), verticalAlignment = Alignment.CenterVertically) {
                 if (eligiendo && seleccion != null) {
                     BotonCirculo(Icons.Rounded.Close, "Cerrar selección", seleccion.cerrar)
                     Spacer(Modifier.width(12.dp))
@@ -185,8 +193,8 @@ fun DatosFicha(datos: List<Pair<String, String>>, modifier: Modifier = Modifier)
                 Modifier.weight(if (valor.length > 9) 1.5f else 1f).drawBehind { if (etiqueta != datos.first().first) drawRect(raya, size = androidx.compose.ui.geometry.Size(1.dp.toPx(), size.height)) }
                     .padding(start = 13.dp, top = 2.dp, bottom = 2.dp),
             ) {
-                LText(etiqueta, EstiloDatos.copy(fontSize = 12.5.sp), color = LectorColors.Muted, maxLines = 1)
-                LText(valor, EstiloFilaTitulo.copy(fontSize = 17.sp), maxLines = 1)
+                LText(etiqueta, EstiloDatos, color = LectorColors.Muted, maxLines = 1)
+                LText(valor, EstiloFilaTitulo, maxLines = 1)
             }
         }
     }

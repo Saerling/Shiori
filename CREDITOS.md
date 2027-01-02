@@ -13,3 +13,5 @@ Shiori se distribuye bajo la licencia **GNU GPL v3.0** (ver `LICENSE`).
 - **Inter** — © The Inter Project Authors, SIL Open Font License 1.1.
 
 - **thinking-orbs** de Jakub Antalik (MIT): los puntos en órbita de los indicadores de carga (`ui/orbes`).
+- **Lucide** — https://lucide.dev (licencia ISC, © Lucide Contributors; parte viene de Feather, MIT). Los iconos de línea
+  (`ui/Trazos.kt`), menos unos pocos hechos para estas apps.

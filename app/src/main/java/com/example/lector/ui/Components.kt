@@ -22,8 +22,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import com.example.lector.ui.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,12 +50,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.PressInteraction
-import androidx.compose.material.icons.outlined.DateRange
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.List
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -137,12 +130,12 @@ fun CoverCarousel(items: List<Comic>, almacen: Almacen, onClick: (Comic) -> Unit
 }
 
 enum class LectorTab(val label: String, val icon: ImageVector, val iconoApagado: ImageVector) {
-    Home("Inicio", Icons.Rounded.Home, Icons.Outlined.Home),
-    Search("Explorar", Icons.Rounded.Search, Icons.Outlined.Search),
-    Library("Biblioteca", Icons.Rounded.List, Icons.Outlined.List),
-    Updates("Actualizaciones", Icons.Rounded.Notifications, Icons.Outlined.Notifications),
-    History("Historial", Icons.Rounded.DateRange, Icons.Outlined.DateRange),
-    More("Más", Icons.Rounded.MoreVert, Icons.Outlined.MoreVert)
+    Home("Inicio", Trazos.CasaLleno, Trazos.Casa),
+    Search("Explorar", Trazos.Lupa, Trazos.Lupa),
+    Library("Biblioteca", Trazos.ListaLleno, Trazos.Lista),
+    Updates("Actualizaciones", Trazos.CampanaLleno, Trazos.Campana),
+    History("Historial", Trazos.CalendarioLleno, Trazos.Calendario),
+    More("Más", Trazos.TuercaLleno, Trazos.Tuerca)
 }
 
 @Composable

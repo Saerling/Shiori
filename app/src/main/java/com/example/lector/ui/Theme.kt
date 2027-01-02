@@ -55,6 +55,8 @@ object LectorColors {
     val CardHigh: Color get() = c(0xFFE9EBF1, 0xFF232327, 0xFF303030, 0xFF222222)
     /** Fondo de hojas inferiores y menús. */
     val Hoja: Color get() = c(0xFFFFFFFF, 0xFF1A1A1D, 0xFF262626, 0xFF141414)
+    /** Los menús dejan ver un pelo de lo que tapan, como en la muestra. */
+    val Menu: Color get() = c(0xF2FFFFFF, 0xF2242428, 0xF5303030, 0xF51E1E1E)
     val HojaFila: Color get() = c(0xFFF1F2F6, 0xFF26262A, 0xFF303030, 0xFF1E1E1E)
     /** Tinte de lo que flota (barra, mini lector). */
     val Cristal: Color get() = c(0xFFFFFFFF, 0xFF29292D, 0xFF262626, 0xFF161616)
@@ -85,7 +87,7 @@ object LectorType {
     val Hero = t(FontWeight.Bold, 24, 29, -0.025)
     val Section = t(FontWeight.SemiBold, 17, 22, -0.015)
     val Body = t(FontWeight.Normal, 15, 21, -0.005)
-    val Label = t(FontWeight.Medium, 12, 16, 0.0)
+    val Label = t(FontWeight.Normal, 12, 16, 0.0).copy(fontSize = 12.5.sp)
     val Mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp)
 }
 

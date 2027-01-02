@@ -62,8 +62,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import com.example.lector.ui.Icons
 import com.example.lector.ui.OpcionMenu as DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -191,8 +190,12 @@ fun FichaMangaScreen(
     var hojaCaps by remember { mutableStateOf(false) }
     var pestanaHoja by remember { mutableIntStateOf(0) }
     var seleccion by remember { mutableStateOf(emptySet<String>()) }
+    // «Escoger varios» del menú: se empieza sin ninguno.
+    var escogiendo by remember { mutableStateOf(false) }
+    var menuCaps by remember { mutableStateOf(false) }
     var verPortada by remember { mutableStateOf(false) }
     var editarInfo by remember { mutableStateOf(false) }
+    val cambiarPortada = rememberElegirPortada(almacen) { alRecargar() }
     var seguimiento by remember { mutableStateOf(false) }
     var recomendaciones by remember { mutableStateOf(recsVistas.get("${fuenteId}|${manga.url}")) }
     // Parecidos y recomendaciones se piden cuando su apartado se acerca a la pantalla, no al abrir.
@@ -389,7 +392,8 @@ fun FichaMangaScreen(
         return
     }
 
-    BackHandler(enabled = seleccion.isNotEmpty()) { seleccion = emptySet() }
+    if (seleccion.isNotEmpty() && escogiendo) SideEffect { escogiendo = false }
+    BackHandler(enabled = seleccion.isNotEmpty() || escogiendo) { seleccion = emptySet(); escogiendo = false }
 
     // Recomendación tocada: se busca en ESTA fuente y se abre directamente la que coincide (encima de esta ficha,
     // así «atrás» vuelve aquí). Si la fuente no la tiene, un aviso ofrece buscarla en todas.
@@ -533,7 +537,7 @@ fun FichaMangaScreen(
     fun trasMarcarLeidos(urls: Collection<String>) {
         if (urls.isNotEmpty()) com.example.lector.AccionesCapitulos.marcar(ctx, listOf(com.example.lector.CapitulosDe(f.id, manga.url, urls)), true)
     }
-    val enSeleccion = seleccion.isNotEmpty()
+    val enSeleccion = seleccion.isNotEmpty() || escogiendo
 
     // La portada de la ficha: nítida a sangre detrás de la lista, la copia pequeña
     // para el desenfoque antes de Android 12 y la miniatura que sale del botón atrás al plegar la barra.
@@ -640,7 +644,7 @@ fun FichaMangaScreen(
                     val leidos = remember(fi, leidosAhora) { fi.capitulos.count { ext.esLeido(f.id, manga.url, it.url) } }
                     val ultima = remember(fi) { fi.capitulos.maxOfOrNull { it.fecha }?.takeIf { it > 0 }?.let { fechaTexto(it) } }
                     DatosFicha(
-                        listOfNotNull("Capítulos" to "${fi.capitulos.size}", "Leídos" to "$leidos", ultima?.let { "Actualizado" to it }),
+                        listOfNotNull("Capítulos" to "${fi.capitulos.size}", "Leídos" to "$leidos", ultima?.let { "Se actualizó" to it }),
                         Modifier.entradaSuave { cas(6) }.padding(horizontal = MargenFicha, vertical = 6.dp),
                     )
                 }
@@ -656,7 +660,7 @@ fun FichaMangaScreen(
                     }
                     ListaFilas(Modifier.entradaSuave { cas(6) }) {
                         FilaSilencio(Icons.Rounded.Refresh, "Seguimiento", if (vinculos.isNotEmpty()) vinculos.joinToString(", ") else "Sin vincular", { otrosSeguimientos = true })
-                        FilaSilencio(Icons.Rounded.Menu, "Categorías", categorias.ifEmpty { "Sin categoría" }, { dialogoCats = true })
+                        FilaSilencio(Trazos.Marcador, "Categorías", categorias.ifEmpty { "Sin categoría" }, { dialogoCats = true })
                     }
                 }
                 if (notas.isNotBlank()) item {
@@ -724,10 +728,28 @@ fun FichaMangaScreen(
                         Odometro(if (visibles.size != fi.capitulos.size) "${visibles.size}/${fi.capitulos.size}" else "${fi.capitulos.size}", EstiloDatos, Modifier, LectorColors.Muted)
                         Spacer(Modifier.weight(1f))
                         // El orden actual y los filtros puestos; tocarlo abre Filtro / Ordenar / Mostrar.
-                        ControlOrden(
-                            nombreOrdenCap(filtroCaps.orden) + (if (filtrosCap > 0) ", " + plural(filtrosCap, "filtro", "filtros") else ""),
-                            filtroCaps.descendente, { hojaCaps = true },
-                        )
+                        Box {
+                            LText(
+                                if (filtrosCap > 0) "Ordenar, " + plural(filtrosCap, "filtro", "filtros") else "Ordenar",
+                                EstiloDatos.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
+                                Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable { menuCaps = true }.padding(horizontal = 15.dp, vertical = 11.dp),
+                                color = acento, maxLines = 1,
+                            )
+                            MenuShiori(menuCaps, { menuCaps = false }) {
+                                (0..2).forEach { o ->
+                                    val esta = filtroCaps.orden == o
+                                    OpcionMenu(
+                                        { Text(nombreOrdenCap(o)) },
+                                        { cambiarFiltroCaps(if (esta) filtroCaps.copy(descendente = !filtroCaps.descendente) else filtroCaps.copy(orden = o)) },
+                                        icono = Trazos.Orden, elegida = esta, marca = if (!esta) null else if (filtroCaps.descendente) Trazos.Bajar else Trazos.Subir,
+                                    )
+                                }
+                                OpcionMenu({ Text("Filtrar capítulos") }, { menuCaps = false; pestanaHoja = 0; hojaCaps = true }, icono = Trazos.Embudo, detalle = filtrosCap.takeIf { it > 0 }?.toString())
+                                OpcionMenu({ Text("Cómo se nombran") }, { menuCaps = false; pestanaHoja = 2; hojaCaps = true }, icono = Trazos.Etiqueta)
+                                RayaMenu()
+                                OpcionMenu({ Text("Escoger varios") }, { menuCaps = false; escogiendo = true }, icono = Trazos.Doble)
+                            }
+                        }
                     }
                 }
                 if (visibles.isEmpty()) item {
@@ -919,7 +941,7 @@ fun FichaMangaScreen(
                 seleccion = if (seleccion.containsAll(todos)) emptySet() else todos
             },
             invertir = { seleccion = visibles.map { it.value.url }.toSet() - seleccion },
-            cerrar = { seleccion = emptySet() },
+            cerrar = { seleccion = emptySet(); escogiendo = false },
         ) else null
         BarraFicha(morph, tituloFicha, fondoEstado, onBack, modo) {
             if (fi != null && fi.capitulos.isNotEmpty()) {
@@ -938,11 +960,11 @@ fun FichaMangaScreen(
                 MenuShiori(expanded = menuFicha, onDismissRequest = { menuFicha = false }) {
                     @Composable fun op(t: String, icono: androidx.compose.ui.graphics.vector.ImageVector, mal: Boolean = false, accion: () -> Unit) =
                         DropdownMenuItem(text = { Text(t) }, icono = icono, mal = mal, onClick = { menuFicha = false; accion() })
-                    if (enBiblioteca != null) op("Editar información y portada", Icons.Rounded.Edit) { editarInfo = true }
-                    op("Abrir la web", Iconos.Globo) { abrirNavegador() }
-                    op("Actualizar", Icons.Rounded.Refresh) { refrescando = true; recarga++ }
-                    op("Notas", Icons.Rounded.Create) { editandoNotas = true }
-                    if (fi != null && fi.capitulos.isNotEmpty()) op("Vista previa de páginas", Icons.Rounded.AccountBox) {
+                    if (enBiblioteca != null) {
+                        op("Editar información", Trazos.Lapiz) { editarInfo = true }
+                        if (comic != null) op("Cambiar la portada", Trazos.Foto) { cambiarPortada(comic) }
+                    }
+                    if (fi != null && fi.capitulos.isNotEmpty()) op("Vista previa de páginas", Trazos.Imagen) {
                         // Queda justo antes de los capítulos (o de los parecidos, en tablet).
                         val sitio = 2 + listOf(generos.isNotEmpty(), comic != null, notas.isNotBlank()).count { it } + 1
                         if (vistaPrevia == null && !cargandoVista) {
@@ -959,29 +981,30 @@ fun FichaMangaScreen(
                         }
                         scope.launch { withFrameNanos { }; listaCab.animateScrollToItem(sitio, -margenBarra) }
                     }
+                    op("Ver la web", Trazos.Globo) { abrirNavegador() }
                     // Los dos van tras los capítulos: al final de la lista (en el móvil, antes del hueco de carga).
                     val finExtras = if (dosColumnas) 1 else 2
-                    RayaMenu()
-                    op("Buscar en otras fuentes", Icons.Rounded.Search) { alBuscarGlobal(tituloFicha) }
-                    if (enBiblioteca != null) {
-                        op("Migrar a otra fuente", Icons.Rounded.ArrowForward) { migrando = true }
-                        op("Unir con otra fuente", Icons.Rounded.Add) { combinando = true }
-                        op("Categorías", Icons.Rounded.Menu) { dialogoCats = true }
-                    }
-                    op("Parecidos en la fuente", Icons.Rounded.FavoriteBorder) {
-                        if (fi == null) Avisos.mostrar("La ficha aún se está cargando")
-                        else scope.launch { listaCab.animateScrollToItem((listaCab.layoutInfo.totalItemsCount - finExtras - 1).coerceAtLeast(0), -margenBarra) }
-                    }
-                    op("Ver recomendaciones", Icons.Rounded.Star) {
+                    op("Recomendaciones", Trazos.Estrella) {
                         pedirExtras = true
                         if (fi == null) Avisos.mostrar("La ficha aún se está cargando")
                         else if (recomendaciones?.isEmpty() == true) Avisos.mostrar("No hay recomendaciones para este manga")
                         else scope.launch { listaCab.animateScrollToItem((listaCab.layoutInfo.totalItemsCount - finExtras).coerceAtLeast(0), -margenBarra) }
                     }
+                    op("Parecidos en la fuente", Trazos.Brillos) {
+                        if (fi == null) Avisos.mostrar("La ficha aún se está cargando")
+                        else scope.launch { listaCab.animateScrollToItem((listaCab.layoutInfo.totalItemsCount - finExtras - 1).coerceAtLeast(0), -margenBarra) }
+                    }
+                    if (enBiblioteca != null) op("Unir con otra fuente", Trazos.Rama) { combinando = true }
+                    if (fi != null && fi.capitulos.mapNotNull { it.scanlator }.distinct().size > 1) op("Grupos de traducción", Trazos.Personas) { pestanaHoja = 0; hojaCaps = true }
+                    if (enBiblioteca != null) op("Migrar", Trazos.Mover) { migrando = true }
+                    op("Buscar en otras fuentes", Trazos.Lupa) { alBuscarGlobal(tituloFicha) }
                     RayaMenu()
-                    op("Abrir carpeta", Icons.Rounded.List) { abrirCarpeta(ctx, com.example.lector.CarpetaApp.descargas(ctx)) }
-                    if (ext.configurables(f.pkg).any { it.id == f.id }) op("Ajustes de la fuente", Icons.Rounded.Settings) { ajustesFuente = true }
-                    op("Limpiar manga", Icons.Rounded.Clear) { limpiar = true }
+                    op("Actualizar", Trazos.Otra) { refrescando = true; recarga++ }
+                    op("Notas", Trazos.Nota) { editandoNotas = true }
+                    if (ext.configurables(f.pkg).any { it.id == f.id }) op("Ajustes de la fuente", Trazos.Tuerca) { ajustesFuente = true }
+                    op("Abrir carpeta", Trazos.Carpeta) { abrirCarpeta(ctx, com.example.lector.CarpetaApp.descargas(ctx)) }
+                    RayaMenu()
+                    op("Limpiar manga", Trazos.Cerrar) { limpiar = true }
                     if (enBiblioteca != null) op("Quitar de la biblioteca", Icons.Rounded.Delete, mal = true) { alternarBiblioteca() }
                 }
             }
@@ -990,7 +1013,7 @@ fun FichaMangaScreen(
 
         // Al irse sigue enseñando las últimas acciones: la barra entra y sale deslizándose.
         val acciones = remember { arrayOf<List<AccionBarra>>(emptyList()) }
-        if (enSeleccion) {
+        if (seleccion.isNotEmpty()) {
             val elegidos = fi?.capitulos?.filter { it.url in seleccion }.orEmpty()
             acciones[0] = buildList {
                     add(AccionBarra(Icons.Rounded.Check, "Leído") { ext.marcarLeidos(f.id, manga.url, seleccion); trasMarcarLeidos(seleccion); progreso(); seleccion = emptySet() })
@@ -1014,7 +1037,7 @@ fun FichaMangaScreen(
                     })
             }
         }
-        BarraAcciones(visible = enSeleccion, acciones = acciones[0], modifier = Modifier.align(Alignment.BottomCenter))
+        BarraAcciones(visible = seleccion.isNotEmpty(), acciones = acciones[0], modifier = Modifier.align(Alignment.BottomCenter))
         // WebView del sitio, encima de la ficha.
         CapaEncima(webUrl) { u ->
             Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {

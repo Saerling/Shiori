@@ -12,8 +12,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
+import com.example.lector.ui.Icons
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -43,11 +42,8 @@ import com.example.lector.ui.home.OpcionInicio
 import com.example.lector.ui.home.rememberAccionesInicio
 import com.example.lector.ui.home.rememberOcultosInicio
 import androidx.activity.compose.BackHandler
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.material.icons.rounded.Done
-import androidx.compose.material.icons.rounded.Menu
 import com.example.lector.ui.OpcionMenu as DropdownMenuItem
 
 /*
@@ -274,11 +270,12 @@ fun HomeScreen(
         }
     }
 
+    val cambiarPortada = rememberElegirPortada(almacen)
     MenuPortada(menuDe, { menuDe = null }) { c ->
         val uno = listOf(c)
         AccionesPortada(
             ver = { onOpen(c) }, compartir = { acciones.compartir(c) }, marcar = { acciones.marcar(uno, it) }, descargar = { acciones.descargar(uno, it) },
-            categorias = { categoriasDe = listOf(c.id) }, editar = { editar = c }, escogerVarias = { seleccion = setOf(c.id) },
+            categorias = { categoriasDe = listOf(c.id) }, editar = { editar = c }, portada = { cambiarPortada(c) }, escogerVarias = { seleccion = setOf(c.id) },
             quitar = if (onEliminar != null) ({ eliminar = uno }) else null,
             quitarDeInicio = { acciones.quitarDeInicio(uno) }, quitarDelHistorial = { acciones.quitarDelHistorial(uno) },
         )
@@ -361,8 +358,9 @@ private fun HeroeSangre(
     onOpen: () -> Unit, onRead: () -> Unit, onLong: () -> Unit, cabecera: @Composable () -> Unit,
 ) {
     val fondo = LectorColors.Bg
-    Box(Modifier.fillMaxWidth().height(alto).caeLaLuz(0.dp)) {
-        Box(Modifier.matchParentSize().origenTransicion().combinedClickable(onClickLabel = "Ver ficha", onLongClickLabel = "Más opciones", onLongClick = onLong, onClick = onOpen)) {
+    // La portada sigue por debajo de «Seguir leyendo», ya casi fondo: el bloque mide menos que ella.
+    Box(Modifier.fillMaxWidth().height(alto - 74.dp)) {
+        Box(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).fillMaxWidth().height(alto).caeLaLuz(0.dp).origenTransicion().combinedClickable(onClickLabel = "Ver ficha", onLongClickLabel = "Más opciones", onLongClick = onLong, onClick = onOpen)) {
             ComicCover(c, almacen, Modifier.fillMaxSize(), androidx.compose.ui.graphics.RectangleShape, grande = true)
             // Dos velos quietos, sin capa aparte: oscuro bajo la hora y el fondo de la app abajo.
             Box(Modifier.matchParentSize().drawWithCache {
@@ -374,7 +372,7 @@ private fun HeroeSangre(
             })
         }
         cabecera()
-        Column(Modifier.align(Alignment.BottomStart).entraConHojear(0).padding(horizontal = MargenLateral + 2.dp).padding(bottom = 6.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).entraConHojear(0).padding(horizontal = MargenLateral + 3.dp)) {
             LText((if (c.leido > 0) "Seguir leyendo, " else "Para empezar, ") + c.textoPagina().replaceFirstChar { it.lowercase() }, EstiloDatos.copy(fontSize = 13.5.sp), color = LectorColors.Text, maxLines = 1)
             Spacer(Modifier.height(2.dp))
             LText(c.titulo, LectorType.Display.copy(fontSize = 31.sp, lineHeight = 34.sp, letterSpacing = (-0.04).em), maxLines = 2)

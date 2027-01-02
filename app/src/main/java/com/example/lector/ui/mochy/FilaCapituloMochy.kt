@@ -15,9 +15,7 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
+import com.example.lector.ui.Icons
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,7 +54,7 @@ private val TrackShape = RoundedCornerShape(9.dp)
 private val BoneColor = Color(0xFFD9D9D9).copy(alpha = 0.22f)
 private val TrackInset = 36.dp
 /** La línea entre capítulos empieza donde el texto. */
-private val LineaDesde = 77.dp
+private val LineaDesde = 74.dp
 
 /** Resalte redondeado que sale al pulsar y se apaga despacio (RoundedHighlight de Mochy). */
 private class ResalteFila(private val radio: Dp, private val margenX: Dp, private val color: Color) : IndicationNodeFactory {
@@ -116,21 +114,16 @@ fun FilaCapituloMochy(
     val resalte = remember(ink) { ResalteFila(100.dp, (-10).dp, ink.copy(alpha = 0.12f)) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.fillMaxWidth().heightIn(min = 64.dp).bandaElegida(ink) { band }.drawBehind { drawRect(linea, Offset(LineaDesde.toPx(), size.height - 0.7.dp.toPx()), Size(size.width - (LineaDesde + 16.dp).toPx(), 0.7.dp.toPx())) }
+        modifier = modifier.fillMaxWidth().heightIn(min = 66.dp).bandaElegida(ink) { band }.drawBehind { drawRect(linea, Offset(LineaDesde.toPx(), size.height - 0.7.dp.toPx()), Size(size.width - (LineaDesde + 16.dp).toPx(), 0.7.dp.toPx())) }
             .combinedClickable(interactionSource = null, indication = resalte, onClick = onClick, onLongClick = onLongClick)
-            .padding(start = 12.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
+            .padding(start = 16.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
     ) {
-        Box(Modifier.width(15.dp), contentAlignment = Alignment.CenterStart) {
-            if (!read) Box(Modifier.padding(start = 3.dp).size(7.dp).clip(CircleShape).background(accent))
-        }
-        Box(Modifier.size(39.dp).clip(TrackShape).background(BoneColor), contentAlignment = Alignment.Center) {
-            Text(badge, style = TrackSubtitleStyle.copy(fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
-                color = ink.copy(alpha = if (read) 0.45f else 0.85f), maxLines = 1, overflow = TextOverflow.Clip)
-        }
-        Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
+        // El nombre ya dice el número; si no lo dice, va delante. Lo leído se apaga.
+        val nombre = if (badge.any { it.isDigit() } && badge !in title) "$badge. $title" else title
+        Column(Modifier.weight(1f).padding(end = 11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (leading != null) { leading(); Spacer(Modifier.width(5.dp)) }
-                Text(title, style = TrackTitleStyle, color = ink.copy(alpha = if (read && !selected) 0.45f else 0.94f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(nombre, style = com.example.lector.ui.EstiloFilaTitulo, color = ink.copy(alpha = if (read && !selected) 0.45f else 0.94f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             // Sin fecha ni grupo, el nombre va centrado: la segunda línea vacía lo empujaba hacia arriba.
             if (progressLabel != null || subtitle.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -138,7 +131,7 @@ fun FilaCapituloMochy(
                     Text(progressLabel, style = TrackSubtitleStyle.copy(fontWeight = FontWeight.Bold), color = accent, maxLines = 1)
                     if (subtitle.isNotEmpty()) Spacer(Modifier.width(6.dp))
                 }
-                Text(subtitle, style = TrackSubtitleStyle, color = if (read) ink.copy(alpha = 0.45f) else LectorColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = com.example.lector.ui.EstiloFilaSub, color = if (read) ink.copy(alpha = 0.45f) else accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         trailing?.invoke()

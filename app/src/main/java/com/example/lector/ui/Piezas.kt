@@ -31,12 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
+import com.example.lector.ui.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -78,28 +73,30 @@ import kotlin.math.roundToInt
 
 /** Margen lateral de todas las páginas. */
 val MargenLateral = 16.dp
+/** Los títulos de sección entran un poco más que las tarjetas. */
+val MargenSeccion = 21.dp
 /** Margen de la ficha (cabecera y capítulos). */
 val MargenFicha = 16.dp
 /** Hueco entre tarjetas de una fila o rejilla. */
 val HuecoTarjetas = 11.dp
-val AltoCampo = 48.dp
-val TamPortadaFila = 52.dp
+val AltoCampo = 50.dp
+val TamPortadaFila = 46.dp
 val RadioPortadaFila = 8.dp
 
 // ───────────── Tipografía ─────────────
 
 private val F get() = LectorFont
-val EstiloFilaTitulo get() = TextStyle(fontFamily = F, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp, letterSpacing = (-0.01).em)
-val EstiloFilaSub get() = TextStyle(fontFamily = F, fontWeight = FontWeight.Normal, fontSize = 12.5.sp, lineHeight = 16.sp)
+val EstiloFilaTitulo get() = TextStyle(fontFamily = F, fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp, lineHeight = 20.sp, letterSpacing = (-0.012).em)
+val EstiloFilaSub get() = TextStyle(fontFamily = F, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 17.sp)
 // Metadatos: la misma letra con cifras tabulares (antes monoespaciada en mayúsculas: el rasgo más típico de una
 // interfaz generada; se leen por la forma de la palabra, no letra a letra).
-val EstiloDatos get() = TextStyle(fontFamily = F, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, lineHeight = 16.5.sp, fontFeatureSettings = "tnum")
-val EstiloMono get() = EstiloDatos.copy(fontSize = 12.sp, fontWeight = FontWeight.Normal)
+val EstiloDatos get() = TextStyle(fontFamily = F, fontWeight = FontWeight.Normal, fontSize = 12.5.sp, lineHeight = 16.5.sp, fontFeatureSettings = "tnum")
+val EstiloMono get() = EstiloDatos
 val EstiloSeccion get() = TextStyle(fontFamily = F, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 24.sp, letterSpacing = (-0.02).em)
 val EstiloTituloInicio get() = EstiloSeccion.copy(fontWeight = FontWeight.SemiBold, fontSize = 18.5.sp, lineHeight = 23.sp, letterSpacing = (-0.03).em)
 val EstiloPildora get() = TextStyle(fontFamily = F, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, letterSpacing = (-0.01).em)
 val EstiloTarjeta get() = TextStyle(fontFamily = F, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 17.5.sp, letterSpacing = (-0.015).em)
-val EstiloCuerpo get() = TextStyle(fontFamily = F, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp)
+val EstiloCuerpo get() = TextStyle(fontFamily = F, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 21.75.sp)
 
 /** Escala tipográfica de Material con la letra de Shiori (para lo que use MaterialTheme.typography). */
 val TipoBase: Typography by lazy {
@@ -153,7 +150,7 @@ fun Modifier.tocar(onLongClick: (() -> Unit)? = null, onClick: () -> Unit): Modi
 @Composable
 fun BotonCirculo(
     icono: ImageVector, descripcion: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-    tam: Dp = 40.dp, activo: Boolean = false, tinte: Color? = null, relleno: Color? = null,
+    tam: Dp = 42.dp, activo: Boolean = false, tinte: Color? = null, relleno: Color? = null,
 ) {
     val fondo by animateColorAsState(if (activo) LectorColors.Text else relleno ?: RellenoPildora, label = "circulo")
     val fuente = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -163,7 +160,7 @@ fun BotonCirculo(
             .clickable(fuente, null, role = Role.Button, onClickLabel = descripcion) { Tacto.tic(); onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icono, descripcion, tint = if (activo) LectorColors.Bg else tinte ?: LectorColors.Text, modifier = Modifier.size(tam * 0.5f))
+        Icon(icono, descripcion, tint = if (activo) LectorColors.Bg else tinte ?: LectorColors.Text, modifier = Modifier.size(if (tam >= 42.dp) 20.dp else tam * 0.5f))
     }
 }
 
@@ -181,7 +178,7 @@ fun BotonLeer(texto: String, onClick: () -> Unit, modifier: Modifier = Modifier,
             .clickable(fuente, null, enabled = habilitado, onClickLabel = texto) { Tacto.tic(); onClick() }.padding(start = 17.dp, end = 20.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(icono, null, tint = tinta, modifier = Modifier.size(20.dp))
+        Icon(icono, null, tint = tinta, modifier = Modifier.size(19.dp))
         Spacer(Modifier.width(8.dp))
         LText(texto, EstiloPildora, color = tinta, maxLines = 1)
     }
@@ -216,7 +213,7 @@ fun TituloSeccionS(
 ) {
     Row(
         modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(start = MargenLateral, end = MargenLateral, top = 22.dp, bottom = 10.dp),
+            .padding(start = MargenSeccion, end = MargenSeccion, top = 24.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -232,15 +229,15 @@ fun TituloSeccionS(
 /** Cabecera de grupo (Hoy, Ayer, una fecha) en monoespaciada, como una propiedad de Obsidian. */
 @Composable
 fun CabeceraGrupo(text: String, modifier: Modifier = Modifier, count: String? = null) {
-    Row(modifier.fillMaxWidth().fondoCabecera().padding(start = MargenLateral, end = MargenLateral, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        LText(text, EstiloDatos.copy(fontWeight = FontWeight.Bold), Modifier.weight(1f), color = LectorColors.Muted, maxLines = 1)
-        if (count != null) LText(count, EstiloDatos, color = LectorColors.Muted)
+    Row(modifier.fillMaxWidth().fondoCabecera().padding(start = MargenSeccion, end = MargenSeccion, top = 24.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        LText(text, EstiloDatos.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), Modifier.weight(1f), color = LectorColors.Muted, maxLines = 1)
+        if (count != null) LText(count, EstiloDatos.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = LectorColors.Muted)
     }
 }
 
 /** Cuenta de resultados a la derecha de una cabecera. */
 @Composable
-fun Cuenta(n: Int) = NumeroRodante(n.toString(), EstiloDatos, color = LectorColors.Muted)
+fun Cuenta(n: Int) = NumeroRodante(n.toString(), EstiloDatos.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = LectorColors.Muted)
 
 /** «N capítulos · FIN · N leídos»: pie de una lista, monoespaciado. */
 @Composable
@@ -266,9 +263,9 @@ fun FilaPortada(
 ) {
     val velo = LectorColors.Text.copy(alpha = 0.10f * selected)
     Column(modifier.fillMaxWidth().clip(SuaveShape(10.dp)).background(velo).then(if (onClick != null) Modifier.tocar(onLongClick, onClick) else Modifier)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             cover()
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).graphicsLayer { alpha = if (dimmed) 0.45f else 1f }) {
                 LText(title, EstiloFilaTitulo, maxLines = titleMaxLines)
                 if (!subtitle.isNullOrEmpty()) LText(subtitle, EstiloFilaSub, color = subtitleColor ?: LectorColors.Muted, maxLines = 1)
@@ -276,7 +273,7 @@ fun FilaPortada(
             }
             if (trailing != null) { Spacer(Modifier.width(8.dp)); trailing() }
         }
-        if (regla) Regla(inicio = TamPortadaFila + 14.dp)
+        if (regla) Regla(inicio = TamPortadaFila + 12.dp)
     }
 }
 
@@ -347,19 +344,19 @@ fun CampoBuscar(
     Row(
         modifier.fillMaxWidth().height(AltoCampo).clip(CircleShape).background(fondo).bordeSuave(CircleShape)
             .then(if (readOnlyClick != null) Modifier.clickable(onClick = readOnlyClick) else Modifier)
-            .padding(start = 14.dp, end = 6.dp),
+            .padding(start = 17.dp, end = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) leading() else Icon(Icons.Rounded.Search, null, tint = LectorColors.Muted, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(11.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (value.text.isEmpty()) LText(placeholder, LectorType.Body.copy(fontSize = 16.sp), color = LectorColors.Pista, maxLines = 1)
+            if (value.text.isEmpty()) LText(placeholder, LectorType.Body.copy(fontSize = 15.5.sp), color = LectorColors.Muted, maxLines = 1)
             if (readOnlyClick == null) BasicTextField(
                 value, onValueChange, Modifier.fillMaxWidth()
                     .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                     .onFocusChanged { onFocusChanged?.invoke(it.isFocused) },
                 enabled = enabled, singleLine = true,
-                textStyle = LectorType.Body.copy(fontSize = 16.sp, color = LectorColors.Text),
+                textStyle = LectorType.Body.copy(fontSize = 15.5.sp, color = LectorColors.Text),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSearch(value.text) }),
@@ -487,8 +484,8 @@ fun TarjetaResultado(
 fun CabeceraResultados(title: String, modifier: Modifier = Modifier, large: Boolean = true, ruleAbove: Boolean = true, ruleBelow: Boolean = false, trailing: (@Composable () -> Unit)? = null) {
     Column(modifier.fillMaxWidth()) {
         if (ruleAbove) Regla()
-        Row(Modifier.fillMaxWidth().padding(horizontal = MargenLateral, vertical = if (large) 14.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            LText(title, if (large) EstiloSeccion else EstiloDatos.copy(fontWeight = FontWeight.Bold), Modifier.weight(1f), color = if (large) LectorColors.Text else LectorColors.Muted, maxLines = 1)
+        Row(Modifier.fillMaxWidth().padding(horizontal = MargenSeccion, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            LText(title, EstiloDatos.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), Modifier.weight(1f), color = LectorColors.Muted, maxLines = 1)
             trailing?.invoke()
         }
         if (ruleBelow) Regla()
@@ -604,7 +601,7 @@ fun BotonCabecera(icon: ImageVector, contentDescription: String, active: Boolean
         Modifier.size(41.dp, 42.dp).respuestaFlexible(fuente, 0.9f).padding(vertical = 0.5.dp).clip(CircleShape).drawBehind { drawRect(fondo) }
             .clickable(fuente, null, role = androidx.compose.ui.semantics.Role.Button) { Tacto.tic(); onClick() },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, contentDescription, tint = if (active) LectorColors.Bg else LectorColors.Text, modifier = Modifier.size(21.dp)) }
+    ) { Icon(icon, contentDescription, tint = if (active) LectorColors.Bg else LectorColors.Text, modifier = Modifier.size(20.dp)) }
 }
 
 /** Dentro de [PastillaCabecera] los botones no llevan su propio círculo. */
@@ -614,7 +611,7 @@ val LocalEnPastilla = androidx.compose.runtime.staticCompositionLocalOf { false 
 @Composable
 fun PastillaCabecera(modifier: Modifier = Modifier, relleno: Color = RellenoPildora, content: @Composable RowScope.() -> Unit) =
     androidx.compose.runtime.CompositionLocalProvider(LocalEnPastilla provides true) {
-        Row(modifier.height(42.dp).clip(CircleShape).background(relleno).contorno(CircleShape), verticalAlignment = Alignment.CenterVertically, content = content)
+        Row(modifier.height(42.dp).clip(CircleShape).background(relleno).contorno(CircleShape).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically, content = content)
     }
 
 /** Progreso 0..1 de plegado de una cabecera según cuánto se desplazó la lista. */

@@ -1,5 +1,8 @@
 package com.example.lector.ui
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -11,8 +14,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import com.example.lector.ui.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.*
@@ -89,7 +91,7 @@ fun MenuShiori(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Modifi
             CompositionLocalProvider(LocalEnHoja provides true) {
                 Column(
                     modifier.shadow(18.dp, forma, clip = false, ambientColor = Color.Black.copy(alpha = 0.28f), spotColor = Color.Black.copy(alpha = 0.28f))
-                        .clip(forma).background(LectorColors.Hoja).contorno(forma).pointerInput(Unit) { detectTapGestures { } }
+                        .clip(forma).background(LectorColors.Menu).contorno(forma).pointerInput(Unit) { detectTapGestures { } }
                         .width(IntrinsicSize.Max).widthIn(min = 238.dp, max = 320.dp).verticalScroll(rememberScrollState()).padding(6.dp),
                     content = content,
                 )
@@ -102,14 +104,14 @@ fun MenuShiori(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Modifi
 @Composable
 fun OpcionMenu(
     text: @Composable () -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier, icono: ImageVector? = null, detalle: String? = null, mal: Boolean = false,
-    leadingIcon: (@Composable () -> Unit)? = null, enabled: Boolean = true,
+    leadingIcon: (@Composable () -> Unit)? = null, enabled: Boolean = true, elegida: Boolean = false, marca: ImageVector? = if (elegida) Trazos.Listo else null,
 ) {
     val fuente = remember { MutableInteractionSource() }
     val pulsada by fuente.collectIsPressedAsState()
     val tinta = if (mal) LectorColors.Error else LectorColors.Text
     val forma = SuaveShape(18.dp)
     Row(
-        modifier.fillMaxWidth().heightIn(min = 44.dp).alpha(if (enabled) 1f else 0.4f).clip(forma).background(if (pulsada) LectorColors.HojaFila else Color.Transparent)
+        modifier.fillMaxWidth().heightIn(min = 44.dp).alpha(if (enabled) 1f else 0.4f).clip(forma).background(if (pulsada || elegida) LectorColors.Text.copy(alpha = 0.07f) else Color.Transparent)
             .clickable(fuente, null, enabled, role = Role.Button) { Tacto.tic(); onClick() }.padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -118,6 +120,7 @@ fun OpcionMenu(
             CompositionLocalProvider(LocalTextStyle provides LectorType.Body.copy(fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = tinta), content = text)
         }
         if (detalle != null) LText(detalle, EstiloDatos.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = LectorColors.Muted, maxLines = 1)
+        if (marca != null) Icon(marca, null, tint = LectorColors.Text, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -125,12 +128,32 @@ fun OpcionMenu(
 @Composable
 fun RayaMenu() = Box(Modifier.padding(horizontal = 12.dp, vertical = 5.dp).fillMaxWidth().height(0.8.dp).background(LectorColors.Linea))
 
+/** Abre la galería para cambiarle la portada a un cómic, sin pasar por «Editar información». */
+@Composable
+fun rememberElegirPortada(almacen: com.example.lector.Almacen, alCambiar: () -> Unit = {}): (Comic) -> Unit {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val ambito = rememberCoroutineScope()
+    // Android puede cerrar la app mientras está abierta la galería: se recuerda de cuál era.
+    var de by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val galeria = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        val id = de
+        if (uri != null && id != null) ambito.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()?.let { almacen.cambiarPortada(id, it) } == true
+            }
+            Avisos.mostrar(if (ok) "Portada cambiada" else "No se pudo usar esa imagen")
+            if (ok) alCambiar()
+        }
+    }
+    return remember(galeria) { { c -> de = c.id; galeria.launch("image/*") } }
+}
+
 /** Lo que se puede hacer con una portada de Inicio o de la Biblioteca. Lo que no aplica a una pantalla va en null. */
 class AccionesPortada(
     val ver: () -> Unit, val compartir: () -> Unit, val marcar: (Boolean) -> Unit, val descargar: (Int?) -> Unit,
     val categorias: () -> Unit, val editar: () -> Unit, val escogerVarias: () -> Unit, val quitar: (() -> Unit)?,
     val migrar: (() -> Unit)? = null, val seguimiento: (() -> Unit)? = null,
-    val quitarDeInicio: (() -> Unit)? = null, val quitarDelHistorial: (() -> Unit)? = null,
+    val portada: (() -> Unit)? = null, val quitarDeInicio: (() -> Unit)? = null, val quitarDelHistorial: (() -> Unit)? = null,
 )
 
 /** El menú de una portada, junto a ella. [de] = la que se mantuvo presionada y su sitio. */
@@ -143,11 +166,11 @@ fun MenuPortada(de: Pair<Comic, Rect?>?, alCerrar: () -> Unit, acciones: (Comic)
         val a = acciones(c)
         @Composable fun op(icono: ImageVector, t: String, detalle: String? = null, mal: Boolean = false, f: () -> Unit) =
             OpcionMenu({ LText(t, LocalTextStyle.current, color = LocalTextStyle.current.color, maxLines = 1) }, { alCerrar(); f() }, icono = icono, detalle = detalle, mal = mal)
-        op(Icons.Rounded.Info, "Ver ficha") { OrigenToque.rect = sitio; a.ver() } // nace de su portada
-        op(Icons.Rounded.CheckCircle, "Escoger varias", f = a.escogerVarias)
+        op(Trazos.Libro, "Ver ficha") { OrigenToque.rect = sitio; a.ver() } // nace de su portada
+        op(Trazos.Hecho, "Escoger varias", f = a.escogerVarias)
         op(Icons.Rounded.Share, "Compartir", f = a.compartir)
-        op(Icons.Rounded.Done, "Marcar como leído") { a.marcar(true) }
-        op(Icons.Rounded.Clear, "Marcar como no leído") { a.marcar(false) }
+        op(Trazos.Doble, "Marcar como leído") { a.marcar(true) }
+        op(Trazos.Deshacer, "Marcar como no leído") { a.marcar(false) }
         if (c.enLinea) {
             RayaMenu()
             op(Iconos.Descargar, "Siguiente sin leer") { a.descargar(1) }
@@ -155,13 +178,14 @@ fun MenuPortada(de: Pair<Comic, Rect?>?, alCerrar: () -> Unit, acciones: (Comic)
             op(Iconos.Descargar, "Todos los no leídos", c.sinLeer.takeIf { it > 0 }?.toString()) { a.descargar(null) }
         }
         RayaMenu()
-        op(Icons.Rounded.Menu, "Categorías", f = a.categorias)
-        op(Icons.Rounded.Edit, "Editar información y portada", f = a.editar)
-        a.seguimiento?.let { op(Icons.Rounded.Star, "Seguimiento", f = it) }
-        a.migrar?.let { op(Icons.Rounded.Refresh, "Migrar a otra fuente", f = it) }
+        op(Trazos.Marcador, "Categorías", f = a.categorias)
+        op(Trazos.Lapiz, "Editar información", f = a.editar)
+        a.portada?.let { op(Trazos.Foto, "Cambiar la portada", f = it) }
+        a.seguimiento?.let { op(Trazos.Recargar, "Seguimiento", f = it) }
+        a.migrar?.let { op(Trazos.Mover, "Migrar a otra fuente", f = it) }
         RayaMenu()
-        a.quitarDeInicio?.let { op(Iconos.OjoTachado, "Quitar de Inicio", f = it) }
-        if (c.leido > 0) a.quitarDelHistorial?.let { op(Icons.Rounded.DateRange, "Quitar del historial", f = it) }
+        a.quitarDeInicio?.let { op(Trazos.Cerrar, "Quitar de Inicio", f = it) }
+        if (c.leido > 0) a.quitarDelHistorial?.let { op(Trazos.Reloj, "Quitar del historial", f = it) }
         a.quitar?.let { op(Icons.Rounded.Delete, "Quitar de la biblioteca", mal = true, f = it) }
     }
 }

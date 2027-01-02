@@ -245,12 +245,5 @@ private fun SegmentoTri(estado: Tri, onCambio: (Tri) -> Unit) {
     }
 }
 
-/** Icono «filtrar» (FilterList de Material, que no viene en material-icons-core). */
-val IconoFiltrar: androidx.compose.ui.graphics.vector.ImageVector by lazy {
-    androidx.compose.ui.graphics.vector.ImageVector.Builder(
-        name = "FilterList", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
-    ).addPath(
-        androidx.compose.ui.graphics.vector.addPathNodes("M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z"),
-        fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Black),
-    ).build()
-}
+/** El embudo de la muestra. */
+val IconoFiltrar: androidx.compose.ui.graphics.vector.ImageVector get() = com.example.lector.ui.Trazos.Embudo

@@ -15,7 +15,6 @@ import android.os.Build
 import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.runtime.SideEffect
 import com.example.lector.ui.TemaActual
 import android.graphics.Color
@@ -383,7 +382,7 @@ private fun PantallaBloqueo(alDesbloquear: () -> Unit) {
         androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
             com.example.lector.ui.IconoShiori(84.dp)
             Spacer(Modifier.size(24.dp))
-            com.example.lector.ui.PillButton("Desbloquear", androidx.compose.material.icons.Icons.Rounded.Lock, alDesbloquear)
+            com.example.lector.ui.PillButton("Desbloquear", com.example.lector.ui.Icons.Rounded.Lock, alDesbloquear)
         }
     }
 }

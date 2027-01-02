@@ -4,6 +4,8 @@ package com.example.lector.ui
 // tarjetas de datos con números que ruedan, barras que crecen, barra de espacio por partes,
 // icono con órbitas, esqueletos con brillo, píldora que se desliza entre categorías y vista previa de temas.
 
+import androidx.compose.ui.unit.em
+import androidx.compose.material3.Text
 import kotlinx.coroutines.launch
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -79,13 +81,13 @@ fun Modifier.brilloEsqueleto(base: Color): Modifier = composed {
 @Composable
 fun TarjetaDato(etiqueta: String, valor: String, modifier: Modifier = Modifier, unidad: String? = null) {
     Column(
-        modifier.clip(SuaveShape(20.dp)).background(LectorColors.Card).padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier.clip(SuaveShape(20.dp)).background(LectorColors.Card).contorno(SuaveShape(20.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
-        LText(etiqueta, EstiloDatos.copy(fontSize = 11.sp), color = LectorColors.Muted, maxLines = 1)
+        LText(etiqueta, EstiloDatos, color = LectorColors.Muted, maxLines = 1)
         Row(verticalAlignment = Alignment.Bottom) {
-            NumeroRodante(valor, LectorType.Display.copy(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold))
-            if (unidad != null) LText(" $unidad", LectorType.Body.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = LectorColors.Muted, maxLines = 1)
+            NumeroRodante(valor, LectorType.Display.copy(fontSize = 24.sp, lineHeight = 29.sp, letterSpacing = (-0.04).em))
+            if (unidad != null) LText(" $unidad", LectorType.Body.copy(fontSize = 13.5.sp), color = LectorColors.Muted, maxLines = 1)
         }
     }
 }
@@ -166,6 +168,16 @@ fun IconoOrbitas(modifier: Modifier = Modifier, tam: Dp = 120.dp, anillos: Boole
  * Categorías con una píldora que se desliza (Motion Primitives, animated-background): la píldora clara viaja con
  * rebote hasta la elegida y el texto cambia de color.
  */
+private val Cuenta = Regex("  \\d+$")
+/** «Leyendo  20»: la cuenta va más tenue y un punto más pequeña. */
+private fun conCuenta(t: String, tenue: Color): androidx.compose.ui.text.AnnotatedString {
+    val c = Cuenta.find(t) ?: return androidx.compose.ui.text.AnnotatedString(t)
+    return androidx.compose.ui.text.buildAnnotatedString {
+        append(t)
+        addStyle(androidx.compose.ui.text.SpanStyle(fontSize = 13.sp, color = tenue), c.range.first, t.length)
+    }
+}
+
 @Composable
 fun FilaPildoras(opciones: List<String>, elegida: Int, onElegir: (Int) -> Unit, modifier: Modifier = Modifier, margen: Dp = MargenLateral) {
     val pos = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
@@ -186,21 +198,21 @@ fun FilaPildoras(opciones: List<String>, elegida: Int, onElegir: (Int) -> Unit, 
     Row(
         modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = margen)
             .drawBehind { if (w.value > 0f) drawRoundRect(pildora, Offset(x.value, 0f), Size(w.value, size.height), CornerRadius(size.height / 2)) },
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         opciones.forEachIndexed { i, o ->
             val sel = i == elegida
             val tinta by animateColorAsState(if (sel) LectorColors.Bg else LectorColors.Text, spring(stiffness = 500f), label = "t")
             val fuente = remember { MutableInteractionSource() }
             Box(
-                Modifier.height(36.dp).onGloballyPositioned { pos[i] = it.positionInParent().x to it.size.width.toFloat() }
+                Modifier.height(38.dp).onGloballyPositioned { pos[i] = it.positionInParent().x to it.size.width.toFloat() }
                     .clip(CircleShape).background(if (sel || objetivo != null) Color.Transparent else LectorColors.Card)
-                    .then(if (!sel && objetivo != null) Modifier.background(LectorColors.Card.tenue(0.55f)) else Modifier)
+                    .then(if (!sel && objetivo != null) Modifier.background(if (LocalEnHoja.current) LectorColors.HojaFila else LectorColors.Card).contorno(CircleShape) else Modifier)
                     .respuestaFlexible(fuente, 0.92f)
                     .selectable(sel, interactionSource = fuente, indication = null, role = Role.Tab) { Tacto.tic(); onElegir(i) }
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 15.dp),
                 contentAlignment = Alignment.Center,
-            ) { LText(o, LectorType.Body.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), color = tinta, maxLines = 1) }
+            ) { Text(conCuenta(o, tinta.tenue(0.62f)), color = tinta, style = LectorType.Body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold), maxLines = 1) }
         }
     }
 }

@@ -3,7 +3,6 @@ package com.example.lector.ui
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.material.icons.filled.Done
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.runtime.rememberUpdatedState
@@ -20,10 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.KeyboardArrowLeft
+import com.example.lector.ui.Icons
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
@@ -106,7 +102,7 @@ fun rememberPliegue(scroll: ScrollState, entra: Dp = 24.dp, sale: Dp = 6.dp): St
 /** Botón atrás redondo gris de 40 dp: el de las subpáginas de ajustes  (ui/mochy/SubSettingsScaffold.kt). */
 @Composable
 fun BotonAtras(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    BotonVidrio(androidx.compose.material.icons.Icons.Rounded.ArrowBack, "Atrás", modifier, onClick = onBack)
+    BotonVidrio(com.example.lector.ui.Icons.Rounded.ArrowBack, "Atrás", modifier, onClick = onBack)
 }
 
 /**
@@ -148,6 +144,18 @@ fun FilaSwitch(titulo: String, detalle: String? = null, activado: Boolean, onCha
     FilaSilencio(null, titulo, detalle, { Tacto.alternar(!activado); onChange(!activado) }, final = { InterruptorSilencio(activado, null) }, interruptor = activado)
 }
 
+/** Un número que se cambia con menos y más. */
+@Composable
+fun FilaPasos(titulo: String, valor: String, menos: () -> Unit, mas: () -> Unit) {
+    FilaSilencio(null, titulo, null, null, final = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BotonCirculo(Trazos.Menos, "Menos", menos, tam = 40.dp, relleno = LectorColors.CardHigh)
+            LText(valor, EstiloFilaTitulo.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), Modifier.widthIn(min = 46.dp), maxLines = 1)
+            BotonCirculo(Trazos.Mas, "Más", mas, tam = 40.dp, relleno = LectorColors.CardHigh)
+        }
+    })
+}
+
 @Composable
 fun FilaRadio(etiqueta: String, marcada: Boolean, onClick: () -> Unit) {
     Row(
@@ -181,7 +189,7 @@ fun Interruptor(activado: Boolean, onChange: ((Boolean) -> Unit)?, modifier: Mod
 @Composable
 fun TituloSeccion(texto: String) {
     LText(texto, EstiloDatos.copy(fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = LectorColors.Muted,
-        modifier = Modifier.padding(start = MargenLateral, end = MargenLateral, top = 20.dp, bottom = 7.dp))
+        modifier = Modifier.padding(start = MargenSeccion, end = MargenSeccion, top = 21.dp, bottom = 7.dp))
 }
 
 @Composable

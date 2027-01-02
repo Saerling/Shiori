@@ -27,8 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
+import com.example.lector.ui.Icons
 import com.example.lector.ModoTema
 import com.example.lector.ActualizacionCap
 import com.example.lector.Almacen

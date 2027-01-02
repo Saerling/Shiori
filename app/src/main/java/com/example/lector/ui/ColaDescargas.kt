@@ -6,8 +6,7 @@ import androidx.compose.foundation.layout.*
 import com.example.lector.ui.ListaPiezas as LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import com.example.lector.ui.Icons
 import com.example.lector.ui.OpcionMenu as DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator

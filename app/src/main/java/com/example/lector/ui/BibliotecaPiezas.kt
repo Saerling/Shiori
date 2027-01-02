@@ -8,8 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PlayArrow
+import com.example.lector.ui.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -96,7 +95,7 @@ private fun Insignia(texto: String, fondo: Color, tinta: Color) {
 @Composable
 private fun BotonSeguir(onClick: () -> Unit, modifier: Modifier = Modifier, tam: androidx.compose.ui.unit.Dp = 34.dp) {
     Box(modifier.size(tam).clip(CircleShape).background(Color.White).pressable(onClick), Alignment.Center) {
-        Icon(Icons.Rounded.PlayArrow, "Seguir leyendo", tint = Color.Black, modifier = Modifier.size(tam * 0.6f))
+        Icon(Icons.Rounded.PlayArrow, "Seguir leyendo", tint = Color.Black, modifier = Modifier.size(tam * 0.5f))
     }
 }
 
@@ -120,7 +119,7 @@ fun CeldaBiblioteca(
     val origen = remember { AnclaOrigen() }
     Column(Modifier.graphicsLayer { scaleX = escala; scaleY = escala }.tocaOrigen(origen).pressable({ origen.tocar(); onLargo() }, onClick)) {
         // La portada es el origen de la ficha: la página crece desde ella y vuelve a ella al cerrarse.
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).anclaOrigen(origen).sombraPortada()) {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.68f).anclaOrigen(origen).sombraPortada()) {
             ComicCover(c, almacen, Modifier.matchParentSize())
             Box(Modifier.matchParentSize().border(0.6.dp, Color.White.copy(alpha = 0.08f), FormaPortada))
             Insignias(c, almacen, descargas, Modifier.align(Alignment.TopStart).padding(7.dp))
@@ -142,8 +141,8 @@ fun CeldaBiblioteca(
         }
         if (comoda) {
             Spacer(Modifier.height(8.dp))
-            LText(c.titulo, EstiloTarjeta, maxLines = 2)
-            if (almacen.mostrarPagina) LText(c.progresoCorto(), EstiloMono, color = LectorColors.Muted, maxLines = 1)
+            LText(c.titulo, EstiloTarjeta, Modifier.padding(horizontal = 2.dp), maxLines = 2)
+            if (almacen.mostrarPagina) LText(c.progresoCorto(), EstiloMono, Modifier.padding(start = 2.dp, top = 2.dp), color = LectorColors.Muted, maxLines = 1)
         }
     }
 }

@@ -39,8 +39,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
+import com.example.lector.ui.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -247,10 +246,12 @@ fun DeslizadorExpresivo(
     // Los gestos viven más que cada recomposición: siempre llaman a la versión actual de los callbacks.
     val cambio by androidx.compose.runtime.rememberUpdatedState(onCambio)
     val fin by androidx.compose.runtime.rememberUpdatedState(alTerminar)
-    val grosor by animateDpAsState(if (arrastrando) 10.dp else 6.dp, spring(dampingRatio = 0.86f, stiffness = 600f), label = "pista")
+    val grosor by animateDpAsState(if (arrastrando) 8.dp else 4.dp, spring(dampingRatio = 0.86f, stiffness = 600f), label = "pista")
     val span = (rango.endInclusive - rango.start).takeIf { it > 0f } ?: 1f
+    // La bola nunca se sale: el recorrido empieza y acaba a su medida.
+    val borde = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
     fun aValor(x: Float): Float {
-        var v = rango.start + (x / ancho).coerceIn(0f, 1f) * span
+        var v = rango.start + ((x - borde) / (ancho - 2 * borde).coerceAtLeast(1f)).coerceIn(0f, 1f) * span
         if (pasos > 0) { val paso = span / (pasos + 1); v = rango.start + ((v - rango.start) / paso).roundToInt() * paso }
         return v.coerceIn(rango)
     }
@@ -271,15 +272,18 @@ fun DeslizadorExpresivo(
             val h = grosor.toPx(); val y = (size.height - h) / 2f
             val r = androidx.compose.ui.geometry.CornerRadius(h / 2f)
             drawRoundRect(colorPista, Offset(0f, y), androidx.compose.ui.geometry.Size(size.width, h), r)
-            val w = frac * size.width
-            if (w > 0f) drawRoundRect(colorActivo, Offset(0f, y), androidx.compose.ui.geometry.Size(w.coerceAtLeast(h), h), r)
+            val w = borde + frac * (size.width - 2 * borde)
+            drawRoundRect(colorActivo, Offset(0f, y), androidx.compose.ui.geometry.Size(w, h), r)
             // Marcas de los pasos (si los hay y caben), como las de iOS.
             if (pasos in 1..20) {
                 for (k in 1..pasos) {
-                    val x = size.width * k / (pasos + 1f)
-                    drawCircle((if (x <= w) Color.Black else LectorColors.Muted).copy(alpha = 0.35f), h * 0.18f, Offset(x, size.height / 2f))
+                    val x = borde + (size.width - 2 * borde) * k / (pasos + 1f)
+                    drawCircle((if (x <= w) Color.Black else LectorColors.Muted).copy(alpha = 0.35f), 1.5.dp.toPx(), Offset(x, size.height / 2f))
                 }
             }
+            drawCircle(Color.Black.copy(alpha = 0.16f), 12.5.dp.toPx(), Offset(w, size.height / 2f + 0.5.dp.toPx()))
+            drawCircle(Color.White, 12.dp.toPx(), Offset(w, size.height / 2f))
+            drawCircle(colorActivo, 9.dp.toPx(), Offset(w, size.height / 2f))
         }
     }
 }

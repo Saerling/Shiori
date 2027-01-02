@@ -158,16 +158,16 @@ fun MapaLectura(almacen: Almacen, comics: List<Comic>, modifier: Modifier = Modi
     val t by animateFloatAsState(if (entro || Mov.reducido) 1f else 0f, tween(1400), label = "mapa")
     // Hoy cae en la fila de su día de la semana (lunes = 0); la última columna puede quedar a medias.
     val hoyFila = remember { (java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7 }
-    Column(modifier.fillMaxWidth().padding(horizontal = MargenLateral, vertical = 8.dp).clip(SuaveShape(16.dp)).background(LectorColors.Card).borde(16.dp).padding(16.dp)) {
+    Column(modifier.fillMaxWidth().padding(horizontal = MargenLateral, vertical = 8.dp).clip(SuaveShape(26.dp)).background(LectorColors.Card).contorno(SuaveShape(26.dp)).padding(16.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
-            LText("Mapa de lectura", LectorType.Section, Modifier.weight(1f))
-            LText(plural(total, "cap.", "caps.") + " · " + plural(activos, "día", "días"), EstiloClave, color = LectorColors.Muted)
+            LText("Mapa de lectura", LectorType.Section.copy(fontSize = 16.sp, letterSpacing = (-0.02).em), Modifier.weight(1f))
+            LText(plural(total, "cap.", "caps.") + " en " + plural(activos, "día", "días"), EstiloDatos.copy(fontSize = 13.sp), color = LectorColors.Muted)
         }
         Spacer(Modifier.height(12.dp))
         Canvas(Modifier.fillMaxWidth().aspectRatio(semanas / 7f)) {
             val paso = size.width / semanas
             val lado = paso * 0.78f
-            val r = CornerRadius(lado * 0.28f)
+            val r = CornerRadius(lado * 0.32f)
             for (col in 0 until semanas) for (fila in 0 until 7) {
                 // Días hacia atrás desde hoy para esta casilla.
                 val atras = (semanas - 1 - col) * 7 + (hoyFila - fila)
@@ -183,10 +183,8 @@ fun MapaLectura(almacen: Almacen, comics: List<Comic>, modifier: Modifier = Modi
         }
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            LText("hace ${semanas} semanas", EstiloClave, Modifier.weight(1f), color = LectorColors.Muted)
-            listOf(0f, 0.35f, 0.65f, 1f).forEach { f ->
-                Box(Modifier.padding(start = 3.dp).size(10.dp).clip(RoundedCornerShape(3.dp)).background(if (f == 0f) vacio else acento.copy(alpha = 0.28f + 0.72f * f)))
-            }
+            LText("Hace $semanas semanas", EstiloDatos, Modifier.weight(1f), color = LectorColors.Muted)
+            LText("Hoy", EstiloDatos, color = LectorColors.Muted)
         }
     }
 }

@@ -28,10 +28,7 @@ import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.Icons
+import com.example.lector.ui.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -346,7 +343,7 @@ private val NoSonHechos = setOf("portada", "entrada", "página", "apellido", "co
 fun AvisosHost(modifier: Modifier = Modifier) {
     val aviso by Avisos.actual.collectAsState()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    LaunchedEffect(aviso?.id) { val a = aviso ?: return@LaunchedEffect; kotlinx.coroutines.delay((if (a.accion != null) 5000L else 2600L) + if (haciendo(a.texto) != null) TrabajoMs else 0L); Avisos.ocultar(a.id) }
+    LaunchedEffect(aviso?.id) { val a = aviso ?: return@LaunchedEffect; kotlinx.coroutines.delay((if (a.accion != null) 3400L else 1500L) + 42L * (a.texto.length - 34).coerceIn(0, 90) + if (haciendo(a.texto) != null) TrabajoMs else 0L); Avisos.ocultar(a.id) }
     // Encima de lo que haya abajo (la barra con el mini lector, la de selección, los controles del lector) o del teclado.
     val borde = with(density) { maxOf(WindowInsets.navigationBars.getBottom(density), WindowInsets.ime.getBottom(density)).toDp() }
     val suelo by androidx.compose.animation.core.animateDpAsState(maxOf(borde + 20.dp, with(density) { SueloAvisos.alto.toDp() } + 12.dp), tween(260, easing = SuaveEasing), label = "sueloAviso")

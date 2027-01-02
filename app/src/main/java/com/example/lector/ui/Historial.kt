@@ -20,8 +20,7 @@ import androidx.compose.foundation.layout.*
 import com.example.lector.ui.ListaPiezas as LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import com.example.lector.ui.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -232,7 +231,7 @@ private fun FilaHistorial(item: ItemHistorial, almacen: Almacen, hora: String, a
         is ItemHistorial.EnLinea -> {
             val e = item.entrada
             val cap = e.capNombre.trim().trimEnd(':').trim().ifBlank { "Capítulo" }
-            val pag = if (e.total > 0) " · Pág. ${e.pagina + 1}/${e.total}" else ""
+            val pag = if (e.total > 0) ", pág. ${e.pagina + 1}/${e.total}" else ""
             "$cap$pag" to (if (e.total > 0) (e.pagina + 1).toFloat() / e.total else 0f)
         }
     }
@@ -265,7 +264,7 @@ private fun FilaHistorial(item: ItemHistorial, almacen: Almacen, hora: String, a
             },
         ) {
             FilaHistorialBase(
-                item, almacen, hora, if (leido) principal.substringBeforeLast(" · Pág. ") + " · Leído" else principal, if (leido) 0f else progreso,
+                item, almacen, hora, if (leido) principal.substringBeforeLast(", pág. ") + ", leído" else principal, if (leido) 0f else progreso,
                 acento, haptic, formaPortada, alAbrir, alQuitar, modifier,
             )
         }
@@ -280,10 +279,11 @@ private fun FilaHistorialBase(
 ) {
     FilaPortada(
         title = item.titulo,
-        subtitle = "$principal • $hora",
+        subtitle = "$principal, $hora",
+        subtitleColor = acento,
         onClick = alAbrir,
         onLongClick = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); alQuitar() },
-        modifier = modifier.fillMaxWidth().padding(horizontal = MargenLateral, vertical = 3.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = MargenLateral),
         cover = {
             val factor = when (item) {
                 is ItemHistorial.Local -> Aspecto.factorAncho("c:" + item.comic.id)
@@ -307,6 +307,6 @@ private fun FilaHistorialBase(
                 }
             }
         },
-        trailing = { AccionFila(Icons.Rounded.Delete, "Quitar del historial", alQuitar) },
+        trailing = { GlifoCampo(Trazos.Papelera, "Quitar del historial", alQuitar, Modifier.size(42.dp), tint = LectorColors.Text) },
     )
 }

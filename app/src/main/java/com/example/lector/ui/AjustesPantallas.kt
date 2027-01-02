@@ -24,8 +24,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import com.example.lector.ui.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -92,38 +91,26 @@ fun AjustesScreen(almacen: Almacen, onBack: () -> Unit, onRuta: (Ruta) -> Unit) 
             }
             return@PaginaSilencio
         }
-        // Tarjeta de la app: logo, nombre y versión.
-        Row(
-            Modifier.padding(horizontal = MargenLateral, vertical = 10.dp).fillMaxWidth().clip(SuaveShape(26.dp))
-                .background(LectorColors.Card).contorno(SuaveShape(26.dp)).clickable { onRuta(Ruta.AcercaDe) }.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconoShiori(44.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                LText("Shiori", EstiloFilaTitulo.copy(fontSize = 17.sp))
-                LText("versión $version", EstiloDatos, color = LectorColors.Muted)
-            }
-            LText("›", LectorType.Body.copy(fontSize = 20.sp), color = LectorColors.Muted)
+        Spacer(Modifier.height(6.dp))
+        ListaFilas(Modifier.entrada(1)) {
+            APARTADOS_AJUSTES.forEach { a -> FilaSilencio(a.icono, a.titulo, if (a.ruta == Ruta.AcercaDe) "Versión $version" else a.detalle, { onRuta(a.ruta) }) }
         }
-        TituloSeccion("General")
-        ListaFilas(Modifier.entrada(1)) { APARTADOS_AJUSTES.forEach { a -> FilaSilencio(a.icono, a.titulo, a.detalle, { onRuta(a.ruta) }) } }
     }
 }
 
 private class Apartado(val icono: androidx.compose.ui.graphics.vector.ImageVector, val titulo: String, val ruta: Ruta, val detalle: String? = null)
 
 private val APARTADOS_AJUSTES = listOf(
-    Apartado(Icons.Rounded.Create, "Aspecto", Ruta.Apariencia, "Tema, acento, portadas, gestos y animaciones"),
-    Apartado(Icons.Rounded.List, "Biblioteca", Ruta.AjBiblioteca),
-    Apartado(Icons.Rounded.PlayArrow, "Visor", Ruta.AjVisor),
-    Apartado(Iconos.Descargar, "Descargas", Ruta.AjDescargas),
-    Apartado(Icons.Rounded.Refresh, "Seguimiento", Ruta.AjSeguimiento),
-    Apartado(Icons.Rounded.Search, "Explorar", Ruta.AjExplorar),
-    Apartado(Icons.Rounded.Share, "Datos y almacenamiento", Ruta.Datos),
-    Apartado(Icons.Rounded.Lock, "Seguridad y privacidad", Ruta.AjSeguridad),
-    Apartado(Icons.Rounded.Build, "Avanzado", Ruta.AjAvanzado),
-    Apartado(Icons.Rounded.Info, "Acerca de", Ruta.AcercaDe),
+    Apartado(Trazos.Paleta, "Aspecto", Ruta.Apariencia, "Tema, acento, portadas y animaciones"),
+    Apartado(Trazos.Lista, "Biblioteca", Ruta.AjBiblioteca, "Categorías y capítulos nuevos"),
+    Apartado(Trazos.Libro, "Visor", Ruta.AjVisor, "Modo, toques y color"),
+    Apartado(Trazos.Bajar, "Descargas", Ruta.AjDescargas, "Wi‑Fi, espacio y borrado"),
+    Apartado(Trazos.Recargar, "Seguimiento", Ruta.AjSeguimiento, "AniList y otros"),
+    Apartado(Trazos.Lupa, "Explorar", Ruta.AjExplorar, "Listados y extensiones"),
+    Apartado(Trazos.Caja, "Datos y almacenamiento", Ruta.Datos, "Copias y espacio"),
+    Apartado(Trazos.Candado, "Seguridad y privacidad", Ruta.AjSeguridad, "Bloqueo y avisos"),
+    Apartado(Trazos.Llave, "Avanzado", Ruta.AjAvanzado, "Red, batería y diagnóstico"),
+    Apartado(Trazos.Info, "Acerca de", Ruta.AcercaDe),
 )
 
 /** Lo que se puede buscar en Ajustes: (título, palabras clave, apartado donde está). */

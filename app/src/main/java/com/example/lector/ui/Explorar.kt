@@ -44,8 +44,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import com.example.lector.ui.Icons
 import com.example.lector.ui.OpcionMenu as DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -372,7 +371,7 @@ private fun FuentesTab(
 @Composable
 private fun TarjetaReciente(f: FuenteUI, fijada: Boolean, onFijar: () -> Unit, onAbrir: () -> Unit) {
     val detalle = remember(f.lang, f.nsfw) {
-        listOfNotNull("Usada hace poco", "${bandera(f.lang)} ${nombreIdioma(f.lang)}", "+18".takeIf { f.nsfw }).joinToString("  •  ")
+        listOfNotNull("Usada hace poco", "${bandera(f.lang)} ${nombreIdioma(f.lang)}", "+18".takeIf { f.nsfw }).joinToString(", ")
     }
     TarjetaResultado(
         artwork = { IconoExt(f.pkg, null, Modifier.size(72.dp)) },
@@ -394,7 +393,7 @@ private fun TarjetaReciente(f: FuenteUI, fijada: Boolean, onFijar: () -> Unit, o
 @Composable
 private fun FilaFuente(f: FuenteUI, fijada: Boolean, ext: ExtManager, onFuente: (FuenteUI) -> Unit, onInfoExt: (String) -> Unit) {
     val subtitulo = remember(f.lang, f.nsfw) {
-        listOfNotNull("${bandera(f.lang)} ${nombreIdioma(f.lang)}", "+18".takeIf { f.nsfw }).joinToString("  •  ")
+        listOfNotNull("${bandera(f.lang)} ${nombreIdioma(f.lang)}", "+18".takeIf { f.nsfw }).joinToString(", ")
     }
     var menu by remember { mutableStateOf(false) }
     Box {
@@ -402,12 +401,13 @@ private fun FilaFuente(f: FuenteUI, fijada: Boolean, ext: ExtManager, onFuente: 
             artwork = { IconoExt(f.pkg, null, Modifier.size(46.dp)) },
             title = f.nombre,
             subtitle = subtitulo,
+            subtitleColor = MaterialTheme.colorScheme.primary,
             onClick = { onFuente(f) },
             onLongClick = { Tacto.tic(); menu = true },
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.TextButton(onClick = { BusquedaPendiente.recientes = true; onFuente(f) }) {
-                        Text("Recientes", style = TipoBase.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = Tonos.Primario)
+                        Text("Recientes", style = TipoBase.bodySmall.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), color = Tonos.Secundario)
                     }
                     BotonEstrella(fijada) { ext.alternarFijada(f.id) }
                 }
@@ -1025,7 +1025,7 @@ private fun FilaInstalada(e: ExtInstalada, ext: ExtManager, onDetalle: (ExtInsta
             if (!e.confiable) "Sin confianza" else "${bandera(e.lang)} ${nombreIdioma(e.lang)}",
             "+18".takeIf { e.nsfw },
             e.versionName + (e.actualizacion?.let { " → ${it.versionName}" } ?: "") + (e.repoSigla?.let { " @$it" } ?: ""),
-        ).joinToString("  •  ")
+        ).joinToString(", ")
     }
     FilaResultado(
         artwork = {
@@ -1043,8 +1043,7 @@ private fun FilaInstalada(e: ExtInstalada, ext: ExtManager, onDetalle: (ExtInsta
         subtitle = subtitulo,
         subtitleColor = when {
             !e.confiable -> Rojo
-            e.actualizacion != null -> acento
-            else -> Tonos.Secundario
+            else -> acento
         },
         onClick = { onDetalle(e) },
         trailing = {
@@ -1066,7 +1065,7 @@ private fun FilaDisponible(d: ExtDisponible, ext: ExtManager, onWeb: (String, St
         listOfNotNull(
             "${bandera(d.lang)} ${nombreIdioma(d.lang)}", "+18".takeIf { d.nsfw }, "${d.versionName} @${d.repoSigla}",
             "en $copias listados".takeIf { copias > 1 },
-        ).joinToString("  •  ")
+        ).joinToString(", ")
     }
     val web = d.fuentes.firstOrNull { it.baseUrl.startsWith("http") }?.baseUrl
     FilaResultado(

@@ -28,8 +28,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import com.example.lector.ui.Icons
 import com.example.lector.ui.OpcionMenu as DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -451,13 +450,13 @@ private fun CabeceraGrupo(
     val todoLeido = leidos == cuantos
     FilaPortada(
         title = comic?.titulo ?: a.titulo,
-        subtitle = "$cuantos capítulos" + if (leidos > 0) " • " + plural(leidos, "leído", "leídos") else "",
+        subtitle = "$cuantos capítulos" + if (leidos > 0) ", " + plural(leidos, "leído", "leídos") else "",
         subtitleColor = if (todoLeido) null else acento,
         dimmed = todoLeido,
         onClick = onClick,
         onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLargo() },
         selected = seleccionAct(seleccionado),
-        modifier = modifier.fillMaxWidth().padding(horizontal = MargenLateral, vertical = 3.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = MargenLateral),
         cover = { PortadaActualizacion(a, comic, almacen) },
         trailing = {
             Box(Modifier.size(38.dp), Alignment.Center) {
@@ -526,14 +525,14 @@ private fun FilaActualizacion(
     ) {
     FilaPortada(
         title = if (sangria) nombre else comic?.titulo ?: a.titulo,
-        subtitle = if (sangria) hora else "$nombre • $hora",
+        subtitle = if (sangria) hora else "$nombre, $hora",
         subtitleColor = if (!sangria && !leido) acento else null,
         dimmed = leido,
         onClick = onClick,
         onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLargo() },
         selected = seleccionAct(seleccionado),
         modifier = modifier.fillMaxWidth()
-            .padding(start = if (sangria) MargenLateral + 30.dp else MargenLateral, end = MargenLateral, top = 3.dp, bottom = 3.dp),
+            .padding(start = if (sangria) MargenLateral + 30.dp else MargenLateral, end = MargenLateral),
         cover = {
             if (!sangria) PortadaActualizacion(a, comic, almacen)
             else Box(Modifier.padding(start = 4.dp).size(8.dp).clip(CircleShape).background(if (leido) LectorColors.PillFill else acento))

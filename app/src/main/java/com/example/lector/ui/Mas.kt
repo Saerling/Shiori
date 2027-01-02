@@ -5,8 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import com.example.lector.ui.Icons
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,7 +32,7 @@ enum class Ruta {
     AjVisor, AjDescargas, AjExplorar, AjSeguridad, AjAvanzado, AcercaDe, Replay, Webdav,
     Descargas, BusquedaGlobal, MigrarSerie, MigracionesRecientes,
     // Explorar / extensiones
-    ListadosExt, ExtDetalle, FuenteDetalle,
+    VistaBiblioteca, ListadosExt, ExtDetalle, FuenteDetalle,
     // Ficha de un manga de una fuente + lector online
     Ficha, LeerOnline,
     // WebView de una web (p. ej. de una extensión antes de instalarla)
@@ -70,7 +69,7 @@ fun MasScreen(almacen: Almacen, onRuta: (Ruta) -> Unit, onAdd: () -> Unit, onAdd
         GrupoMas("Lectura", Modifier.entrada(i++))
         ListaFilas {
         BurbujaMas(
-            if (almacen.incognito) Iconos.OjoTachado else Iconos.Ojo, "Modo incógnito", "No se anota el historial de lectura",
+            Trazos.Ojo, "Modo incógnito", "No se anota lo que lees",
             Modifier.entrada(i++), destacado = almacen.incognito, onClick = { almacen.incognito = !almacen.incognito },
         ) { Interruptor(almacen.incognito, { almacen.incognito = it }) }
         run {
@@ -78,7 +77,7 @@ fun MasScreen(almacen: Almacen, onRuta: (Ruta) -> Unit, onAdd: () -> Unit, onAdd
             val solo = almacen.fDescargados == com.example.lector.Tri.INCLUIR
             fun cambiar(v: Boolean) { almacen.fDescargados = if (v) com.example.lector.Tri.INCLUIR else com.example.lector.Tri.IGNORAR }
             BurbujaMas(
-                Iconos.Descargar, "Solo descargados", "La biblioteca muestra solo lo que puedes leer sin conexión",
+                Iconos.Descargar, "Solo descargados", "Lo que puedes leer sin conexión",
                 Modifier.entrada(i++), destacado = solo, onClick = { cambiar(!solo) },
             ) { Interruptor(solo, { cambiar(it) }) }
         }
@@ -86,11 +85,11 @@ fun MasScreen(almacen: Almacen, onRuta: (Ruta) -> Unit, onAdd: () -> Unit, onAdd
             val sfw = com.example.lector.ModoContenido.modo == com.example.lector.ModoContenido.Modo.SFW
             val nsfw = com.example.lector.ModoContenido.modo == com.example.lector.ModoContenido.Modo.NSFW
             BurbujaMas(
-                if (sfw) Iconos.OjoTachado else Iconos.Ojo, "Modo SFW", "Oculta todo lo +18 (para usar en público)",
+                Trazos.OjoNo, "Modo SFW", "Oculta todo lo +18",
                 Modifier.entrada(i++), destacado = sfw, onClick = { com.example.lector.ModoContenido.fijar(if (sfw) com.example.lector.ModoContenido.Modo.NORMAL else com.example.lector.ModoContenido.Modo.SFW) },
             ) { Interruptor(sfw, { com.example.lector.ModoContenido.fijar(if (it) com.example.lector.ModoContenido.Modo.SFW else com.example.lector.ModoContenido.Modo.NORMAL) }) }
             BurbujaMas(
-                Icons.Rounded.Warning, "Modo NSFW", "Muestra solo contenido +18",
+                Icons.Rounded.Warning, "Modo NSFW", "Muestra solo lo +18",
                 Modifier.entrada(i++), destacado = nsfw, onClick = { com.example.lector.ModoContenido.fijar(if (nsfw) com.example.lector.ModoContenido.Modo.NORMAL else com.example.lector.ModoContenido.Modo.NSFW) },
             ) { Interruptor(nsfw, { com.example.lector.ModoContenido.fijar(if (it) com.example.lector.ModoContenido.Modo.NSFW else com.example.lector.ModoContenido.Modo.NORMAL) }) }
         }
@@ -98,8 +97,8 @@ fun MasScreen(almacen: Almacen, onRuta: (Ruta) -> Unit, onAdd: () -> Unit, onAdd
 
         GrupoMas("Añadir", Modifier.entrada(i++))
         ListaFilas {
-        BurbujaMas(Icons.Rounded.Add, "Añadir cómic", "Archivo .cbz, .zip o .pdf de tu móvil", Modifier.entrada(i++), onClick = onAdd)
-        BurbujaMas(Icons.Rounded.AddCircle, "Añadir carpeta", "Una carpeta de imágenes (o con capítulos)", Modifier.entrada(i++), onClick = onAddFolder)
+        BurbujaMas(Icons.Rounded.Add, "Añadir cómic", ".cbz, .zip o .pdf", Modifier.entrada(i++), onClick = onAdd)
+        BurbujaMas(Trazos.CarpetaMas, "Añadir carpeta", "Imágenes o capítulos", Modifier.entrada(i++), onClick = onAddFolder)
         }
 
         GrupoMas("Biblioteca", Modifier.entrada(i++))
@@ -120,9 +119,9 @@ fun MasScreen(almacen: Almacen, onRuta: (Ruta) -> Unit, onAdd: () -> Unit, onAdd
             onClick = { onRuta(Ruta.Descargas) },
         )
         BurbujaMas(Icons.Rounded.Menu, "Categorías", null, Modifier.entrada(i++), onClick = { onRuta(Ruta.Categorias) })
-        BurbujaMas(Icons.Rounded.Info, "Estadísticas", null, Modifier.entrada(i++), onClick = { onRuta(Ruta.Estadisticas) })
-        BurbujaMas(Icons.Rounded.Refresh, "Migraciones recientes", "Lo que has movido de una fuente a otra", Modifier.entrada(i++), onClick = { onRuta(Ruta.MigracionesRecientes) })
-        BurbujaMas(Icons.Rounded.Share, "Datos y almacenamiento", null, Modifier.entrada(i++), onClick = { onRuta(Ruta.Datos) })
+        BurbujaMas(Trazos.Barras, "Estadísticas", "Tu racha y lo que más leíste", Modifier.entrada(i++), onClick = { onRuta(Ruta.Estadisticas) })
+        BurbujaMas(Trazos.Mover, "Migraciones recientes", null, Modifier.entrada(i++), onClick = { onRuta(Ruta.MigracionesRecientes) })
+        BurbujaMas(Trazos.Caja, "Datos y almacenamiento", null, Modifier.entrada(i++), onClick = { onRuta(Ruta.Datos) })
         }
 
         GrupoMas("App", Modifier.entrada(i++))

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.graphics.Color
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -284,7 +283,7 @@ fun DialogoShiori(
                     Box(Modifier.pressable(onCerrar).padding(horizontal = 16.dp, vertical = 10.dp)) { LText("Cancelar", LectorType.Body, color = LectorColors.Muted) }
                     if (aceptar != null) {
                         Spacer(Modifier.width(8.dp))
-                        PillButton(aceptar.first, androidx.compose.material.icons.Icons.Rounded.Check, aceptar.second)
+                        PillButton(aceptar.first, com.example.lector.ui.Icons.Rounded.Check, aceptar.second)
                     }
                 }
             }

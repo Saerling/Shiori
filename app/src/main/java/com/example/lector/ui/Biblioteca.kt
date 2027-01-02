@@ -47,8 +47,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import com.example.lector.ui.Icons
 import com.example.lector.ui.OpcionMenu as DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -153,6 +152,7 @@ fun BibliotecaScreen(
     alAnadir: () -> Unit,
     alAnadirCarpeta: () -> Unit,
     alEditarCategorias: () -> Unit,
+    alVista: () -> Unit,
     alMigrar: (Comic) -> Unit,
     alEliminar: (Comic) -> Unit,
 ) {
@@ -162,8 +162,10 @@ fun BibliotecaScreen(
     var buscando by rememberSaveable { mutableStateOf(false) }
     var mostrarOcultas by remember { mutableStateOf(false) }
     var seleccion by remember { mutableStateOf(emptySet<String>()) }
-    var hoja by remember { mutableStateOf(false) }
-    var pestanaHoja by remember { mutableIntStateOf(0) }
+    var filtros by remember { mutableStateOf(false) }
+    var eligiendoGrupo by remember { mutableStateOf(false) }
+    // «Escoger varias» del menú: se empieza sin ninguna.
+    var escogiendo by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var dialogoCategorias by remember { mutableStateOf(false) }
     var confirmarBorrado by remember { mutableStateOf(false) }
@@ -242,8 +244,9 @@ fun BibliotecaScreen(
     }
     val grupoActual = grupos.getOrNull(pager.currentPage.coerceAtMost(grupos.lastIndex)) ?: grupos.first()
     val seleccionados = remember(seleccion, comics) { comics.filter { it.id in seleccion } }
-    val enSeleccion = seleccion.isNotEmpty()
-    BackHandler(enabled = enSeleccion && !GestoAtras.hayEncima) { seleccion = emptySet() }
+    if (seleccion.isNotEmpty() && escogiendo) SideEffect { escogiendo = false }
+    val enSeleccion = seleccion.isNotEmpty() || escogiendo
+    BackHandler(enabled = enSeleccion && !GestoAtras.hayEncima) { seleccion = emptySet(); escogiendo = false }
     BackHandler(enabled = !enSeleccion && buscando && !GestoAtras.hayEncima) { buscando = false; consulta = "" }
 
     fun alternar(c: Comic) { seleccion = if (c.id in seleccion) seleccion - c.id else seleccion + c.id }
@@ -289,7 +292,7 @@ fun BibliotecaScreen(
             val acentoCab = MaterialTheme.colorScheme.primary
             CabeceraCambiante(seleccion.size, seleccion = { n ->
                 CabeceraSeleccion(
-                    n, onCerrar = { seleccion = emptySet() },
+                    n, onCerrar = { seleccion = emptySet(); escogiendo = false },
                     onTodo = { seleccion = seleccion + grupoActual.comics.map { it.id } },
                     onInvertir = { seleccion = grupoActual.comics.map { it.id }.toSet() - seleccion },
                 )
@@ -315,7 +318,32 @@ fun BibliotecaScreen(
                         buscando = !buscando; if (!buscando) consulta = ""
                     }
                     Box {
-                        BotonCabecera(com.example.lector.ui.actualizaciones.IconoFiltrar, "Filtrar y ordenar", filtrosActivos > 0) { hoja = true }
+                        BotonCabecera(com.example.lector.ui.actualizaciones.IconoFiltrar, "Filtrar y ordenar", filtrosActivos > 0) { filtros = true }
+                        // Como en la muestra: qué se ve y en qué orden, en un solo menú que no se cierra al tocar.
+                        MenuShiori(filtros, { filtros = false }) {
+                            @Composable fun filtro(icono: androidx.compose.ui.graphics.vector.ImageVector, t: String, e: Tri, f: (Tri) -> Unit) = OpcionMenu(
+                                { Text(t) }, { f(e.siguiente()) }, icono = icono, elegida = e != Tri.IGNORAR, detalle = if (e == Tri.EXCLUIR) "Sin estos" else null,
+                                marca = when (e) { Tri.INCLUIR -> Trazos.Listo; Tri.EXCLUIR -> Trazos.Cerrar; Tri.IGNORAR -> null },
+                            )
+                            filtro(Trazos.Bajar, "Descargados", almacen.fDescargados) { almacen.fDescargados = it }
+                            filtro(Trazos.Ojo, "Sin leer", almacen.fSinLeer) { almacen.fSinLeer = it }
+                            filtro(Trazos.Play, "Empezados", almacen.fEmpezados) { almacen.fEmpezados = it }
+                            filtro(Trazos.Visto, "Terminados", almacen.fTerminados) { almacen.fTerminados = it }
+                            filtro(Trazos.Recargar, "Con seguimiento", almacen.fSeguimiento) { almacen.fSeguimiento = it }
+                            filtro(Trazos.Carpeta, "Cómics locales", almacen.fLocales) { almacen.fLocales = it }
+                            RayaMenu()
+                            Orden.entries.forEach { o ->
+                                OpcionMenu(
+                                    { Text(nombreOrden(o)) },
+                                    {
+                                        if (o == Orden.ALEATORIO) semilla = System.currentTimeMillis()
+                                        if (orden == o) almacen.ordenAscendente = !asc else almacen.orden = o
+                                    },
+                                    icono = if (o == Orden.ALEATORIO) Trazos.Dado else Trazos.Orden, elegida = orden == o,
+                                    marca = if (orden != o) null else if (asc) Trazos.Subir else Trazos.Bajar,
+                                )
+                            }
+                        }
                         if (filtrosActivos > 0) Box(
                             Modifier.align(Alignment.TopEnd).size(18.dp).clip(CircleShape).background(acentoCab),
                             Alignment.Center,
@@ -324,27 +352,23 @@ fun BibliotecaScreen(
                     Box {
                         BotonCabecera(Icons.Rounded.MoreVert, "Más", false) { menu = true }
                         MenuShiori(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(icono = Icons.Rounded.Refresh, text = { Text("Buscar capítulos nuevos") }, onClick = { menu = false; Actualizador.iniciar(ctx) })
-                            if (grupoActual.revision != null && grupos.size > 1) {
-                                DropdownMenuItem(
-                                    icono = Icons.Rounded.Refresh, text = { Text("Actualizar «${grupoActual.nombre}»") },
-                                    onClick = { menu = false; revisarPestana() },
-                                )
-                            }
-                            DropdownMenuItem(
-                                icono = Icons.Rounded.Star, text = { Text("Abrir una entrada al azar") },
-                                onClick = {
-                                    menu = false
-                                    grupoActual.comics.randomOrNull()?.let(alAbrir) ?: Avisos.mostrar("No hay nada en esta pestaña")
-                                },
-                            )
-                            DropdownMenuItem(
-                                icono = if (mostrarOcultas) Iconos.OjoTachado else Iconos.Ojo, text = { Text(if (mostrarOcultas) "Esconder categorías ocultas" else "Mostrar categorías ocultas") },
-                                onClick = { menu = false; mostrarOcultas = !mostrarOcultas },
-                            )
-                            DropdownMenuItem(icono = Icons.Rounded.Edit, text = { Text("Editar categorías") }, onClick = { menu = false; alEditarCategorias() })
-                            DropdownMenuItem(icono = Icons.Rounded.Add, text = { Text("Añadir cómic (.cbz)") }, onClick = { menu = false; alAnadir() })
-                            DropdownMenuItem(icono = Icons.Rounded.AddCircle, text = { Text("Añadir carpeta de imágenes") }, onClick = { menu = false; alAnadirCarpeta() })
+                            @Composable fun op(icono: androidx.compose.ui.graphics.vector.ImageVector, t: String, d: String? = null, f: () -> Unit) =
+                                OpcionMenu({ Text(t) }, { menu = false; f() }, icono = icono, detalle = d)
+                            op(Trazos.Cuadricula, "Cómo se ve", f = alVista)
+                            op(Trazos.Capas, "Agrupar por", nombreAgrupar(agrupar)) { eligiendoGrupo = true }
+                            op(Trazos.Lapiz, "Editar categorías", f = alEditarCategorias)
+                            op(if (mostrarOcultas) Trazos.OjoNo else Trazos.Ojo, if (mostrarOcultas) "Esconder categorías ocultas" else "Mostrar categorías ocultas") { mostrarOcultas = !mostrarOcultas }
+                            RayaMenu()
+                            op(Trazos.Dado, "Abrir una al azar") { grupoActual.comics.randomOrNull()?.let(alAbrir) ?: Avisos.mostrar("No hay nada en esta pestaña") }
+                            op(Trazos.Otra, "Buscar capítulos nuevos") { Actualizador.iniciar(ctx) }
+                            if (grupoActual.revision != null && grupos.size > 1) op(Trazos.Otra, "Revisar solo «${grupoActual.nombre}»") { revisarPestana() }
+                            op(Trazos.Doble, "Escoger varias") { escogiendo = true }
+                            RayaMenu()
+                            op(Trazos.Mas, "Añadir cómic", f = alAnadir)
+                            op(Trazos.CarpetaMas, "Añadir carpeta", f = alAnadirCarpeta)
+                        }
+                        MenuShiori(eligiendoGrupo, { eligiendoGrupo = false }) {
+                            Agrupar.entries.forEach { a -> OpcionMenu({ Text(nombreAgrupar(a)) }, { eligiendoGrupo = false; almacen.agrupar = a }, elegida = a == agrupar) }
                         }
                     }
                     }
@@ -439,7 +463,7 @@ fun BibliotecaScreen(
         val unoLocal = seleccionados.singleOrNull()?.takeIf { !it.enLinea }
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp)) {
             BarraAcciones(
-                visible = enSeleccion,
+                visible = seleccion.isNotEmpty(),
                 acciones = buildList {
                     add(AccionBarra(Icons.Rounded.Menu, "Categorías") { dialogoCategorias = true })
                     add(AccionBarra(Icons.Rounded.Check, "Leído") { marcar(true) })
@@ -459,11 +483,12 @@ fun BibliotecaScreen(
         }
     }
 
+    val cambiarPortada = rememberElegirPortada(almacen)
     MenuPortada(menuDe, { menuDe = null }) { c ->
         val uno = listOf(c)
         AccionesPortada(
             ver = { alAbrir(c) }, compartir = { acciones.compartir(c) }, marcar = { acciones.marcar(uno, it) }, descargar = { acciones.descargar(uno, it) },
-            categorias = { deMenu = uno; dialogoCategorias = true }, editar = { editar = c }, escogerVarias = { seleccion = setOf(c.id) },
+            categorias = { deMenu = uno; dialogoCategorias = true }, editar = { editar = c }, portada = { cambiarPortada(c) }, escogerVarias = { seleccion = setOf(c.id) },
             quitar = { deMenu = uno; confirmarBorrado = true },
             migrar = if (c.enLinea) ({ alMigrar(c) }) else null, seguimiento = if (!c.enLinea) ({ seguimiento = c }) else null,
             quitarDelHistorial = { acciones.quitarDelHistorial(uno) },
@@ -472,56 +497,6 @@ fun BibliotecaScreen(
     editar?.let { c -> com.example.lector.ui.home.DialogoEditarInicio(c, almacen) { editar = null } }
 
     // ---- Hoja: Filtro / Ordenar / Mostrar ----
-    if (hoja) {
-        HojaLector({ hoja = false }) {
-            PestanasPildora(listOf("Filtro", "Ordenar", "Mostrar"), pestanaHoja, { pestanaHoja = it })
-            Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
-                when (pestanaHoja) {
-                    0 -> {
-                        FilaTri("Descargados", almacen.fDescargados) { almacen.fDescargados = it }
-                        FilaTri("Sin leer", almacen.fSinLeer) { almacen.fSinLeer = it }
-                        FilaTri("Empezados", almacen.fEmpezados) { almacen.fEmpezados = it }
-                        FilaTri("Terminados", almacen.fTerminados) { almacen.fTerminados = it }
-                        FilaTri("Con seguimiento (AniList)", almacen.fSeguimiento) { almacen.fSeguimiento = it }
-                        FilaTri("Cómics locales", almacen.fLocales) { almacen.fLocales = it }
-                        LText(
-                            "Toca una vez para incluir (✓), otra para excluir (✕) y otra para ignorar.",
-                            LectorType.Label, Modifier.padding(horizontal = 24.dp, vertical = 10.dp), color = LectorColors.Muted,
-                        )
-                    }
-                    1 -> Orden.entries.forEach { o ->
-                        FilaOrden(nombreOrden(o), orden == o, asc) {
-                            if (o == Orden.ALEATORIO) semilla = System.currentTimeMillis()
-                            if (orden == o) almacen.ordenAscendente = !asc else almacen.orden = o
-                        }
-                    }
-                    else -> {
-                        TituloSeccion("Vista")
-                        Vista.entries.forEach { v -> FilaRadio(nombreVista(v), almacen.vista == v) { almacen.elegirVista(v) } }
-                        if (almacen.vista != Vista.LISTA) {
-                            TituloSeccion("Columnas")
-                            FilaChips(listOf("Auto", "2", "3", "4", "5", "6"), listOf(0, 2, 3, 4, 5, 6).indexOf(almacen.columnas).coerceAtLeast(0)) {
-                                almacen.elegirColumnas(listOf(0, 2, 3, 4, 5, 6)[it])
-                            }
-                        }
-                        TituloSeccion("Agrupar en pestañas por")
-                        FilaChips(Agrupar.entries.map { nombreAgrupar(it) }, agrupar.ordinal) { almacen.agrupar = Agrupar.entries[it] }
-                        TituloSeccion("Insignias")
-                        FilaSwitch("Capítulos sin leer", null, almacen.insigniaSinLeer) { almacen.insigniaSinLeer = it }
-                        FilaSwitch("Capítulos descargados", null, almacen.insigniaDescargas) { almacen.insigniaDescargas = it }
-                        FilaSwitch("Idioma de la fuente", null, almacen.insigniaIdioma) { almacen.insigniaIdioma = it }
-                        FilaSwitch("Cómic local", null, almacen.insigniaLocal) { almacen.insigniaLocal = it }
-                        FilaSwitch("Porcentaje de progreso", null, almacen.insigniaProgreso) { almacen.elegirInsigniaProgreso(it) }
-                        TituloSeccion("Otros")
-                        FilaSwitch("Botón de continuar leyendo", "Sobre la portada", almacen.botonContinuar) { almacen.botonContinuar = it }
-                        FilaSwitch("Número de entradas en las pestañas", null, almacen.conteoCategorias) { almacen.conteoCategorias = it }
-                        FilaSwitch("Mostrar el progreso", "«Pág. X de Y» o «Leídos X de Y»", almacen.mostrarPagina) { almacen.elegirMostrarPagina(it) }
-                    }
-                }
-            }
-        }
-    }
-
     // ---- Categorías de los seleccionados (todos / algunos / ninguno) ----
     if (dialogoCategorias) {
         val seleccionados = deMenu.ifEmpty { seleccionados }
@@ -627,5 +602,28 @@ fun BibliotecaScreen(
 private fun VacioBiblioteca(titulo: String, texto: String, accion: String? = null, onAccion: (() -> Unit)? = null) {
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Vacio(Modifier.entrada(0).padding(top = 24.dp, bottom = 160.dp), texto, titulo, accion, onAccion)
+    }
+}
+
+/** «Cómo se ve»: la biblioteca a tu gusto. */
+@Composable
+fun VistaBibliotecaScreen(almacen: Almacen, onBack: () -> Unit) = PaginaAjustes("Cómo se ve", onBack) {
+    ListaFilas { Vista.entries.forEach { v -> FilaRadio(nombreVista(v), almacen.vista == v) { almacen.elegirVista(v) } } }
+    Spacer(Modifier.height(8.dp))
+    ListaFilas {
+        if (almacen.vista != Vista.LISTA) FilaPasos("Columnas", if (almacen.columnas == 0) "Auto" else almacen.columnas.toString(), { almacen.elegirColumnas(if (almacen.columnas <= 2) 0 else almacen.columnas - 1) }, {
+            almacen.elegirColumnas(if (almacen.columnas == 0) 2 else (almacen.columnas + 1).coerceAtMost(6))
+        })
+        FilaSwitch("Insignias", "El número de lo que falta", almacen.insigniaSinLeer) { almacen.insigniaSinLeer = it }
+        FilaSwitch("Mostrar el progreso", null, almacen.mostrarPagina) { almacen.elegirMostrarPagina(it) }
+        FilaSwitch("Botón de continuar leyendo", null, almacen.botonContinuar) { almacen.botonContinuar = it }
+        FilaSwitch("Número de entradas en las pestañas", null, almacen.conteoCategorias) { almacen.conteoCategorias = it }
+    }
+    TituloSeccion("Más insignias")
+    ListaFilas {
+        FilaSwitch("Capítulos descargados", null, almacen.insigniaDescargas) { almacen.insigniaDescargas = it }
+        FilaSwitch("Idioma de la fuente", null, almacen.insigniaIdioma) { almacen.insigniaIdioma = it }
+        FilaSwitch("Cómic local", null, almacen.insigniaLocal) { almacen.insigniaLocal = it }
+        FilaSwitch("Porcentaje de progreso", null, almacen.insigniaProgreso) { almacen.elegirInsigniaProgreso(it) }
     }
 }

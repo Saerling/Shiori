@@ -1,7 +1,6 @@
 package com.example.lector.ui
 
 import eu.kanade.tachiyomi.util.system.quitarRequestedWith
-import androidx.compose.material.icons.rounded.Check
 
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -29,8 +28,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import com.example.lector.ui.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text

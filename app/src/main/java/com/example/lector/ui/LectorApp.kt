@@ -551,6 +551,7 @@ fun Inicio(
                         alAnadir = alAnadir,
                         alAnadirCarpeta = alAnadirCarpeta,
                         alEditarCategorias = { ruta = Ruta.Categorias },
+                        alVista = { ruta = Ruta.VistaBiblioteca },
                         alMigrar = { migrarId = it.id; ruta = Ruta.MigrarSerie },
                         alEliminar = alEliminar,
                     )
@@ -643,6 +644,7 @@ fun Inicio(
                 }
                 else -> estadosPantallas.SaveableStateProvider("r_$clave") { when (Ruta.valueOf(clave)) {
                     Ruta.Categorias -> EditarCategoriasScreen(almacen) { ruta = volverDe(Ruta.Categorias) }
+                    Ruta.VistaBiblioteca -> VistaBibliotecaScreen(almacen) { ruta = null }
                     Ruta.Estadisticas -> EstadisticasScreen(visibles, almacen, ext, { ruta = Ruta.Replay }) { ruta = null }
                     Ruta.Replay -> com.example.lector.ui.herramientas.ReplayScreen(almacen) { ruta = Ruta.Estadisticas }
                     Ruta.Datos -> DatosScreen(almacen, alRecargar, { ruta = Ruta.Webdav }) { ruta = volverDe(Ruta.Datos) }

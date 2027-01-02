@@ -52,8 +52,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import com.example.lector.ui.Icons
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -907,13 +906,13 @@ fun Visor(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BotonRedondo(Icons.Rounded.ArrowBack, "Atrás") { onBack() }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(9.dp))
                 Column(
-                    Modifier.weight(1f).pildoraCristal(CircleShape).padding(horizontal = 18.dp, vertical = 7.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                    Modifier.weight(1f).heightIn(min = 48.dp).pildoraCristal(CircleShape).then(if (capitulos.size > 1) Modifier.pressable { dialogoCaps = true } else Modifier).padding(horizontal = 18.dp, vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
                     Text(cap.nombre, style = LectorType.Section.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = TintaBarra, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(titulo, style = LectorType.Label.copy(fontSize = 12.sp), color = SubBarra, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(titulo, style = LectorType.Label, color = SubBarra, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.width(10.dp))
                 acciones.alternarMarca?.let { alternar ->
@@ -943,7 +942,7 @@ fun Visor(
             ) {
                 val rtl = modo == ModoVisor.DERECHA_IZQUIERDA
                 Row(
-                    Modifier.fillMaxWidth().pildoraCristal(CircleShape).padding(6.dp)
+                    Modifier.fillMaxWidth().height(50.dp).pildoraCristal(CircleShape).padding(horizontal = 7.dp)
                         .graphicsLayer { if (rtl) scaleX = -1f },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -956,11 +955,13 @@ fun Visor(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val tot = n ?: 0
-                        Row(girar.widthIn(min = 56.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        // El número, siempre a la derecha: en manga la fila va volteada y por eso va primero.
+                        val cuenta: @Composable () -> Unit = { Row(girar.widthIn(min = 56.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                             // NumberFlow: el número de página rueda al pasar de página.
                             NumeroRodante("${if (tot > 0) paginaReal + 1 else 0}", EstiloContador, color = TintaBarra)
                             Text(" / $tot", style = EstiloContador, color = TintaBarra, maxLines = 1)
-                        }
+                        } }
+                        if (rtl) cuenta()
                         if (tot > 1) {
                             var arrastre by remember { mutableStateOf<Float?>(null) }
                             var ultimaP by remember { mutableIntStateOf(-1) }
@@ -975,36 +976,50 @@ fun Visor(
                                 },
                                 alTerminar = { arrastre = null; ultimaP = -1 },
                                 rango = 0f..(tot - 1).toFloat(),
-                                modifier = Modifier.weight(1f).padding(start = 10.dp, end = 4.dp),
+                                modifier = Modifier.weight(1f),
                             )
                         } else Spacer(Modifier.weight(1f))
+                        if (!rtl) cuenta()
                     }
                     Spacer(Modifier.width(8.dp))
                     BotonCapitulo(Icons.Rounded.KeyboardArrowRight, "Capítulo siguiente", haySiguiente, Modifier) { irCapitulo(ci + 1, false) }
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    Modifier.pildoraCristal(CircleShape).padding(horizontal = 6.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
+                Spacer(Modifier.height(9.dp))
+                var menuBarra by remember { mutableStateOf("") }
+                val cierraMenu = { menuBarra = "" }
+                Row(Modifier.height(50.dp).pildoraCristal(CircleShape).padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (capitulos.size > 1) AccionVisor(Icons.Rounded.List, "Capítulos") { dialogoCaps = true }
-                    // WebView del capítulo que estás leyendo (en lugar de la reproducción automática).
-                    if (acciones.urlWeb != null) AccionVisor(Icons.Rounded.ArrowForward, "WebView") {
-                        scope.launch {
-                            val u = acciones.urlWeb.invoke(ci)
-                            if (u == null) Avisos.mostrar("Este capítulo no tiene dirección web") else webCap = u
+                    Box {
+                        AccionVisor(Trazos.Columnas, "Modo de lectura") { menuBarra = "modo" }
+                        MenuModo(menuBarra == "modo", cierraMenu, modo) { m ->
+                            modo = m
+                            if (claveSerie != null) almacen.guardarModoVisor(claveSerie, m) else almacen.modoVisor = m
                         }
                     }
-                    AccionVisor(Icons.Rounded.Refresh, "Recargar") { recargarTodo() }
-                    acciones.urlWeb?.takeIf { acciones.alternarMarca != null }?.let { url ->
-                        AccionVisor(Icons.Rounded.Share, "Compartir") {
-                            scope.launch {
-                                val u = url(ci)
-                                if (u == null) Avisos.mostrar("Este capítulo no tiene dirección web") else compartirTexto(ctx, "$titulo - ${cap.nombre}\n$u")
-                            }
-                        }
+                    Box {
+                        AccionVisor(Trazos.Recargar, "Orientación") { menuBarra = "girar" }
+                        MenuOrientacion(menuBarra == "girar", cierraMenu, almacen)
                     }
-                    AccionVisor(Icons.Rounded.Settings, "Ajustes del lector") { hoja = true }
+                    Box {
+                        AccionVisor(Trazos.Compartir, "Compartir") { menuBarra = "compartir" }
+                        fun conEnlace(f: (String) -> Unit) { scope.launch {
+                            val u = acciones.urlWeb?.invoke(ci)
+                            if (u == null) Avisos.mostrar("Este capítulo no tiene dirección web") else f(u)
+                        } }
+                        MenuCompartirPagina(
+                            menuBarra == "compartir", cierraMenu, ctx, scope, cap.origen, paginaReal, "$titulo - ${cap.nombre}", acciones.usarComoPortada,
+                            compartirEnlace = acciones.urlWeb?.let { { conEnlace { u -> compartirTexto(ctx, "$titulo - ${cap.nombre}\n$u") } } },
+                            verWeb = acciones.urlWeb?.let { { conEnlace { u -> webCap = u } } },
+                            recargar = { recargarTodo() },
+                        )
+                    }
+                    Box {
+                        AccionVisor(Trazos.Tuerca, "Ajustes del lector") { menuBarra = "ajustes" }
+                        MenuAjustesLector(
+                            menuBarra == "ajustes", cierraMenu, almacen, modo, auto,
+                            alAuto = { auto = it; if (it) barras = false }, todos = { hoja = true },
+                        )
+                    }
                 }
             }
         }
@@ -1135,7 +1150,7 @@ private val FormaEsqueleto = SuaveShape(24.dp)
 private val GrisNeutro = Color(0xFF9A9AA0)
 private val ColorEsqueleto = Color(0x1F8E8E93)
 private fun grisSobre(oscuro: Boolean) = if (oscuro) GrisNeutro else Color(0xFF5F5F66)
-internal val EstiloContador = LectorType.Label.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
+internal val EstiloContador = LectorType.Label.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
 
 /** Píldora de cristal flotante: tinte de la barra, línea finísima y una sombra suave (salvo en «Líquido»). */
 @Composable
@@ -1162,8 +1177,8 @@ private fun salePildora(): ExitTransition =
 private fun BotonRedondo(icono: ImageVector, desc: String, activo: Boolean = false, onClick: () -> Unit) {
     val acento = MaterialTheme.colorScheme.primary
     val fondo by animateColorAsState(if (activo) acento.copy(alpha = 0.2f) else Color.Transparent, Muelles.efectos(), label = "fondoBoton")
-    Box(Modifier.size(48.dp).pressable(onClick).pildoraCristal(CircleShape).background(fondo), Alignment.Center) {
-        Icon(icono, desc, tint = if (activo) acento else TintaBarra, modifier = Modifier.size(22.dp))
+    Box(Modifier.size(42.dp).pressable(onClick).pildoraCristal(CircleShape).background(fondo), Alignment.Center) {
+        Icon(icono, desc, tint = if (activo) acento else TintaBarra, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -1172,18 +1187,18 @@ private fun BotonCapitulo(
     icono: ImageVector, desc: String, activo: Boolean, extra: Modifier, onClick: () -> Unit,
 ) {
     Box(
-        Modifier.size(48.dp).then(if (activo) Modifier.pressable(onClick) else Modifier)
+        Modifier.size(40.dp, 50.dp).then(if (activo) Modifier.pressable(onClick) else Modifier)
             .graphicsLayer { alpha = if (activo) 1f else 0.38f }
             .clip(CircleShape),
         Alignment.Center,
-    ) { Icon(icono, desc, tint = TintaBarra, modifier = extra.size(26.dp)) }
+    ) { Icon(icono, desc, tint = TintaBarra, modifier = extra.size(20.dp)) }
 }
 
 /** Acción de la barra inferior (cápsula de herramientas): icono de 48 dp sin rótulo, como las barras de iOS. */
 @Composable
 private fun AccionVisor(icono: ImageVector, texto: String, onClick: () -> Unit) {
-    Box(Modifier.size(48.dp).clip(CircleShape).pressable(onClick), Alignment.Center) {
-        Icon(icono, texto, tint = TintaBarra, modifier = Modifier.size(23.dp))
+    Box(Modifier.size(50.dp).clip(CircleShape).pressable(onClick), Alignment.Center) {
+        Icon(icono, texto, tint = TintaBarra, modifier = Modifier.size(21.dp))
     }
 }
 
