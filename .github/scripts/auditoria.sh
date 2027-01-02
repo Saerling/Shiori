@@ -53,9 +53,9 @@ pantallas() {
   ir probar-ruta:Apariencia; tocar "Color de acento" && { cap aj-acento; atras; }; tocar "Intensidad del vidrio" && cap aj-vidrio; atras
   ir probar-ruta:Categorias; tocar "Leyendo*|Pendientes*" && { cap aj-categoria; atras; }; atras
   ir probar-pantalla:Updates; tocar "Descargar*"; ir probar-ruta:Descargas 3; cap r-Descargas-cola; atras
+  ir probar-pantalla:Search; mantener "Prueba 1001" && { cap fuente-mantener; atras; }
+  ir probar-pantalla:Search; tocar "Prueba 1001" && { sleep 5; cap catalogo; tocar "Ajustes de la fuente" && { cap catalogo-menu; atras; }; tocar "Al azar" && { sleep 3; cap catalogo-azar; }; bajar; cap catalogo-2; arriba2; mantener "Tira normal|Resultado 1 de*" && { cap catalogo-mantener; atras; }; }
   ir probar-pantalla:Search 5; pasear explorar; for t in Novedades Extensiones Migrar; do tocar "$t" && { sleep 4; pasear "explorar-$t"; adb shell input swipe $((W/2)) $((H*30/100)) $((W/2)) $((H*80/100)) 200; sleep 1; }; done
-  ir probar-pantalla:Search; arriba2; punto Migrar && adb shell input swipe $((W/4)) ${P#* } $((W*3/4)) ${P#* } 200; sleep 1; tocar Fuentes; mantener "Prueba 1001" && { cap fuente-mantener; atras; }
-  ir probar-pantalla:Search; tocar "Prueba 1001" && { sleep 5; pasear catalogo; mantener "Tira normal|Resultado 1 de*" && { cap catalogo-mantener; atras; }; }
   ir probar-pantalla:Library; tocar "El villano loco|Las conspiraciones" && { sleep 4; pasear ficha; bajar; cap ficha-3
     tocar "Seguimiento" && { cap ficha-seguimiento; atras; }
     tocar "Ordenar*" && { cap ficha-ordenar; atras; }
@@ -98,7 +98,7 @@ movimiento() {
   ir probar-pantalla:Library 6; tocar "El villano loco|Las conspiraciones"; sleep 6; toca_tira abrir-lector "Continuar*|Empezar a leer|Reanudar*"; sleep 6
   tira lector-barras input tap $((W/2)) $((H/2)); sleep 3; tira lector-barras-fuera input tap $((W/2)) $((H/2)); sleep 3; tira lector-pagina input tap $((W/2)) $((H*88/100)); sleep 3; tira volver-lector input keyevent 4
   ir probar-pantalla:More 6; bajar; SEG=9 toca_tira abrir-ajustes Ajustes; sleep 4; toca_tira abrir-aspecto Aspecto; sleep 4; toca_tira cambiar-dia Día; sleep 3; toca_tira cambiar-noche Noche; sleep 3; tira volver-ajustes input keyevent 4
-  ir probar-pantalla:Search 6; toca_tira abrir-catalogo "Prueba 1001"; sleep 8; tira catalogo-baja input swipe $((W/2)) $((H*75/100)) $((W/2)) $((H*20/100)) 200; sleep 3; tira volver-catalogo input keyevent 4
+  ir probar-pantalla:Search 6; tocar Fuentes; sleep 2; toca_tira abrir-catalogo "Prueba 1001"; sleep 8; tira catalogo-baja input swipe $((W/2)) $((H*75/100)) $((W/2)) $((H*20/100)) 200; sleep 3; tira volver-catalogo input keyevent 4
   ir probar-pantalla:History 6; tira historial-desliza input swipe $((W*80/100)) $((H*45/100)) $((W*20/100)) $((H*45/100)) 600
   ir probar-pantalla:Updates 6; tira novedades-tirar input swipe $((W/2)) $((H*35/100)) $((W/2)) $((H*80/100)) 700
   ir probar-ruta:Categorias 6; tira volver-gesto input swipe 2 $((H/2)) $((W*60/100)) $((H/2)) 500; }

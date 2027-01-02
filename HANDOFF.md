@@ -1027,3 +1027,5 @@ Capturas de Komikku v1.14.1 que definen el diseño objetivo: `…005824` (Extens
 - Atrás: `VistaBiblioteca` está en `conOrigen`; «Ajustes de Explorar» usa `ajExplorarSuelto`, porque meterlo en `conOrigen` rompe la vuelta desde «Listados».
 - Distinto a propósito: cinco temas y cinco modos de lectura (la muestra enseña cuatro); la lista de capítulos del lector es completa (la muestra enseña cinco); Explorar conserva su título y sus banderas.
 - La muestra se puede pintar sin navegador: jsdom saca cada pantalla y weasyprint la dibuja (los iconos salen oscuros de noche; es del dibujo, no de la muestra).
+- Auditor aparte sobre todo el cambio: ninguna función perdida, 9 errores y 6 detalles, corregidos.
+- Vuelta 3: 332 capturas (noche, día con letra grande y tableta) con 400 extensiones, sin cierres. Solo faltaba «Modo de lectura» en los tres puntos de la ficha: guarda el mismo modo por serie que el lector.

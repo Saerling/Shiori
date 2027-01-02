@@ -19,6 +19,9 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -436,7 +439,9 @@ private fun NavegarFuente(
     var guardar by remember { mutableStateOf(false) }
     // WebView del sitio (como en Komikku): para pasar Cloudflare / captchas o iniciar sesión, y luego recargar.
     var webAbierta by rememberSaveable { mutableStateOf(false) }
-    var modo by rememberSaveable { mutableStateOf(0) } // 0 populares · 1 recientes · 2 búsqueda
+    var modo by rememberSaveable { mutableStateOf(0) } // 0 populares, 1 recientes, 2 búsqueda, 3 al azar
+    // «Al azar»: una página cualquiera de las populares, barajada; si la fuente no tiene tantas, la primera.
+    var desdeAzar by rememberSaveable { mutableIntStateOf(1) }
     // El botón «Recientes» manda también sobre lo que quedó guardado de la última visita.
     remember { if (BusquedaPendiente.recientes) { BusquedaPendiente.recientes = false; modo = 1 } }
     var consulta by rememberSaveable { mutableStateOf("") }
@@ -490,6 +495,13 @@ private fun NavegarFuente(
     suspend fun pedir(p: Int): PaginaMangas = when (modo) {
         0 -> motor.populares(f, p)
         1 -> motor.recientes(f, p)
+        3 -> {
+            val lejos = if (p == 1 && desdeAzar > 1) try { motor.populares(f, desdeAzar).takeIf { it.mangas.isNotEmpty() } }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { null } else null
+            if (p == 1 && lejos == null) desdeAzar = 1
+            val r = lejos ?: motor.populares(f, desdeAzar + p - 1)
+            r.copy(mangas = r.mangas.shuffled())
+        }
         else -> motor.buscar(f, enviada, p, aplicados)
     }
 
@@ -633,17 +645,10 @@ private fun NavegarFuente(
             }
     }
 
-    // La página de artista  (ui/mochy/artist): banner con el icono desenfocado, «foto», nombre en grande,
-    // estadísticas y la fila de píldoras; debajo, el catálogo como la estantería de álbumes, en rejilla.
-    val alturaBanner = altoCabeceraPerfil()
-    val alturaBannerPx = with(LocalDensity.current) { alturaBanner.toPx() }
-    val progreso = remember(rejilla, alturaBannerPx) {
-        derivedStateOf {
-            if (rejilla.firstVisibleItemIndex > 0) 1f
-            else (rejilla.firstVisibleItemScrollOffset / alturaBannerPx).coerceIn(0f, 1f)
-        }
-    }
-    val margen = 20.dp
+    // Como en la muestra: título grande que pasa a la barra al bajar, el buscador, las píldoras y la cuadrícula de la Biblioteca.
+    val umbral = with(LocalDensity.current) { 40.dp.toPx() }
+    val plegado: () -> Float = { if (rejilla.firstVisibleItemIndex > 0) 1f else (rejilla.firstVisibleItemScrollOffset / umbral).coerceIn(0f, 1f) }
+    var menu by remember { mutableStateOf(false) }
     // Menú de mantener pulsado  (ui/bitchord/HeldContextMenu.kt): la portada se levanta y la página se desenfoca.
     val fondoRetenido = remember { com.example.lector.ui.herramientas.HeldBackdrop() }
     var mangaRetenido by remember { mutableStateOf<MangaFuente?>(null) }
@@ -652,90 +657,46 @@ private fun NavegarFuente(
     val buscarYa = { if (consulta.isNotBlank()) { foco.clearFocus(); enviada = consulta.trim(); modo = 2; recarga++ } }
     Box(Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize().heldBackdrop(fondoRetenido)) {
-    PaginaPerfil(
-        title = f.nombre, bannerHeight = alturaBanner, scrollProgress = progreso, onBack = onBack,
-        banner = { FondoIcono(f.pkg) },
-        topActions = {
-            // WebView del sitio, siempre a mano (como el icono de Komikku en la barra).
-            if (f.baseUrl.isNotBlank()) AccionRedonda(Icons.Rounded.Share, "WebView", { webAbierta = true })
-        },
-    ) {
+    Box(Modifier.fillMaxSize().fondoPantalla()) {
         LazyVerticalGrid(
             when {
                 enLista -> GridCells.Fixed(1)
                 almacen.explorarColumnas > 0 -> GridCells.Fixed(almacen.explorarColumnas)
-                else -> GridCells.Adaptive(if (vista == com.example.lector.VistaExplorar.PORTADAS) 96.dp else 108.dp)
+                else -> GridCells.Adaptive(if (vista == com.example.lector.VistaExplorar.PORTADAS) 96.dp else 112.dp)
             },
             state = rejilla,
-            contentPadding = PaddingValues(start = margen, end = margen, bottom = 40.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(if (enLista) 10.dp else 16.dp),
+            contentPadding = PaddingValues(start = MargenLateral, end = MargenLateral, top = barraEstado.asPaddingValues().calculateTopPadding() + 60.dp, bottom = 40.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+            horizontalArrangement = Arrangement.spacedBy(HuecoTarjetas),
+            verticalArrangement = Arrangement.spacedBy(if (enLista) 10.dp else if (vista == com.example.lector.VistaExplorar.CUADRICULA) 18.dp else HuecoTarjetas),
             modifier = Modifier.fillMaxSize(),
         ) {
             item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
-                Column(
-                    Modifier.fillMaxWidth()
-                        .padding(top = alturaBanner * AvatarPerfilEn)
-                        .padding(start = (MargenFicha - 3.dp - margen).coerceAtLeast(0.dp), end = (MargenFicha - margen).coerceAtLeast(0.dp))
-                ) {
-                    AvatarPerfil { IconoExt(f.pkg, null, Modifier.fillMaxSize()) }
-                    Spacer(Modifier.height(14.dp))
-                    NombrePerfil(f.nombre)
-                    Spacer(Modifier.height(4.dp))
-                    val idioma = remember(f.lang) { "${bandera(f.lang)} ${nombreIdioma(f.lang)}" }
-                    DatosPerfil(if (lista.isNotEmpty()) "$idioma, ${plural(lista.size, "título", "títulos")}" else idioma)
-                    Spacer(Modifier.height(14.dp))
-                    AccionesPerfil {
-                        if (f.baseUrl.isNotBlank()) BotonLeer("WebView", icono = Icons.Rounded.Share, onClick = { webAbierta = true })
-                        if (filtros != null) AccionRedonda(Icons.Rounded.List, "Filtros", { panel = true }, active = aplicados != null)
-                        val activos = almacen.explorarEnBiblioteca != com.example.lector.Tri.IGNORAR || almacen.explorarOrden != 0 || almacen.explorarDescendente
-                        AccionRedonda(Icons.Rounded.MoreVert, "Vista", { hojaVista = true }, active = activos)
-                        if (onAjustes != null) AccionRedonda(Icons.Rounded.Settings, "Ajustes de la fuente", onAjustes)
-                        // Incógnito de esta extensión (menú de la barra en Komikku).
-                        AccionRedonda(
-                            if (ext.esIncognita(f.pkg)) Iconos.OjoTachado else Iconos.Ojo,
-                            if (ext.esIncognita(f.pkg)) "Quitar incógnito" else "Modo incógnito",
-                            {
-                                ext.alternarIncognita(f.pkg)
-                                Avisos.mostrar(if (ext.esIncognita(f.pkg)) "Incógnito: no se guarda el historial de esta extensión" else "Incógnito desactivado")
-                            },
-                            active = ext.esIncognita(f.pkg),
-                        )
-                    }
-                }
-            }
-            item(key = "chips", span = { GridItemSpan(maxLineSpan) }, contentType = "chips") {
-                Column(Modifier.sangrar(margen).padding(top = 22.dp)) {
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = MargenFicha - 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ChipExplorar("Populares", modo == 0, Icons.Rounded.Favorite) { modo = 0 }
-                        ChipExplorar("Recientes", modo == 1, Icons.Rounded.DateRange) { modo = 1 }
-                        ChipExplorar("Más reciente", false, Icons.Rounded.KeyboardArrowUp) { masReciente() }
-                        if (filtros != null) ChipExplorar("Filtros", aplicados != null, Icons.Rounded.List) { panel = true }
-                        // Filtro / Ordenar / Mostrar del catálogo (como la hoja de la biblioteca).
-                        val activos = almacen.explorarEnBiblioteca != com.example.lector.Tri.IGNORAR || almacen.explorarOrden != 0 || almacen.explorarDescendente
-                        ChipExplorar("Vista", activos, Icons.Rounded.Settings) { hojaVista = true }
-                    }
-                    // Búsquedas guardadas (TachiyomiSY/Komikku): tocar = repetirla · mantener pulsado = borrarla.
+                Column {
+                    LText(f.nombre, LectorType.Display, Modifier.padding(horizontal = 3.dp).graphicsLayer { alpha = 1f - plegado() }, maxLines = 2)
+                    LText(nombreIdioma(f.lang), LectorType.Body.copy(fontSize = 15.sp, lineHeight = 20.sp), Modifier.padding(horizontal = 3.dp).padding(top = 3.dp, bottom = 14.dp), color = LectorColors.Muted)
+                    CampoBusqueda(consulta, { consulta = it }, "Buscar en esta fuente", alBuscar = buscarYa)
+                    Spacer(Modifier.height(10.dp))
+                    FilaPildoras(listOf("Recientes", "Populares", "Al azar"), when (modo) { 1 -> 0; 0 -> 1; 3 -> 2; else -> -1 }, { i ->
+                        when (i) {
+                            0 -> modo = 1
+                            1 -> modo = 0
+                            else -> { desdeAzar = (1..10).random(); if (modo == 3) recarga++ else modo = 3 }
+                        }
+                    }, Modifier.sangrar(MargenLateral))
+                    // Búsquedas guardadas (TachiyomiSY/Komikku): tocar = repetirla, mantener pulsado = borrarla.
                     val guardadas = ext.busquedas(f.id)
                     if (guardadas.isNotEmpty() || (modo == 2 && (enviada.isNotBlank() || aplicados != null))) {
                         Row(
-                            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = MargenFicha - 3.dp).padding(top = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            Modifier.sangrar(MargenLateral).horizontalScroll(rememberScrollState()).padding(horizontal = MargenLateral).padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
                         ) {
                             guardadas.forEach { b ->
-                                ChipExplorar(b.nombre, enviada == b.consulta && modo == 2, Icons.Rounded.Star, onLongClick = {
+                                PildoraBusqueda(b.nombre, Trazos.Estrella, enviada == b.consulta && modo == 2, onLongClick = {
                                     ext.borrarBusqueda(f.id, b.nombre); Avisos.mostrar("Búsqueda «${b.nombre}» borrada")
                                 }) { aplicarGuardada(b) }
                             }
-                            if (modo == 2 && (enviada.isNotBlank() || aplicados != null)) {
-                                ChipExplorar("Guardar búsqueda", false, Icons.Rounded.Add) { guardar = true }
-                            }
+                            if (modo == 2 && (enviada.isNotBlank() || aplicados != null)) PildoraBusqueda("Guardar búsqueda", Trazos.Mas, false) { guardar = true }
                         }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = MargenFicha - 3.dp).padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { CampoBusqueda(consulta, { consulta = it }, "Buscar en ${f.nombre}", alBuscar = buscarYa) }
-                        Spacer(Modifier.width(8.dp))
-                        BotonExpresivo(null, Icons.Rounded.Search, buscarYa, estilo = EstiloBoton.RELLENO)
                     }
                 }
             }
@@ -758,16 +719,6 @@ private fun NavegarFuente(
                         }
                     }
                 }
-            }
-            // Con error y nada cargado, el título de la sección se quedaba suelto encima del vacío.
-            if (error == null || lista.isNotEmpty()) item(key = "shelf_title", span = { GridItemSpan(maxLineSpan) }, contentType = "shelf_title") {
-                val titulo = when {
-                    modo == 0 -> "Populares"
-                    modo == 1 -> "Recientes"
-                    enviada.isNotBlank() -> "«$enviada»"
-                    else -> "Filtrado"
-                }
-                TituloSeccionS(titulo, Modifier.sangrar(margen).padding(top = 26.dp, bottom = 0.dp), count = visibles.size.takeIf { it > 0 })
             }
             // Mientras llega la primera página: esqueletos con la ola, que se revelan en las portadas reales.
             if (cargando && lista.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { BonesRejilla(filas = 4) }
@@ -794,16 +745,13 @@ private fun NavegarFuente(
                     }
                     Icon(Icons.Rounded.KeyboardArrowRight, null, tint = LectorColors.Muted)
                 } else if (vista == com.example.lector.VistaExplorar.CUADRICULA) Column(mod) {
-                    Box {
-                        ImagenRemota(
-                            m.portadaUrl, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(FormaPortada).alpha(if (esta) 0.55f else 1f),
-                            cabeceras, fuenteId = f.id
-                        )
-                        if (esta) EnBiblioteca(Modifier.align(Alignment.TopStart).padding(6.dp))
+                    Box(Modifier.fillMaxWidth().aspectRatio(0.68f).sombraPortada()) {
+                        ImagenRemota(m.portadaUrl, Modifier.fillMaxSize().clip(FormaPortada).alpha(if (esta) 0.55f else 1f), cabeceras, fuenteId = f.id)
+                        Box(Modifier.matchParentSize().border(0.6.dp, Color.White.copy(alpha = 0.08f), FormaPortada))
+                        if (esta) EnBiblioteca(Modifier.align(Alignment.TopStart).padding(7.dp))
                     }
                     Spacer(Modifier.height(8.dp))
-                    // tarjeta de portada de Home : título en EstiloFilaTitulo
-                    Text(m.titulo, style = EstiloFilaTitulo.copy(fontSize = 13.sp, lineHeight = 16.sp), color = LectorColors.Text, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    LText(m.titulo, EstiloTarjeta, Modifier.padding(horizontal = 2.dp), maxLines = 2)
                 } else Box(mod.fillMaxWidth().aspectRatio(2f / 3f).clip(FormaPortada)) {
                     // Compacta (título sobre la portada) o solo portadas.
                     ImagenRemota(m.portadaUrl, Modifier.fillMaxSize().alpha(if (esta) 0.55f else 1f), cabeceras, fuenteId = f.id)
@@ -856,6 +804,39 @@ private fun NavegarFuente(
                 }
             }
         }
+        Box(Modifier.fillMaxWidth().graphicsLayer { alpha = plegado() }) {
+            val fondo = LectorColors.Bg
+            Box(Modifier.matchParentSize().drawBehind { drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to fondo, 0.84f to fondo, 1f to fondo.copy(alpha = 0f))) })
+            Box(Modifier.fillMaxWidth().bajoLaHora().height(56.dp), contentAlignment = Alignment.Center) {
+                LText(f.nombre, LectorType.Body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, modifier = Modifier.padding(horizontal = 110.dp))
+            }
+        }
+        Row(Modifier.fillMaxWidth().bajoLaHora().padding(horizontal = MargenLateral, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            BotonAtras(onBack, Modifier.botonPieza())
+            Spacer(Modifier.weight(1f))
+            PastillaCabecera {
+                if (filtros != null) BotonCabecera(Trazos.Embudo, "Filtros", aplicados != null) { panel = true }
+                Box {
+                    val activos = almacen.explorarEnBiblioteca != com.example.lector.Tri.IGNORAR || almacen.explorarOrden != 0 || almacen.explorarDescendente
+                    BotonCabecera(Trazos.Tuerca, "Ajustes de la fuente", activos) { menu = true }
+                    MenuShiori(menu, { menu = false }) {
+                        @Composable fun op(t: String, icono: androidx.compose.ui.graphics.vector.ImageVector, puesta: Boolean = false, accion: () -> Unit) =
+                            OpcionMenu({ Text(t) }, { menu = false; accion() }, icono = icono, elegida = puesta)
+                        if (onAjustes != null) op("Ajustes de la extensión", Trazos.Tuerca) { onAjustes() }
+                        op("Cómo se ve", Trazos.Cuadricula, activos) { hojaVista = true }
+                        if (f.baseUrl.isNotBlank()) op("Ver la web", Trazos.Globo) { webAbierta = true }
+                        val anclada = f.id.toString() in ext.fijadas
+                        op("Anclar", Trazos.Estrella, anclada) { ext.alternarFijada(f.id); Avisos.mostrar(if (anclada) "Ya no está anclada" else "Anclada: va arriba en Explorar") }
+                        // Incógnito de esta extensión (menú de la barra en Komikku).
+                        val oculta = ext.esIncognita(f.pkg)
+                        op("Modo incógnito", Trazos.OjoNo, oculta) {
+                            ext.alternarIncognita(f.pkg)
+                            Avisos.mostrar(if (oculta) "Incógnito desactivado" else "Incógnito: no se guarda el historial de esta extensión")
+                        }
+                    }
+                }
+            }
+        }
     }
     }
     // Personalización → Estilo: hoja , menú elevado  o (Directo) ninguno.
@@ -881,6 +862,20 @@ private fun NavegarFuente(
             }
         }
     }
+    }
+}
+
+/** Una búsqueda guardada del catálogo: píldora con su icono, como las demás. */
+@Composable
+private fun PildoraBusqueda(texto: String, icono: androidx.compose.ui.graphics.vector.ImageVector, elegida: Boolean, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    val tinta = if (elegida) LectorColors.Bg else LectorColors.Text
+    Row(
+        Modifier.pressable(onLongClick) { Tacto.tic(); onClick() }.height(38.dp).clip(CircleShape).background(if (elegida) LectorColors.Text else LectorColors.Card)
+            .contorno(CircleShape).padding(start = 12.dp, end = 15.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icono, null, tint = tinta, modifier = Modifier.size(16.dp))
+        LText(texto, LectorType.Body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold), color = tinta, maxLines = 1)
     }
 }
 

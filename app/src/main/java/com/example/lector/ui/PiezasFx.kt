@@ -197,7 +197,7 @@ fun FilaPildoras(opciones: List<String>, elegida: Int, onElegir: (Int) -> Unit, 
     LaunchedEffect(elegida, objetivo) { objetivo?.let { scroll.animateScrollTo((it.first - 80f).toInt().coerceAtLeast(0)) } }
     Row(
         modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = margen)
-            .drawBehind { if (w.value > 0f) drawRoundRect(pildora, Offset(x.value, 0f), Size(w.value, size.height), CornerRadius(size.height / 2)) },
+            .drawBehind { if (w.value > 0f && elegida in opciones.indices) drawRoundRect(pildora, Offset(x.value, 0f), Size(w.value, size.height), CornerRadius(size.height / 2)) },
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         opciones.forEachIndexed { i, o ->
