@@ -78,7 +78,8 @@ fun ColaDescargasScreen(almacen: Almacen, onBack: () -> Unit) {
                         if (Descargas.errores.isNotEmpty()) {
                             DropdownMenuItem(icono = Trazos.Otra, text = { Text("Reintentar las fallidas") }, onClick = { menu = false; Descargas.reintentar(ctx) })
                         }
-                        DropdownMenuItem(icono = Trazos.Papelera, mal = true, text = { Text("Cancelar todas") }, onClick = { menu = false; confirmar = true })
+                        if (Descargas.errores.isNotEmpty()) RayaMenu()
+                        DropdownMenuItem(icono = Trazos.Cerrar, mal = true, text = { Text("Cancelar todo") }, onClick = { menu = false; confirmar = true })
                     }
                 }
             }

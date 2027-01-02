@@ -529,7 +529,7 @@ fun Inicio(
             // Cada pestaña guarda su estado (desplazamiento, búsquedas, pestaña interna) al cambiar: nada se reinicia.
             ConEntrada(Unit, { if (cambioTab.veces == 0) null else Entrada.pestana(cambioTab.derecha) }) { estadoPestanas.SaveableStateProvider(t.name) { when (t) {
                 LectorTab.Home -> HomeScreen(
-                    visibles, almacen, onOpen = abrirDetalle, onRead = leerComic, onAdd = alAnadir, ext = ext, onEliminar = alEliminar,
+                    visibles, almacen, onOpen = abrirDetalle, onRead = leerComic, onAdd = alAnadir, onAddFolder = alAnadirCarpeta, ext = ext, onEliminar = alEliminar,
                     onNovedades = { onTab(LectorTab.Updates) }, onBiblioteca = { onTab(LectorTab.Library) },
                 )
                 LectorTab.Search -> ExplorarScreen(

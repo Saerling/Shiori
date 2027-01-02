@@ -40,7 +40,7 @@ for i in $(seq 1 40); do adb logcat -d | grep -q "restaurar ms=" && break; sleep
 adb shell am force-stop $PKG; ir "" 10
 
 pantallas() {
-  cap inicio-portada; tocar Inicio; cap inicio; bajar; cap inicio-2; bajar; cap inicio-3; arriba2; arriba2
+  cap inicio-portada; tocar Inicio; cap inicio; tocar "Añadir" && { cap inicio-anadir; atras; }; bajar; cap inicio-2; bajar; cap inicio-3; arriba2; arriba2
   mantener "El villano loco*|Las conspiraciones*|La leyenda del faro*" && { cap inicio-mantener; tocar "Escoger varias" && { cap inicio-varias; atras; }; }
   ir probar-pantalla:Library 5; pasear biblioteca; tocar "Filtrar y ordenar" && { cap biblioteca-filtro; atras; }; tocar "Más" && { cap biblioteca-menu; atras; }; ir probar-ruta:VistaBiblioteca; cap biblioteca-vista; atras
   ir probar-pantalla:Library; mantener "El villano loco|Las conspiraciones|La leyenda del faro" && { cap biblioteca-mantener; tocar "Escoger varias" && { cap biblioteca-varias; atras; }; }
@@ -61,7 +61,7 @@ pantallas() {
     tocar "Ordenar*" && { cap ficha-ordenar; atras; }
     mantener "Capítulo 3*" && { cap ficha-seleccion; atras; }
     for k in 1 2 3 4; do adb shell input swipe $((W/2)) $((H*30/100)) $((W/2)) $((H*80/100)) 200; done; sleep 1
-    tocar "Más|Más opciones|Opciones" && { cap ficha-menu; atras; }; }
+    tocar "Más|Más opciones|Opciones" && { cap ficha-menu; atras; }; tocar "Descargar capítulos" && { cap ficha-descargar; atras; }; }
   ir probar-pantalla:Library; tocar "El villano loco|Las conspiraciones"; sleep 3; tocar "Continuar*|Empezar a leer|Reanudar*" && { sleep 6; cap lector; adb shell input tap $((W/2)) $((H/2)); sleep 2; cap lector-barras
     for m in Modo Orientación Compartir Ajustes; do tocar "$m|$m de*|$m del*" && { cap "lector-$m"; [ $m = Ajustes ] || { atras; sleep 1; }; }; done
     tocar "Todos los ajustes*" && { cap lector-ajustes; bajar; cap lector-ajustes-2; atras; }; atras; sleep 2; cap ficha-tras-leer; }

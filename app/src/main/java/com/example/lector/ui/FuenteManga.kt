@@ -613,18 +613,20 @@ fun FichaMangaScreen(
                             BotonCirculo(Iconos.Descargar, "Descargar capítulos", onClick = { menuDescarga = true }, tam = 46.dp)
                             MenuShiori(expanded = menuDescarga, onDismissRequest = { menuDescarga = false }) {
                                 // La lista llega con lo más nuevo primero: "siguientes" = desde el primero sin leer hacia los nuevos.
+                                val noLeidos = fi.capitulos.filter { !ext.esLeido(f.id, manga.url, it.url) }.asReversed()
                                 val opciones = listOf(
-                                    "Siguiente capítulo" to fi.capitulos.slice((sig downTo maxOf(sig, 0)).toList()),
-                                    "Siguientes 5" to fi.capitulos.slice((sig downTo maxOf(sig - 4, 0)).toList()),
-                                    "Siguientes 10" to fi.capitulos.slice((sig downTo maxOf(sig - 9, 0)).toList()),
-                                    "Siguientes 25" to fi.capitulos.slice((sig downTo maxOf(sig - 24, 0)).toList()),
-                                    "No leídos" to fi.capitulos.filter { !ext.esLeido(f.id, manga.url, it.url) }.asReversed(),
+                                    "Siguiente sin leer" to fi.capitulos.slice((sig downTo maxOf(sig, 0)).toList()),
+                                    "Los 5 siguientes" to fi.capitulos.slice((sig downTo maxOf(sig - 4, 0)).toList()),
+                                    "Los 10 siguientes" to fi.capitulos.slice((sig downTo maxOf(sig - 9, 0)).toList()),
+                                    "Los 25 siguientes" to fi.capitulos.slice((sig downTo maxOf(sig - 24, 0)).toList()),
+                                    "Todos los no leídos" to noLeidos,
                                     "Marcados" to fi.capitulos.filter { ext.esMarcado(f.id, manga.url, it.url) }.asReversed(),
                                     "Todos" to fi.capitulos.asReversed(),
                                 )
                                 opciones.forEach { (texto, caps) ->
+                                    if (texto == "Marcados") RayaMenu()
                                     DropdownMenuItem(
-                                        icono = Iconos.Descargar, text = { Text(texto) },
+                                        icono = Iconos.Descargar, text = { Text(texto) }, detalle = if (caps === noLeidos && caps.isNotEmpty()) "${caps.size}" else null,
                                         onClick = { menuDescarga = false; Descargas.encolar(ctx, f, manga.url, tituloFicha, caps) },
                                     )
                                 }

@@ -124,7 +124,14 @@ fun HistorialScreen(
                 buscando = !buscando; if (!buscando) consulta = ""
             }
             if (entradas.isNotEmpty()) {
-                BotonCabecera(Icons.Rounded.Delete, "Borrar el historial", false) { confirmarTodo = true }
+                Box {
+                    BotonCabecera(Icons.Rounded.Delete, "Borrar el historial", false) { confirmarTodo = true }
+                    // Tu progreso de lectura no se borra: solo la lista.
+                    MenuShiori(confirmarTodo, { confirmarTodo = false }) {
+                        OpcionMenu({ Text("No, dejarlo") }, { confirmarTodo = false })
+                        OpcionMenu({ Text("Sí, borrar todo") }, { confirmarTodo = false; almacen.limpiarHistorial(); Avisos.mostrar("Historial borrado. Tu progreso sigue") }, icono = Trazos.Papelera, mal = true)
+                    }
+                }
             }
             }
         }
@@ -195,16 +202,6 @@ fun HistorialScreen(
                 }) { Text("Quitar") }
             },
             dismissButton = { TextButton(onClick = { quitar = null }) { Text("Cancelar") } },
-        )
-    }
-
-    if (confirmarTodo) {
-        DialogoAlerta(
-            onDismissRequest = { confirmarTodo = false },
-            title = { Text("Borrar el historial") },
-            text = { Text("Se vaciará el historial. Tu progreso de lectura no se borra.") },
-            confirmButton = { TextButton(onClick = { almacen.limpiarHistorial(); confirmarTodo = false }) { Text("Borrar") } },
-            dismissButton = { TextButton(onClick = { confirmarTodo = false }) { Text("Cancelar") } },
         )
     }
 }

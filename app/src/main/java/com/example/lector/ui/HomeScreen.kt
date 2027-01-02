@@ -61,6 +61,7 @@ fun HomeScreen(
     onOpen: (Comic) -> Unit,
     onRead: (Comic) -> Unit,
     onAdd: () -> Unit,
+    onAddFolder: () -> Unit = {},
     modifier: Modifier = Modifier,
     ext: com.example.lector.ext.ExtManager? = null,
     onEliminar: ((Comic) -> Unit)? = null,
@@ -153,7 +154,7 @@ fun HomeScreen(
         val filas = remember(mostrados, verTodo, columnas) { (if (verTodo) mostrados else mostrados.take(columnas * 2)).chunked(columnas) }
         LazyColumn(state = lazylistState, desde = 0, contentPadding = PaddingValues(bottom = 190.dp)) {
             item(key = "cabecera", contentType = "cabecera") {
-                val cabecera = @Composable { CabeceraInicio(novedad?.nuevos ?: 0, aSangre, onNovedades, onAdd) }
+                val cabecera = @Composable { CabeceraInicio(novedad?.nuevos ?: 0, aSangre, onNovedades, onAdd, onAddFolder) }
                 if (aSangre) HeroeSangre(
                     featured, almacen, (alto * 0.58f).coerceIn(400.dp, 560.dp), featured.id in seleccion,
                     onOpen = { toque(featured) }, onRead = { leerOSel(featured) }, onLong = { pulsacionLarga(featured) }, cabecera = cabecera,
@@ -330,7 +331,7 @@ private fun HoraSobrePortada(estado: androidx.compose.foundation.lazy.LazyListSt
 
 /** La fecha, «Inicio» y el botón de añadir. Si llegaron capítulos, lo dice junto a la fecha y lleva a Novedades. */
 @Composable
-private fun CabeceraInicio(nuevos: Int, sobrePortada: Boolean, onNovedades: () -> Unit, onAdd: () -> Unit) {
+private fun CabeceraInicio(nuevos: Int, sobrePortada: Boolean, onNovedades: () -> Unit, onAdd: () -> Unit, onAddFolder: () -> Unit) {
     val hoy = remember { java.text.SimpleDateFormat("EEEE, d MMM", java.util.Locale("es")).format(java.util.Date()).replaceFirstChar { it.titlecase() }.trimEnd('.') }
     val tinta = if (sobrePortada) Color.White else LectorColors.Text
     Row(Modifier.fillMaxWidth().bajoLaHora().padding(start = MargenLateral, end = MargenLateral, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -345,8 +346,15 @@ private fun CabeceraInicio(nuevos: Int, sobrePortada: Boolean, onNovedades: () -
             }
             TituloLetras("Inicio", LectorType.Display, color = tinta)
         }
-        if (sobrePortada) BotonCirculo(Icons.Rounded.Add, "Añadir", onAdd, tam = 42.dp, tinte = Color(0xFF17181A), relleno = Color.White.copy(alpha = 0.88f))
-        else BotonCirculo(Icons.Rounded.Add, "Añadir", onAdd, tam = 42.dp)
+        var menu by remember { mutableStateOf(false) }
+        Box {
+            if (sobrePortada) BotonCirculo(Icons.Rounded.Add, "Añadir", { menu = true }, tam = 42.dp, tinte = Color(0xFF17181A), relleno = Color.White.copy(alpha = 0.88f))
+            else BotonCirculo(Icons.Rounded.Add, "Añadir", { menu = true }, tam = 42.dp)
+            MenuShiori(menu, { menu = false }) {
+                OpcionMenu({ Text("Añadir cómic") }, { menu = false; onAdd() }, icono = Trazos.Mas, detalle = ".cbz, .pdf")
+                OpcionMenu({ Text("Añadir carpeta") }, { menu = false; onAddFolder() }, icono = Trazos.CarpetaMas)
+            }
+        }
     }
 }
 
