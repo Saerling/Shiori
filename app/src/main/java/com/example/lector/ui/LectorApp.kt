@@ -645,7 +645,7 @@ fun Inicio(
                 else -> estadosPantallas.SaveableStateProvider("r_$clave") { when (Ruta.valueOf(clave)) {
                     Ruta.Categorias -> EditarCategoriasScreen(almacen) { ruta = volverDe(Ruta.Categorias) }
                     Ruta.VistaBiblioteca -> VistaBibliotecaScreen(almacen) { ruta = null }
-                    Ruta.Estadisticas -> EstadisticasScreen(visibles, almacen, ext, { ruta = Ruta.Replay }) { ruta = null }
+                    Ruta.Estadisticas -> EstadisticasScreen(visibles, almacen, ext, { ruta = Ruta.Replay }, { f, u, t, p -> abrirEnLinea(f, u, t, p, null) }) { ruta = null }
                     Ruta.Replay -> com.example.lector.ui.herramientas.ReplayScreen(almacen) { ruta = Ruta.Estadisticas }
                     Ruta.Datos -> DatosScreen(almacen, alRecargar, { ruta = Ruta.Webdav }) { ruta = volverDe(Ruta.Datos) }
                     Ruta.Webdav -> com.example.lector.ui.herramientas.WebdavScreen { ruta = Ruta.Datos }

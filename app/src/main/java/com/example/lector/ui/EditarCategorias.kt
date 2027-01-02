@@ -1,5 +1,10 @@
 package com.example.lector.ui
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,14 +38,11 @@ import com.example.lector.Categoria
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private val AltoFila = 68.dp
-private val SeparacionFila = 10.dp
+private val AltoFila = 60.dp
 
 /**
- * "Editar categorías" como en Komikku: una tarjeta por categoría con asa para arrastrar y reordenar,
- * lápiz (renombrar), ojo (ocultar/mostrar) y papelera (borrar). Botón "Añadir" abajo a la derecha.
- *
- * Se usa desde Más → Categorías y desde el diálogo "Asignar categorías" → Editar.
+ * Categorías: una fila por cada una, con asa para arrastrar y ordenar. Tocarla abre su nombre (y si se oculta);
+ * deslizarla a la izquierda la borra. Se usa desde Más y desde el diálogo «Asignar categorías».
  */
 @Composable
 fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
@@ -58,11 +60,15 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
         lista.addAll(almacen.categorias())
     }
 
-    val paso = with(LocalDensity.current) { (AltoFila + SeparacionFila).toPx() }
+    val paso = with(LocalDensity.current) { AltoFila.toPx() }
     val borde = with(LocalDensity.current) { 80.dp.toPx() }
 
     // Cuánto ha tirado el dedo desde que la levantó: sin tirar hacia un borde, la lista no avanza sola.
     val tirado = remember { FloatArray(1) }
+    val sitio = remember { FloatArray(1) } // dónde empieza la lista en la pantalla
+    val cuenta by produceState(emptyMap<String, Int>(), almacen.version) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { almacen.cargar().flatMap { it.categorias }.groupingBy { it }.eachCount() }
+    }
     val minimo = with(LocalDensity.current) { 12.dp.toPx() }
 
     /** La levantada ocupa el hueco que tiene debajo; las demás se corren. */
@@ -79,7 +85,7 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
         while (arrastrandoId != null) {
             val ahora = withFrameNanos { it }
             val ms = ((ahora - antes) / 1_000_000f).coerceAtMost(48f); antes = ahora
-            val arriba = arrastreY - desliza.value
+            val arriba = sitio[0] + arrastreY
             val abajo = desliza.viewportSize - (arriba + paso)
             val v = if (arriba < borde && tirado[0] < -minimo) -(1f - arriba / borde).coerceAtMost(1f) else if (abajo < borde && tirado[0] > minimo) (1f - abajo / borde).coerceAtMost(1f) else 0f
             val tope = lista.lastIndex.coerceAtLeast(0) * paso
@@ -87,95 +93,63 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize().fondoPantalla()) {
-        Column(Modifier.fillMaxSize().bajoLaHora()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BotonAtras(onBack)
-                Spacer(Modifier.width(14.dp))
-                LText("Editar categorías", LectorType.Display.copy(fontSize = 26.sp), maxLines = 1)
-            }
-
-            Column(
-                Modifier.weight(1f).verticalScroll(desliza).padding(horizontal = 16.dp),
-            ) {
-                if (lista.isEmpty()) {
-                    LText(
-                        "Todavía no tienes categorías. Pulsa «Añadir» para crear la primera.",
-                        LectorType.Body, Modifier.padding(8.dp), color = LectorColors.Muted,
-                    )
-                }
-                Box(Modifier.fillMaxWidth().height((AltoFila + SeparacionFila) * lista.size)) {
+    PaginaSilencio("Categorías", onBack, { BotonVidrio(Trazos.Mas, "Nueva categoría", Modifier.botonPieza()) { nueva = true } }, scroll = desliza) {
+        if (lista.isEmpty()) NotaAjuste("Todavía no tienes categorías. Toca + para crear la primera.")
+        else ListaFilas {
+            val raya = LectorColors.Linea
+            Box(Modifier.fillMaxWidth().height(AltoFila * lista.size).onGloballyPositioned { sitio[0] = it.positionInRoot().y }.drawBehind {
+                for (k in 1 until lista.size) drawRect(raya, Offset(64.dp.toPx(), k * paso), Size(size.width - 58.dp.toPx(), 1.dp.toPx()))
+            }) {
                 lista.toList().forEachIndexed { i, c ->
                     key(c.id) {
                         val moviendo = arrastrandoId == c.id
-                        val sitio = remember { Animatable(i * paso) }
-                        LaunchedEffect(i, moviendo) { if (!moviendo) { if (Mov.reducido) sitio.snapTo(i * paso) else sitio.animateTo(i * paso, Muelles.espacial()) } }
+                        val lugar = remember { Animatable(i * paso) }
+                        LaunchedEffect(i, moviendo) { if (!moviendo) { if (Mov.reducido) lugar.snapTo(i * paso) else lugar.animateTo(i * paso, Muelles.espacial()) } }
                         fun soltar() {
                             almacen.reordenarCategorias(lista.map { it.id })
-                            scope.launch { sitio.snapTo(arrastreY); arrastrandoId = null } // y desde ahí cae a su sitio
+                            scope.launch { lugar.snapTo(arrastreY); arrastrandoId = null } // y desde ahí cae a su sitio
                         }
-                        Row(
-                            Modifier
-                                .fillMaxWidth().height(AltoFila)
-                                .zIndex(if (moviendo) 1f else 0f)
-                                .offset { IntOffset(0, (if (moviendo) arrastreY else sitio.value).roundToInt()) }
-                                .shadow(if (moviendo) 10.dp else 0.dp, SuaveShape(20.dp))
-                                .clip(SuaveShape(20.dp))
-                                .background(if (moviendo) LectorColors.Hoja else LectorColors.Card)
-                                .border(1.dp, LectorColors.GlassBorderBrush, SuaveShape(20.dp))
-                                .padding(start = 6.dp, end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        val forma = SuaveShape(20.dp)
+                        FilaDeslizable(
+                            null, AccionDeslizar(Trazos.Papelera, "Borrar", LectorColors.Error) { borrar = c },
+                            Modifier.fillMaxWidth().height(AltoFila).zIndex(if (moviendo) 1f else 0f)
+                                .offset { IntOffset(0, (if (moviendo) arrastreY else lugar.value).roundToInt()) }
+                                .then(if (moviendo) Modifier.shadow(10.dp, forma).clip(forma).background(LectorColors.Hoja) else Modifier),
                         ) {
-                            // Asa: mantener y arrastrar para cambiar el orden.
-                            Box(
-                                Modifier.size(width = 52.dp, height = AltoFila).pointerInput(c.id) {
-                                    detectDragGestures(
-                                        onDragStart = { tirado[0] = 0f; arrastreY = sitio.value; arrastrandoId = c.id },
-                                        onDragEnd = { soltar() },
-                                        onDragCancel = { soltar() },
-                                        onDrag = { cambio, delta ->
-                                            cambio.consume(); tirado[0] += delta.y
-                                            arrastreY = (arrastreY + delta.y).coerceIn(0f, lista.lastIndex.coerceAtLeast(0) * paso)
-                                            recolocar()
-                                        },
-                                    )
-                                },
-                                Alignment.Center,
-                            ) { Icon(Iconos.Arrastrar, "Arrastrar para ordenar", tint = LectorColors.Muted) }
-
-                            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                                LText(c.nombre, LectorType.Body.copy(fontSize = 16.sp), maxLines = 1)
-                                if (c.oculta) LText("Oculta", LectorType.Label, color = LectorColors.Muted)
+                            Row(
+                                Modifier.fillMaxSize().clip(forma).pressable { renombrar = c }.padding(start = 11.dp, end = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                // Asa: arrastrar para cambiar el orden.
+                                Box(
+                                    Modifier.size(38.dp).clip(CircleShape).background(LectorColors.CardHigh).pointerInput(c.id) {
+                                        detectDragGestures(
+                                            onDragStart = { tirado[0] = 0f; arrastreY = lugar.value; arrastrandoId = c.id },
+                                            onDragEnd = { soltar() },
+                                            onDragCancel = { soltar() },
+                                            onDrag = { cambio, delta ->
+                                                cambio.consume(); tirado[0] += delta.y
+                                                arrastreY = (arrastreY + delta.y).coerceIn(0f, lista.lastIndex.coerceAtLeast(0) * paso)
+                                                recolocar()
+                                            },
+                                        )
+                                    },
+                                    Alignment.Center,
+                                ) { Icon(Trazos.Asa, "Arrastrar para ordenar", tint = LectorColors.Text, modifier = Modifier.size(20.dp)) }
+                                Spacer(Modifier.width(15.dp))
+                                Column(Modifier.weight(1f)) {
+                                    LText(c.nombre, EstiloFilaTitulo, maxLines = 1)
+                                    LText(plural(cuenta[c.id] ?: 0, "entrada", "entradas") + if (c.oculta) ", oculta" else "", EstiloFilaSub, color = LectorColors.Muted, maxLines = 1)
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Icon(Trazos.Derecha, null, tint = LectorColors.Pista, modifier = Modifier.size(17.dp))
                             }
-                            BotonIcono(Icons.Rounded.Edit, "Renombrar") { renombrar = c }
-                            BotonIcono(if (c.oculta) Iconos.OjoTachado else Iconos.Ojo, if (c.oculta) "Mostrar" else "Ocultar") {
-                                almacen.alternarOculta(c.id); refrescar()
-                            }
-                            BotonIcono(Icons.Rounded.Delete, "Borrar") { borrar = c }
                         }
                     }
                 }
-                }
-                Spacer(Modifier.height(120.dp)) // que el botón "Añadir" no tape la última tarjeta
             }
         }
-
-        // Botón "Añadir" (abajo a la derecha).
-        Row(
-            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp)
-                .clip(SuaveShape(20.dp))
-                .background(MaterialTheme.colorScheme.primary)
-                .pressable { nueva = true }
-                .padding(horizontal = 22.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.onPrimary)
-            Spacer(Modifier.width(10.dp))
-            LText("Añadir", LectorType.Section, color = MaterialTheme.colorScheme.onPrimary)
-        }
+        if (lista.isNotEmpty()) NotaAjuste("Arrastra para ordenar, toca para cambiar el nombre u ocultarla y desliza a la izquierda para borrar.")
     }
 
     if (nueva) DialogoNombreCategoria(
@@ -184,8 +158,9 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
     )
     renombrar?.let { c ->
         DialogoNombreCategoria(
-            "Renombrar", c.nombre, lista.filter { it.id != c.id }.map { it.nombre },
+            "Categoría", c.nombre, lista.filter { it.id != c.id }.map { it.nombre },
             { almacen.renombrarCategoria(c.id, it); refrescar(); renombrar = null }, { renombrar = null },
+            oculta = c.oculta, alOcultar = { almacen.alternarOculta(c.id); refrescar() }, alBorrar = { renombrar = null; borrar = c },
         )
     }
     borrar?.let { c ->
@@ -202,14 +177,10 @@ fun EditarCategoriasScreen(almacen: Almacen, onBack: () -> Unit) {
 }
 
 @Composable
-private fun BotonIcono(icono: androidx.compose.ui.graphics.vector.ImageVector, desc: String, onClick: () -> Unit) {
-    Box(Modifier.size(48.dp).pressable(onClick), Alignment.Center) {
-        Icon(icono, desc, tint = LectorColors.Text, modifier = Modifier.size(24.dp))
-    }
-}
-
-@Composable
-private fun DialogoNombreCategoria(titulo: String, inicial: String, otras: List<String>, alAceptar: (String) -> Unit, alCancelar: () -> Unit) {
+private fun DialogoNombreCategoria(titulo: String, inicial: String, otras: List<String>, alAceptar: (String) -> Unit, alCancelar: () -> Unit,
+    oculta: Boolean = false, alOcultar: (() -> Unit)? = null, alBorrar: (() -> Unit)? = null,
+) {
+    var esconder by remember { mutableStateOf(oculta) }
     var texto by remember { mutableStateOf(inicial) }
     // Con dos iguales, al restaurar una copia se juntarían en una.
     val repetida = otras.any { it.trim().equals(texto.trim(), ignoreCase = true) }
@@ -220,9 +191,16 @@ private fun DialogoNombreCategoria(titulo: String, inicial: String, otras: List<
             Column {
                 CampoTextoShiori(value = texto, onValueChange = { texto = it }, singleLine = true, label = { Text("Nombre") })
                 if (repetida) LText("Ya tienes una categoría con ese nombre", LectorType.Label, Modifier.padding(top = 8.dp), color = LectorColors.Error)
+                if (alOcultar != null) Row(
+                    Modifier.fillMaxWidth().padding(top = 12.dp).pressable { esconder = !esconder }, verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LText("Ocultar en la Biblioteca", LectorType.Body, Modifier.weight(1f))
+                    InterruptorSilencio(esconder, null)
+                }
+                if (alBorrar != null) LText("Borrar categoría", LectorType.Body, Modifier.padding(top = 10.dp).pressable(alBorrar).padding(vertical = 8.dp), color = LectorColors.Error)
             }
         },
-        confirmButton = { TextButton(enabled = texto.isNotBlank() && !repetida, onClick = { alAceptar(texto) }) { Text("Aceptar") } },
+        confirmButton = { TextButton(enabled = texto.isNotBlank() && !repetida, onClick = { if (esconder != oculta) alOcultar?.invoke(); alAceptar(texto) }) { Text("Aceptar") } },
         dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
     )
 }

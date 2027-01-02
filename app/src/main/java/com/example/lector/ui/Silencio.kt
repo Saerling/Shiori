@@ -287,10 +287,10 @@ fun BotonVidrio(icono: androidx.compose.ui.graphics.vector.ImageVector, descripc
  */
 @Composable
 fun PaginaSilencio(
-    titulo: String, onBack: (() -> Unit)?, acciones: @Composable RowScope.() -> Unit = {},
+    titulo: String, onBack: (() -> Unit)?, acciones: @Composable RowScope.() -> Unit = {}, sub: String? = null,
+    scroll: androidx.compose.foundation.ScrollState = androidx.compose.foundation.rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val scroll = androidx.compose.foundation.rememberScrollState()
     val densidad = androidx.compose.ui.platform.LocalDensity.current
     val umbral = with(densidad) { 40.dp.toPx() }
     // La barra aparece justo cuando el título grande llega al botón atrás; el título se apaga a la vez (sin solaparse).
@@ -310,6 +310,7 @@ fun PaginaSilencio(
         ColumnaPiezas(Modifier.fillMaxSize().verticalScroll(scroll).bajoLaHora().padding(bottom = 120.dp).anchoLectura()) {
             Spacer(Modifier.height(60.dp))
             LText(titulo, LectorType.Display, modifier = Modifier.padding(horizontal = MargenLateral + 3.dp).graphicsLayer { alpha = 1f - alfa(); translationY = scroll.value * 0.25f }, maxLines = 2)
+            if (sub != null) LText(sub, LectorType.Body.copy(fontSize = 15.sp, lineHeight = 20.sp), Modifier.padding(horizontal = MargenLateral + 3.dp).padding(top = 3.dp, bottom = 4.dp), color = LectorColors.Muted)
             Spacer(Modifier.height(10.dp))
             content()
         }
@@ -337,7 +338,7 @@ private fun Modifier.graphicsLayerAlpha(a: Float) = this.then(Modifier.graphicsL
 fun FilaSilencio(
     icon: androidx.compose.ui.graphics.vector.ImageVector?, titulo: String, detalle: String?,
     onClick: (() -> Unit)?, final: (@Composable () -> Unit)? = null,
-    interruptor: Boolean? = null,
+    interruptor: Boolean? = null, mal: Boolean = false, bien: Boolean = false,
 ) {
     val forma = SuaveShape(20.dp)
     val fuente = remember { MutableInteractionSource() }
@@ -356,8 +357,8 @@ fun FilaSilencio(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) {
-                Box(Modifier.size(38.dp).esfera(CircleShape, LectorColors.CardHigh, sombra = false), contentAlignment = Alignment.Center) {
-                    Icon(icon, null, tint = LectorColors.Text, modifier = Modifier.size(20.dp))
+                Box(Modifier.size(38.dp).esfera(CircleShape, if (mal) LectorColors.Error.copy(alpha = 0.16f) else if (bien) LectorColors.Exito.copy(alpha = 0.18f) else LectorColors.CardHigh, sombra = false), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = if (mal) LectorColors.Error else if (bien) LectorColors.Exito else LectorColors.Text, modifier = Modifier.size(20.dp))
                 }
                 Spacer(Modifier.width(15.dp))
             }

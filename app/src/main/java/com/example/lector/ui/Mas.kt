@@ -161,7 +161,7 @@ private fun duracion(ms: Long): String {
 
 /** Estadísticas (como la pantalla de Komikku): biblioteca, capítulos, tiempo de lectura, seguimiento y fuentes. */
 @Composable
-fun EstadisticasScreen(comics: List<Comic>, almacen: Almacen, ext: ExtManager, onReplay: () -> Unit = {}, onBack: () -> Unit) {
+fun EstadisticasScreen(comics: List<Comic>, almacen: Almacen, ext: ExtManager, onReplay: () -> Unit = {}, onManga: (Long, String, String, String?) -> Unit = { _, _, _, _ -> }, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val enLinea = comics.count { it.enLinea }
     val terminados = comics.count { it.terminado() }
@@ -180,63 +180,84 @@ fun EstadisticasScreen(comics: List<Comic>, almacen: Almacen, ext: ExtManager, o
         comics.filter { it.enLinea }.groupingBy { it.fuenteId }.eachCount().entries.sortedByDescending { it.value }.take(6)
             .map { (id, n) -> ext.nombreDe(id) to n }
     }
-    PaginaAjustes("Estadísticas", onBack) {
-        com.example.lector.ui.herramientas.ReplayTarjeta(almacen) { onReplay() }
+    LaunchedEffect(Unit) { com.example.lector.herramientas.ReplayRegistro.iniciar(ctx, almacen) }
+    val resumen by produceState<com.example.lector.herramientas.ResumenReplay?>(null, almacen.historialLinea) {
+        value = com.example.lector.herramientas.ReplayEstadisticas.resumen(almacen, com.example.lector.herramientas.ReplayPeriodo.SIEMPRE)
+    }
+    val desde = resumen?.desde?.let { d ->
+        "Desde " + d.format(java.time.format.DateTimeFormatter.ofPattern(if (d.year == java.time.LocalDate.now().year || d.isAfter(java.time.LocalDate.now().minusMonths(11))) "MMMM" else "MMMM 'de' yyyy", java.util.Locale("es")))
+    }
+    PaginaAjustes("Estadísticas", onBack, sub = desde ?: "Lo que llevas leído") {
+        Row(Modifier.padding(horizontal = MargenLateral), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TarjetaDato("Capítulos", "${ext.totalLeidos}", Modifier.weight(1f).entrada(0))
+            val min = almacen.tiempoLectura / 60_000
+            TarjetaDato(if (min < 60) "Minutos" else "Horas", "${if (min < 60) min else min / 60}", Modifier.weight(1f).entrada(1))
+            val racha = resumen?.rachaActual ?: 0
+            TarjetaDato("Racha", "$racha", Modifier.weight(1f).entrada(2), if (racha == 1) "día" else "días")
+        }
+        val tops = resumen?.mangas.orEmpty().take(5)
+        if (tops.isNotEmpty()) {
+            TituloSeccionS("Lo que más leíste")
+            tops.forEachIndexed { k, m ->
+                val comic = remember(comics, m) { comics.firstOrNull { it.fuenteId == m.fuenteId && it.urlManga == m.urlManga } }
+                val forma = formaPortada(0.8f)
+                FilaPortada(
+                    m.titulo, plural(m.caps, "capítulo", "capítulos"), onClick = { onManga(m.fuenteId, m.urlManga, m.titulo, m.portadaUrl) }, regla = false,
+                    subtitleColor = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = MargenLateral).then(if (k > 0) Modifier.rayaArriba() else Modifier),
+                    cover = {
+                        if (comic != null) ComicCover(comic, almacen, Modifier.size(TamPortadaFila), forma)
+                        else ImagenRemota(m.portadaUrl, Modifier.size(TamPortadaFila).clip(forma), rememberCabeceras(m.fuenteId), fuenteId = m.fuenteId)
+                    },
+                )
+            }
+        }
+        TituloSeccionS("Curiosidades")
+        ListaFilas {
+            resumen?.horaPico?.let { h ->
+                FilaSilencio(
+                    if (h in 6..18) Trazos.Sol else Trazos.Luna,
+                    "Lees más " + when (h) { in 5..11 -> "por la mañana"; in 12..18 -> "por la tarde"; in 19..23 -> "de noche"; else -> "de madrugada" },
+                    "Hacia las " + java.time.LocalTime.of(h, 0).format(java.time.format.DateTimeFormatter.ofPattern("h a", java.util.Locale("es", "CO"))), null,
+                )
+            }
+            resumen?.diaMasActivo?.let { d ->
+                FilaSilencio(Trazos.Fuego, "Tu mejor día", d.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", java.util.Locale("es"))).replaceFirstChar { it.uppercase() } + ", " + plural(resumen?.diaMasActivoCaps ?: 0, "capítulo", "capítulos"), null)
+            }
+            FilaAjuste(Trazos.Brillos, "Replay", "Tu lectura por mes, año o siempre", onClick = onReplay)
+        }
         // Esta semana: capítulos por día en barras que crecen con rebote (hoy resaltado).
         val semanaDias = rememberLecturasPorDia(comics, 7)
         val letras = remember {
             val n = listOf("D", "L", "M", "X", "J", "V", "S")
             (6 downTo 0).map { atras -> java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, -atras) }.get(java.util.Calendar.DAY_OF_WEEK).let { n[it - 1] } }
         }
-        TituloSeccion("Esta semana")
-        BarrasCrecientes((6 downTo 0).map { semanaDias[it].toFloat() }, letras, Modifier.padding(horizontal = 24.dp, vertical = 6.dp).entrada(0))
-        // Biblioteca de animaciones: Daily Activity Calendar / Github Contribution con tu historial real.
+        TituloSeccionS("Esta semana")
+        BarrasCrecientes((6 downTo 0).map { semanaDias[it].toFloat() }, letras, Modifier.padding(horizontal = MargenLateral).entrada(0))
+        Spacer(Modifier.height(10.dp))
         MapaLectura(almacen, comics, semanas = 26)
-        // Anillo de la biblioteca (terminados / en curso / sin empezar) que se dibuja al entrar.
+        TituloSeccionS("Biblioteca")
+        // Anillo de la biblioteca (terminados, en curso y sin empezar) que se dibuja al entrar.
         AnilloBiblioteca(terminados, enCurso, sinEmpezar, comics.size)
-        TituloSeccion("Biblioteca")
-        Fila2(StatCardMod("${comics.size}", "En la biblioteca"), StatCardMod("$enLinea", "De fuentes en línea"))
-        Fila2(StatCardMod("${comics.size - enLinea}", "Cómics locales"), StatCardMod("${almacen.categorias().size}", "Categorías"))
-        Fila2(StatCardMod("$terminados", "Terminados"), StatCardMod("$enCurso", "En curso"))
-        Fila2(StatCardMod("$sinEmpezar", "Sin empezar"), StatCardMod("$seguidos", "Con seguimiento"))
-
-        TituloSeccion("Capítulos")
-        Fila2(StatCardMod("${ext.totalLeidos}", "Leídos"), StatCardMod("$sinLeer", "Sin leer"))
-        Fila2(StatCardMod("$capsTotales", "En total"), StatCardMod("${descargas?.first ?: "…"}", "Descargados"))
-        LText(
-            descargas?.let { "Las descargas ocupan ${Formatter.formatShortFileSize(ctx, it.second)}" } ?: "Calculando lo que ocupan las descargas…",
-            LectorType.Label, Modifier.padding(horizontal = 24.dp, vertical = 4.dp), color = LectorColors.Muted,
-        )
-
-        TituloSeccion("Lectura")
-        Fila2(StatCardMod(duracion(almacen.tiempoLectura), "Tiempo leyendo"), StatCardMod("$paginasLocales", "Páginas (cómics locales)"))
-
+        ListaFilas {
+            FilaDato("De fuentes en línea", "$enLinea"); FilaDato("Cómics locales", "${comics.size - enLinea}")
+            FilaDato("Categorías", "${almacen.categorias().size}"); FilaDato("Con seguimiento", "$seguidos")
+        }
+        TituloSeccionS("Capítulos")
+        ListaFilas {
+            FilaDato("Leídos", "${ext.totalLeidos}"); FilaDato("Sin leer", "$sinLeer"); FilaDato("En total", "$capsTotales")
+            FilaDato("Descargados", descargas?.let { "${it.first}, ${Formatter.formatShortFileSize(ctx, it.second)}" } ?: "…")
+            FilaDato("Tiempo leyendo", duracion(almacen.tiempoLectura)); FilaDato("Páginas de cómics locales", "$paginasLocales")
+        }
         if (porFuente.isNotEmpty()) {
-            TituloSeccion("Fuentes más usadas")
-            val max = porFuente.first().second.coerceAtLeast(1)
-            porFuente.forEach { (nombre, n) ->
-                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp)) {
-                    Row {
-                        LText(nombre, LectorType.Body, Modifier.weight(1f), maxLines = 1)
-                        LText("$n", LectorType.Body, color = LectorColors.Muted)
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    // La barra crece desde cero, una tras otra.
-                    val i = porFuente.indexOfFirst { it.first == nombre }
-                    var lleno by remember { mutableStateOf(false) }
-                    LaunchedEffect(Unit) { kotlinx.coroutines.delay(120L * i); lleno = true }
-                    val f by androidx.compose.animation.core.animateFloatAsState(
-                        if (lleno) n.toFloat() / max else 0f,
-                        if (Mov.reducido) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(0.8f, 120f), label = "barra",
-                    )
-                    Box(Modifier.fillMaxWidth().height(8.dp).clip(SuaveShape(4.dp)).background(LectorColors.PillFill)) {
-                        Box(Modifier.fillMaxWidth(f).fillMaxHeight().clip(SuaveShape(4.dp)).background(MaterialTheme.colorScheme.primary))
-                    }
-                }
-            }
+            TituloSeccionS("Fuentes más usadas")
+            ListaFilas { porFuente.forEach { (nombre, n) -> FilaDato(nombre, "$n") } }
         }
     }
 }
+
+/** Una cifra en su fila: el nombre y, al final, cuánto. */
+@Composable
+private fun FilaDato(nombre: String, valor: String) = FilaSilencio(null, nombre, null, null, final = { LText(valor, EstiloFilaTitulo.copy(fontWeight = FontWeight.Normal), color = LectorColors.Muted, maxLines = 1) })
 
 /** Anillo con tres arcos que se dibujan al entrar (muelle) y el total contando en el centro. */
 @Composable
@@ -291,17 +312,5 @@ private fun AnilloBiblioteca(terminados: Int, enCurso: Int, sinEmpezar: Int, tot
                 }
             }
         }
-    }
-}
-
-private class DatoStat(val valor: String, val etiqueta: String)
-
-private fun StatCardMod(valor: String, etiqueta: String) = DatoStat(valor, etiqueta)
-
-@Composable
-private fun Fila2(a: DatoStat, b: DatoStat) {
-    Row(Modifier.padding(horizontal = 24.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatCard(a.valor, a.etiqueta, Modifier.weight(1f).entrada(1))
-        StatCard(b.valor, b.etiqueta, Modifier.weight(1f).entrada(2))
     }
 }

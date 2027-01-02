@@ -277,6 +277,13 @@ fun FilaPortada(
     }
 }
 
+/** La raya finísima que separa una fila de portada de la de arriba: empieza donde el texto. */
+@Composable
+fun Modifier.rayaArriba(): Modifier {
+    val c = LectorColors.Linea
+    return drawBehind { val x = (TamPortadaFila + 12.dp).toPx(); drawRect(c, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Size(size.width - x, 1.dp.toPx())) }
+}
+
 /** Fila de un cómic de la biblioteca (Inicio, Historial, Novedades). */
 @Composable
 fun FilaPortada(
@@ -443,14 +450,14 @@ fun FilaResultado(
     Column(modifier.fillMaxWidth().then(if (onClick != null) Modifier.tocar(onLongClick, onClick) else Modifier)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = MargenLateral, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(TamPortadaFila).clip(RoundedCornerShape(RadioPortadaFila)).background(LectorColors.Card), contentAlignment = Alignment.Center) { artwork() }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 LText(title, EstiloFilaTitulo, color = titleColor, maxLines = 1)
                 if (subtitle.isNotEmpty()) LText(subtitle, EstiloFilaSub, color = subtitleColor, maxLines = 1)
             }
             trailing?.invoke()
         }
-        if (rule) Regla(inicio = MargenLateral + TamPortadaFila + 14.dp)
+        if (rule) Regla(inicio = MargenLateral + TamPortadaFila + 12.dp)
     }
 }
 

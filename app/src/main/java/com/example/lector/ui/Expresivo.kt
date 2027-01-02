@@ -1,5 +1,7 @@
 package com.example.lector.ui
 
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.animateColorAsState
@@ -150,41 +152,46 @@ fun GrupoBotones(opciones: List<String>, elegida: Int, onElegir: (Int) -> Unit, 
         if (Mov.reducido) pos.snapTo(elegida.toFloat())
         else pos.animateTo(elegida.toFloat(), tween(520, easing = ReboteEasing))
     }
-    val pista = LectorColors.HojaFila
-    val pildora = if (TemaActual.oscuro) Color.White.copy(alpha = 0.16f) else Color.White
-    val n = opciones.size
-    Box(
-        modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(50)).background(pista)
-            .drawBehind {
-                val m = 4.dp.toPx()
-                val w = (size.width - m * 2) / n
-                val x = m + w * pos.value.coerceIn(0f, (n - 1).toFloat())
-                drawRoundRect(
-                    pildora, Offset(x, m), androidx.compose.ui.geometry.Size(w, size.height - m * 2),
-                    androidx.compose.ui.geometry.CornerRadius((size.height - m * 2) / 2f),
-                )
-            }
-            .padding(3.dp),
-    ) {
-        Row(Modifier.fillMaxSize()) {
+    val pista = LectorColors.CardHigh
+    val pildora = LectorColors.Text
+    // Dónde empieza y acaba cada opción (en píxeles): lo anota la medida y lo lee el dibujo de la píldora.
+    val bordes = remember(opciones.size) { mutableStateOf(FloatArray(opciones.size + 1)) }
+    androidx.compose.ui.layout.Layout(
+        {
             opciones.forEachIndexed { i, t ->
                 val sel = i == elegida
-                val tinta by animateColorAsState(if (sel) LectorColors.Text else LectorColors.Muted, Muelles.efectos(), label = "tinta")
+                val tinta by animateColorAsState(if (sel) LectorColors.Bg else LectorColors.Text, Muelles.efectos(), label = "tinta")
                 Box(
-                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50))
-                        .clickable(remember { MutableInteractionSource() }, null) { if (!sel) { Tacto.tic(); onElegir(i) } },
+                    Modifier.fillMaxHeight().clip(RoundedCornerShape(50))
+                        .selectable(sel, remember { MutableInteractionSource() }, null, role = androidx.compose.ui.semantics.Role.RadioButton) { if (!sel) { Tacto.tic(); onElegir(i) } }
+                        .padding(horizontal = 4.dp),
                     Alignment.Center,
                 ) {
-                    LText(
-                        t, MaterialTheme.typography.labelLarge.copy(
-                            fontSize = 14.sp,
-                            fontWeight = if (sel) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium,
-                        ),
-                        color = tinta, maxLines = 1,
-                    )
+                    LText(t, LectorType.Body.copy(fontSize = 14.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = tinta, maxLines = 1)
                 }
             }
+        },
+        modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(50)).background(pista).drawBehind {
+            val b = bordes.value
+            val p = pos.value.coerceIn(0f, (b.size - 2).toFloat())
+            val i = p.toInt().coerceAtMost(b.size - 2); val f = p - i
+            val ini = b[i] + (if (i + 1 < b.size - 1) (b[i + 1] - b[i]) * f else 0f)
+            val fin = b[i + 1] + (if (i + 2 < b.size) (b[i + 2] - b[i + 1]) * f else 0f)
+            drawRoundRect(pildora, Offset(ini, 4.dp.toPx()), androidx.compose.ui.geometry.Size(fin - ini, size.height - 8.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(size.height / 2f))
+        }.selectableGroup(),
+    ) { ms, c ->
+        val m = 4.dp.roundToPx()
+        val libre = c.maxWidth - m * 2
+        val pide = ms.map { it.maxIntrinsicWidth(c.maxHeight) }
+        val suma = pide.sum().coerceAtLeast(1)
+        val b = FloatArray(ms.size + 1); var x = m.toFloat()
+        val anchos = pide.mapIndexed { i, w ->
+            val a = if (suma <= libre) w + (libre - suma).toFloat() / ms.size else libre * w / suma.toFloat()
+            b[i] = x; x += a; b[i + 1] = x; a
         }
+        if (!b.contentEquals(bordes.value)) bordes.value = b
+        val ps = ms.mapIndexed { i, me -> me.measure(androidx.compose.ui.unit.Constraints.fixed(anchos[i].toInt().coerceAtLeast(0), (c.maxHeight - m * 2).coerceAtLeast(0))) }
+        layout(c.maxWidth, c.maxHeight) { ps.forEachIndexed { i, p -> p.placeRelative(b[i].toInt(), m) } }
     }
 }
 

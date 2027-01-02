@@ -128,21 +128,52 @@ fun VeloEstado(bajado: () -> Float, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun PaginaAjustes(titulo: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    PaginaSilencio(titulo, onBack, content = content)
+fun PaginaAjustes(titulo: String, onBack: () -> Unit, sub: String? = null, acciones: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+    PaginaSilencio(titulo, onBack, acciones, sub, content = content)
 }
 
 
 /** Fila de ajustes: tarjeta con icono en círculo, título y detalle. */
 @Composable
-fun FilaAjuste(icon: ImageVector?, titulo: String, detalle: String? = null, onClick: () -> Unit) {
-    FilaSilencio(icon, titulo, detalle, onClick)
+fun FilaAjuste(icon: ImageVector?, titulo: String, detalle: String? = null, mal: Boolean = false, onClick: () -> Unit) {
+    FilaSilencio(icon, titulo, detalle, onClick, mal = mal)
 }
 
 @Composable
 fun FilaSwitch(titulo: String, detalle: String? = null, activado: Boolean, onChange: (Boolean) -> Unit) {
     FilaSilencio(null, titulo, detalle, { Tacto.alternar(!activado); onChange(!activado) }, final = { InterruptorSilencio(activado, null) }, interruptor = activado)
 }
+
+/** Fila con unas pocas opciones: enseña la elegida y, al tocarla, las despliega en un menú. */
+@Composable
+fun FilaElegir(icono: ImageVector?, titulo: String, opciones: List<String>, elegida: Int, valor: String? = opciones.getOrNull(elegida), iconos: List<ImageVector>? = null, alElegir: (Int) -> Unit) {
+    var abierto by remember { mutableStateOf(false) }
+    Box {
+        FilaSilencio(icono, titulo, valor, { abierto = true })
+        MenuShiori(abierto, { abierto = false }) {
+            opciones.forEachIndexed { i, t -> OpcionMenu({ Text(t) }, { abierto = false; alElegir(i) }, icono = iconos?.getOrNull(i), elegida = i == elegida) }
+        }
+    }
+}
+
+/** Fila con un valor que se ajusta arrastrando: el deslizador se abre debajo al tocarla. */
+@Composable
+fun FilaDeslizador(icono: ImageVector?, titulo: String, detalle: String, valor: Float, rango: ClosedFloatingPointRange<Float>, pasos: Int = 0, alCambiar: (Float) -> Unit) {
+    var abierto by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    Column {
+        FilaSilencio(icono, titulo, detalle, { abierto = !abierto }, final = {
+            val giro by animateFloatAsState(if (abierto) 90f else 0f, if (Mov.reducido) tween(0) else tween(300, easing = ReboteEasing), label = "abre")
+            Icon(Trazos.Derecha, null, Modifier.size(17.dp).graphicsLayer { rotationZ = giro }, tint = LectorColors.Pista)
+        })
+        androidx.compose.animation.AnimatedVisibility(abierto) {
+            DeslizadorExpresivo(valor, rango, alCambiar, Modifier.fillMaxWidth().padding(start = if (icono == null) 12.dp else 64.dp, end = 16.dp, bottom = 8.dp), pasos = pasos)
+        }
+    }
+}
+
+/** Explicación corta debajo de una tarjeta. */
+@Composable
+fun NotaAjuste(texto: String) = LText(texto, LectorType.Label.copy(fontSize = 13.sp, lineHeight = 18.sp), Modifier.padding(start = MargenSeccion, end = MargenSeccion, top = 7.dp, bottom = 3.dp), color = LectorColors.Muted)
 
 /** Un número que se cambia con menos y más. */
 @Composable

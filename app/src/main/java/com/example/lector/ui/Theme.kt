@@ -78,6 +78,8 @@ object LectorColors {
     val IconoFilaGlifo: Color get() = Text
     val Aviso: Color get() = c(0xFF111113, 0xFF29292D, 0xFF303030, 0xFF222222)
     val Error: Color get() = c(0xFFB2382C, 0xFFFF9385, 0xFFE5534B, 0xFFE5534B)
+    /** Lo que salió bien o está conectado. */
+    val Exito: Color get() = c(0xFF1D7A4A, 0xFF58CD92, 0xFF58CD92, 0xFF58CD92)
 }
 
 /** Tipografía de Silencio: Inter, títulos grandes y apretados; metadatos en monoespaciada. */

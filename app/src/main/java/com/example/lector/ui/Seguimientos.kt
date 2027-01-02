@@ -42,19 +42,31 @@ import kotlinx.coroutines.launch
 
 /** Cuentas de MyAnimeList, Kitsu y MangaUpdates (Ajustes → Seguimiento). */
 @Composable
-fun CuentasSeguimiento() {
+fun FilaCuenta(nombre: String, detalle: String, conectada: Boolean, onClick: () -> Unit) = FilaSilencio(if (conectada) Trazos.Listo else Trazos.Mas, nombre, detalle, onClick, bien = conectada)
+
+@Composable
+fun CuentasSeguimiento(modifier: Modifier = Modifier, antes: @Composable () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var version by remember { mutableIntStateOf(0) }
     var entrando by remember { mutableStateOf<Seguidores.Servicio?>(null) }
     @Suppress("UNUSED_VARIABLE") val v = version
-    ListaFilas {
+    var salir by remember { mutableStateOf<Seguidores.Servicio?>(null) }
+    ListaFilas(modifier) {
+        antes()
         Seguidores.todos.forEach { s ->
             val con = s.conectado(ctx)
-            FilaAjuste(if (con) Icons.Rounded.Close else Icons.Rounded.Add, s.nombre, if (con) "Conectado · toca para salir" else "Toca para conectar") {
-                if (con) { s.salir(ctx); version++ } else entrando = s
-            }
+            FilaCuenta(s.nombre, if (con) "Conectado" else "Sin conectar", con) { if (con) salir = s else entrando = s }
         }
+    }
+    salir?.let { s ->
+        DialogoAlerta(
+            onDismissRequest = { salir = null },
+            title = { Text(s.nombre) },
+            text = { Text("¿Cerrar la sesión? Lo que ya subiste se queda allí.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { s.salir(ctx); version++; salir = null }) { Text("Cerrar sesión") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { salir = null }) { Text("Volver") } },
+        )
     }
     entrando?.let { s ->
         var usuario by remember(s) { mutableStateOf("") }
