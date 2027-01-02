@@ -122,6 +122,11 @@ fun ActualizacionesScreen(
     }
     abrirMangaAct = alAbrirManga
     var seleccion by remember { mutableStateOf(emptySet<String>()) }
+    // «Escoger varios» del menú: se empieza sin ninguno.
+    var escogiendo by remember { mutableStateOf(false) }
+    if (seleccion.isNotEmpty() && escogiendo) SideEffect { escogiendo = false }
+    val enSeleccion = seleccion.isNotEmpty() || escogiendo
+    var bajarTodos by remember { mutableStateOf<List<ActualizacionCap>?>(null) }
     var abiertos by androidx.compose.runtime.saveable.rememberSaveable(
         stateSaver = androidx.compose.runtime.saveable.listSaver<Set<String>, String>({ it.toList() }, { it.toSet() }),
     ) { mutableStateOf(emptySet<String>()) }
@@ -136,7 +141,7 @@ fun ActualizacionesScreen(
     remember { filtros.iniciar(ctx) }
 
     // Entrar a Novedades NO revisa la biblioteca: solo el botón, deslizar hacia abajo o la revisión programada.
-    BackHandler(enabled = seleccion.isNotEmpty() && !GestoAtras.hayEncima) { seleccion = emptySet() }
+    BackHandler(enabled = enSeleccion && !GestoAtras.hayEncima) { seleccion = emptySet(); escogiendo = false }
 
     val leidosV = ext.leidos
     val visibles = remember(lista, leidosV, Descargas.version.value, filtros.descargados, filtros.noLeidos, filtros.empezados, filtros.marcados, filtros.fuentesOcultas) {
@@ -232,17 +237,23 @@ fun ActualizacionesScreen(
                                     onClick = { menu = false; verErrores = true },
                                 )
                             }
-                            DropdownMenuItem(icono = Trazos.Calendario, text = { Text("Próximas actualizaciones") }, onClick = { menu = false; estadoAct.abrirProximos() })
-                            if (filtros.hayFiltros) {
-                                DropdownMenuItem(icono = Icons.Rounded.Clear, text = { Text("Quitar los filtros") }, onClick = { menu = false; filtros.limpiar() })
-                            }
-                            if (lista.isNotEmpty()) {
-                                DropdownMenuItem(icono = Icons.Rounded.Delete, mal = true, text = { Text("Borrar la lista") }, onClick = { menu = false; confirmarLimpiar = true })
-                            }
                             DropdownMenuItem(
-                                icono = if (Actualizador.corriendo) Icons.Rounded.Close else Icons.Rounded.Refresh, text = { Text(if (Actualizador.corriendo) "Cancelar la revisión" else "Buscar capítulos nuevos") },
+                                icono = if (Actualizador.corriendo) Trazos.Cerrar else Trazos.Recargar, text = { Text(if (Actualizador.corriendo) "Cancelar la revisión" else "Buscar capítulos nuevos") },
                                 onClick = { menu = false; if (Actualizador.corriendo) Actualizador.cancelar(ctx) else Actualizador.iniciar(ctx) },
                             )
+                            if (visibles.isNotEmpty()) {
+                                DropdownMenuItem(icono = Trazos.Doble, text = { Text("Escoger varios") }, onClick = { menu = false; escogiendo = true; Avisos.mostrar("Toca los que quieras") })
+                                DropdownMenuItem(icono = Trazos.Bajar, text = { Text("Descargar todos") }, onClick = {
+                                    menu = false
+                                    val faltan = visibles.filter { !almacen.estaDescargado(it.fuenteId, it.urlManga, it.capUrl) }
+                                    if (faltan.isEmpty()) Avisos.mostrar("Ya están todos descargados") else if (faltan.size > 30) bajarTodos = faltan else AccionesCapitulos.descargarNovedades(ctx, faltan)
+                                })
+                            }
+                            DropdownMenuItem(icono = Trazos.Calendario, text = { Text("Próximas actualizaciones") }, onClick = { menu = false; estadoAct.abrirProximos() })
+                            if (lista.isNotEmpty()) {
+                                RayaMenu()
+                                DropdownMenuItem(icono = Trazos.Papelera, mal = true, text = { Text("Borrar la lista") }, onClick = { menu = false; confirmarLimpiar = true })
+                            }
                         }
                     }
                     }
@@ -304,8 +315,8 @@ fun ActualizacionesScreen(
                                 if (filas.size == 1) {
                                     item(key = "c_${clave(primera)}", contentType = 1) {
                                         Box(Modifier.animarItem(this)) { FilaActualizacion(
-                                            primera, comic, almacen, ext, leidos, clave(primera) in seleccion, seleccion.isNotEmpty(),
-                                            onClick = { if (seleccion.isNotEmpty()) alternar(primera) else alAbrir(primera) },
+                                            primera, comic, almacen, ext, leidos, clave(primera) in seleccion, enSeleccion,
+                                            onClick = { if (enSeleccion) alternar(primera) else alAbrir(primera) },
                                             onLargo = { alternar(primera) },
                                             modifier = if (entrando[0]) Modifier.entrada(pos, enLista = true) else Modifier,
                                         ) }
@@ -317,7 +328,7 @@ fun ActualizacionesScreen(
                                             primera, comic, almacen, filas.size, filas.count { ext.esLeido(it.fuenteId, it.urlManga, it.capUrl) }, abierto,
                                             seleccionado = filas.all { clave(it) in seleccion },
                                             onClick = {
-                                                if (seleccion.isNotEmpty()) {
+                                                if (enSeleccion) {
                                                     val ks = filas.map { clave(it) }.toSet()
                                                     seleccion = if (ks.all { it in seleccion }) seleccion - ks else seleccion + ks
                                                 } else abiertos = if (abierto) abiertos - kGrupo else abiertos + kGrupo
@@ -328,8 +339,8 @@ fun ActualizacionesScreen(
                                     }
                                     if (abierto) itemsAnimados(filas, key = { "c_${clave(it)}" }, contentType = { 1 }) { a ->
                                         FilaActualizacion(
-                                            a, comic, almacen, ext, leidos, clave(a) in seleccion, seleccion.isNotEmpty(),
-                                            onClick = { if (seleccion.isNotEmpty()) alternar(a) else alAbrir(a) },
+                                            a, comic, almacen, ext, leidos, clave(a) in seleccion, enSeleccion,
+                                            onClick = { if (enSeleccion) alternar(a) else alAbrir(a) },
                                             onLargo = { alternar(a) }, sangria = true,
                                         )
                                     }
@@ -355,6 +366,16 @@ fun ActualizacionesScreen(
             ),
         )
     }
+    }
+
+    bajarTodos?.let { l ->
+        DialogoAlerta(
+            onDismissRequest = { bajarTodos = null },
+            title = { Text("¿Descargar ${l.size} capítulos?") },
+            text = { Text("Van a la cola de descargas. Puedes pausarla o quitar los que no quieras.") },
+            confirmButton = { TextButton(onClick = { AccionesCapitulos.descargarNovedades(ctx, l); bajarTodos = null }) { Text("Descargar") } },
+            dismissButton = { TextButton(onClick = { bajarTodos = null }) { Text("Cancelar") } },
+        )
     }
 
     if (verFiltros) {
